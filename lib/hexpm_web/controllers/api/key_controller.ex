@@ -1,7 +1,11 @@
 defmodule HexpmWeb.API.KeyController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
 
   alias Hexpm.OAuth.Token
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
+  alias OpenApiSpex.{Header, Schema}
 
   # Before the organization is looked up, so a key gets the same answer for an
   # organization that exists and one that doesn't.
@@ -35,6 +39,157 @@ defmodule HexpmWeb.API.KeyController do
        when action in [:index, :show]
 
   plug :require_organization_path
+
+  tags(["API Keys"])
+
+  @key_parameter [in: :path, type: :string, description: "Key name", required: true]
+
+  @read_unauthorized "Missing or invalid credentials, or an API key without `api` read access"
+
+  @read_forbidden "The user's email isn't verified, an OAuth token without `api` read access, " <>
+                    "or the organization's single sign-on or two-factor authentication policy " <>
+                    "refuses the caller"
+
+  @write_unauthorized "Missing or invalid credentials, or an OAuth token request without a " <>
+                        "valid one-time password"
+
+  @write_forbidden "Authenticated with an API key, or an OAuth token exchanged for one, which " <>
+                     "can't create or revoke keys. Also an OAuth token without the `api`, " <>
+                     "`api:write` or `keys` scope or without two-factor authentication on the " <>
+                     "account, the public `hexpm` organization, or the organization's single " <>
+                     "sign-on or two-factor authentication policy refuses the caller."
+
+  @totp_rate_limited "Too many failed one-time passwords"
+
+  operation(:index,
+    summary: "List API keys",
+    description: """
+    Keys of the authenticated user, or under `/api/orgs/{organization}` of the organization, by
+    name. Revoked keys are left out. An organization's credentials list its keys under
+    `/api/orgs/{organization}`.
+    """,
+    operation_id: "listKeys",
+    security: ApiSpec.authenticated(),
+    responses: [
+      ok: {"Keys", "application/json", Schemas.Keys},
+      unauthorized: ApiSpec.error(@read_unauthorized),
+      forbidden: ApiSpec.error(@read_forbidden),
+      not_found:
+        ApiSpec.error(
+          "Organization not found or not accessible, or organization credentials outside `/api/orgs/{organization}`"
+        )
+    ]
+  )
+
+  operation(:show,
+    summary: "Fetch an API key",
+    description:
+      "A key of the authenticated user, or under `/api/orgs/{organization}` of the organization.",
+    operation_id: "getKey",
+    security: ApiSpec.authenticated(),
+    parameters: [name: @key_parameter],
+    responses: [
+      ok: {"Key", "application/json", Schemas.Key},
+      not_modified: ApiSpec.not_modified(),
+      unauthorized: ApiSpec.error(@read_unauthorized),
+      forbidden: ApiSpec.error(@read_forbidden),
+      not_found:
+        ApiSpec.error(
+          "Key not found or revoked, organization not found or not accessible, or organization credentials outside `/api/orgs/{organization}`"
+        )
+    ]
+  )
+
+  operation(:create,
+    summary: "Create an API key",
+    description: """
+    Creates a key for the authenticated user, or under `/api/orgs/{organization}` for the
+    organization. The response is the only one that includes the key's secret.
+
+    Only a signed-in user creates keys: the request needs an OAuth token with the `api`,
+    `api:write` or `keys` scope. API keys, and OAuth tokens from the client credentials grant,
+    can't create keys and get `403 Forbidden`, so a leaked key can't create keys that outlive
+    it. The user needs two-factor authentication enabled and a one-time password in the
+    `x-hex-otp` header, see [Two-factor authentication](#section/Two-factor-authentication).
+    The user's email doesn't have to be verified.
+
+    Any member can create an organization key, with the permissions their role lets them grant:
+    `read` grants `api` `read`, `repository`, `repositories` and `docs`, `write` also grants
+    `publish`, and `admin` grants everything. A token only grants what it holds itself. A request
+    for `api` without a resource or with `write`, or with no permissions, from a member or token
+    that can't grant it gets the narrower permissions they can grant instead. A key that can
+    publish (`api` without a resource or with `write`, `publish` or `package`) needs two-factor
+    authentication on the user's account.
+    """,
+    operation_id: "createKey",
+    security: ApiSpec.authenticated(),
+    request_body: {"Key", "application/json", Schemas.KeyCreateRequest, required: true},
+    responses: [
+      created:
+        {"Key", "application/json", Schemas.Key,
+         headers: %{
+           "location" => %Header{
+             description: "Path of the key, `/api/keys/{name}` for organization keys as well",
+             schema: %Schema{type: :string, format: :"uri-reference"}
+           }
+         }},
+      unauthorized: ApiSpec.error(@write_unauthorized),
+      forbidden: ApiSpec.error(@write_forbidden),
+      not_found: ApiSpec.error("Organization not found or not accessible"),
+      unprocessable_entity:
+        ApiSpec.error(
+          "Invalid name, permissions or revocation time, or permissions the caller can't grant"
+        ),
+      too_many_requests: ApiSpec.error(@totp_rate_limited)
+    ]
+  )
+
+  operation(:delete_all,
+    summary: "Revoke all API keys",
+    description: """
+    Revokes every key of the authenticated user, or under `/api/orgs/{organization}` of the
+    organization, and the OAuth tokens exchanged for them. Revoking an organization's keys needs
+    the write role. Like creating keys, it needs an OAuth token with the `api`, `api:write` or `keys`
+    scope.
+    """,
+    operation_id: "revokeAllKeys",
+    security: ApiSpec.authenticated(),
+    responses: [
+      ok:
+        {"Keys revoked", "application/json",
+         %Schema{type: :object, nullable: true, description: "Always `null`"}},
+      unauthorized: ApiSpec.error(@write_unauthorized),
+      forbidden: ApiSpec.error(@write_forbidden <> " Also a user whose email isn't verified."),
+      not_found:
+        ApiSpec.error(
+          "Organization not found or not accessible, or the caller doesn't have the write role"
+        ),
+      too_many_requests: ApiSpec.error(@totp_rate_limited)
+    ]
+  )
+
+  operation(:delete,
+    summary: "Revoke an API key",
+    description: """
+    Revokes a key of the authenticated user, or under `/api/orgs/{organization}` of the
+    organization, and the OAuth tokens exchanged for it. Revoking an organization's key needs
+    the write role. Like creating keys, it needs an OAuth token with the `api`, `api:write` or `keys`
+    scope.
+    """,
+    operation_id: "revokeKey",
+    security: ApiSpec.authenticated(),
+    parameters: [name: @key_parameter],
+    responses: [
+      ok: {"The revoked key", "application/json", Schemas.Key},
+      unauthorized: ApiSpec.error(@write_unauthorized),
+      forbidden: ApiSpec.error(@write_forbidden <> " Also a user whose email isn't verified."),
+      not_found:
+        ApiSpec.error(
+          "Key not found or already revoked, organization not found or not accessible, or the caller doesn't have the write role"
+        ),
+      too_many_requests: ApiSpec.error(@totp_rate_limited)
+    ]
+  )
 
   def index(conn, _params) do
     user_or_organization = conn.assigns.organization || conn.assigns.current_user

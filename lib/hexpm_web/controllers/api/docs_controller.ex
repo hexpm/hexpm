@@ -1,7 +1,11 @@
 defmodule HexpmWeb.API.DocsController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
 
   alias Hexpm.Repository.StagedReleases
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
+  alias OpenApiSpex.{Header, Schema}
 
   @tarball_max_size 16 * 1024 * 1024
   @tarball_max_uncompressed_size 128 * 1024 * 1024
@@ -36,6 +40,135 @@ defmodule HexpmWeb.API.DocsController do
   plug :require_docs_target when action in [:create]
 
   plug :fetch_body, [max_size: @tarball_max_size] when action in [:create]
+
+  tags(["Documentation"])
+
+  @name_parameter [in: :path, type: :string, description: "Package name", required: true]
+  @version_parameter [
+    in: :path,
+    type: :string,
+    description: "Release version, a [Semantic Version](https://semver.org/)",
+    required: true
+  ]
+
+  operation(:show,
+    summary: "Fetch release documentation",
+    description: """
+    Redirects to the documentation tarball of the release on the repository CDN, for example
+    `https://repo.hex.pm/docs/plug-1.0.0.tar.gz`.
+    """,
+    operation_id: "getReleaseDocs",
+    security: ApiSpec.optionally_authenticated(),
+    parameters: [name: @name_parameter, version: @version_parameter],
+    responses: [
+      found:
+        {"Redirect to the documentation tarball", "text/html", %Schema{type: :string},
+         headers: %{
+           "location" => %Header{
+             description: "URL of the documentation tarball",
+             schema: %Schema{type: :string, format: :uri}
+           }
+         }},
+      bad_request:
+        ApiSpec.error(
+          "Version isn't a valid semantic version, or the authenticated user is deactivated"
+        ),
+      unauthorized: ApiSpec.error("Invalid credentials, or an API key without read access"),
+      forbidden:
+        ApiSpec.error(
+          "Credentials without access to the repository, or the organization has no active billing"
+        ),
+      not_found: ApiSpec.error("Release not found, not accessible or without documentation")
+    ]
+  )
+
+  operation(:create,
+    summary: "Publish release documentation",
+    description: """
+    Uploads the documentation of a release, replacing any earlier upload. Documentation can be
+    changed at any time by the package owners. The body is a gzipped tarball of the files served
+    as documentation, which should have an `index.html` at the root. It can be at most 16 MiB
+    compressed and 128 MiB uncompressed.
+
+    On hex.pm the tarball is served at `https://repo.hex.pm/docs/{name}-{version}.tar.gz` and its
+    contents at `https://hexdocs.pm/{name}/{version}`. The latest upload is also served at
+    `https://hexdocs.pm/{name}`.
+
+    When the package requires staged publishing for the credential, or the release is itself
+    staged, the documentation is staged instead of published. The response then describes the
+    staged release, which an owner approves on the dashboard.
+
+    Requires an owner of the package. Workload identity tokens of the package can publish.
+    Clients that send `Expect: 100-continue` get the `100 Continue` response after
+    authorization, so a refused upload isn't sent.
+    """,
+    operation_id: "publishReleaseDocs",
+    security: ApiSpec.authenticated(),
+    parameters: [name: @name_parameter, version: @version_parameter],
+    request_body:
+      {"Gzipped tarball of the documentation", "application/octet-stream",
+       %Schema{type: :string, format: :binary}, required: true},
+    responses: [
+      created:
+        {"""
+         Documentation published or staged. A published upload has an empty body and `Location`
+         is the documentation tarball. A staged upload returns the staged release and
+         `Location` is its URL.
+         """, "application/json", Schemas.StagedRelease,
+         headers: %{
+           "location" => %Header{
+             description: "Documentation tarball or staged release URL",
+             schema: %Schema{type: :string, format: :uri}
+           }
+         }},
+      bad_request:
+        ApiSpec.error(
+          "Version isn't a valid semantic version, or the authenticated user is deactivated"
+        ),
+      unauthorized:
+        ApiSpec.error(
+          "Invalid credentials, an API key without permission, or a missing or invalid two-factor code"
+        ),
+      forbidden: ApiSpec.error("Credentials without permission to publish the documentation"),
+      not_found: ApiSpec.error("Release not found or not accessible"),
+      length_required: ApiSpec.error("`Expect: 100-continue` sent without `Content-Length`"),
+      request_entity_too_large: ApiSpec.error("Body larger than 20 MB"),
+      unprocessable_entity:
+        ApiSpec.error("Invalid tarball, too large, or the documentation can't be staged"),
+      too_many_requests: ApiSpec.error("Too many failed two-factor authentication attempts")
+    ]
+  )
+
+  operation(:delete,
+    summary: "Remove release documentation",
+    description: """
+    Removes the documentation of a release. Succeeds when the release has no documentation.
+    Requires an owner of the package. Workload identity tokens can't remove documentation. When
+    [staged publishing](#section/Staged-publishing) applies to the package, API keys and
+    organization client credentials tokens can't remove its documentation.
+    """,
+    operation_id: "deleteReleaseDocs",
+    security: ApiSpec.authenticated(),
+    parameters: [name: @name_parameter, version: @version_parameter],
+    responses: [
+      no_content: "Documentation removed",
+      bad_request:
+        ApiSpec.error(
+          "Version isn't a valid semantic version, or the authenticated user is deactivated"
+        ),
+      unauthorized:
+        ApiSpec.error(
+          "Invalid credentials, an API key without permission, or a missing or invalid two-factor code"
+        ),
+      forbidden:
+        ApiSpec.error(
+          "Credentials without permission to remove the documentation, a workload identity token, or the package requires staged publishing"
+        ),
+      not_found: ApiSpec.error("Release not found or not accessible"),
+      unprocessable_entity: ApiSpec.error("Release is being published"),
+      too_many_requests: ApiSpec.error("Too many failed two-factor authentication attempts")
+    ]
+  )
 
   def show(conn, _params) do
     repository = conn.assigns.repository

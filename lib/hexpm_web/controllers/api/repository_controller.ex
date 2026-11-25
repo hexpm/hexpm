@@ -1,5 +1,9 @@
 defmodule HexpmWeb.API.RepositoryController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
+
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
 
   plug :fetch_repository when action in [:show]
 
@@ -10,6 +14,54 @@ defmodule HexpmWeb.API.RepositoryController do
   plug :authorize,
        [domains: [{"api", "read"}], fun: {AuthHelpers, :organization_access}]
        when action in [:show]
+
+  tags(["Repositories"])
+
+  operation(:index,
+    summary: "List repositories",
+    description: """
+    The public `hexpm` repository first, then by name the repositories of the authenticated
+    user's organizations, or of an organization key's organization. Repositories of
+    organizations whose single sign-on the user hasn't signed in with are left out.
+    """,
+    operation_id: "listRepositories",
+    security: ApiSpec.optionally_authenticated(),
+    responses: [
+      ok: {"Repositories", "application/json", Schemas.Repositories},
+      not_modified: ApiSpec.not_modified(),
+      unauthorized: ApiSpec.error("Invalid credentials, or an API key without `api` read access"),
+      forbidden:
+        ApiSpec.error(
+          "The user's email isn't verified, or an OAuth token without `api` read access"
+        )
+    ]
+  )
+
+  operation(:show,
+    summary: "Fetch a repository",
+    description: "The public `hexpm` repository can be fetched without authentication.",
+    operation_id: "getRepository",
+    security: ApiSpec.optionally_authenticated(),
+    parameters: [
+      repository: [
+        in: :path,
+        type: :string,
+        description:
+          "Repository name. `hexpm` is the public repository, an organization's repository has the organization's name.",
+        required: true
+      ]
+    ],
+    responses: [
+      ok: {"Repository", "application/json", Schemas.Repository},
+      not_modified: ApiSpec.not_modified(),
+      unauthorized: ApiSpec.error("Invalid credentials, or an API key without `api` read access"),
+      forbidden:
+        ApiSpec.error(
+          "The user's email isn't verified, an OAuth token without `api` read access, or the organization's single sign-on or two-factor authentication policy refuses the caller"
+        ),
+      not_found: ApiSpec.error("Repository not found or not accessible")
+    ]
+  )
 
   def index(conn, _params) do
     repositories =

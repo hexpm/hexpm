@@ -1,8 +1,11 @@
 defmodule HexpmWeb.API.StagedReleaseController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
 
   alias Hexpm.Repository.{StagedRelease, StagedReleases}
   alias Hexpm.Repo
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
 
   plug :maybe_fetch_package
 
@@ -13,6 +16,61 @@ defmodule HexpmWeb.API.StagedReleaseController do
     fun: {AuthHelpers, :package_owner}
 
   plug :fetch_staged
+
+  tags(["Releases"])
+
+  @parameters [
+    name: [in: :path, type: :string, description: "Package name", required: true],
+    version: [in: :path, type: :string, description: "Release version", required: true]
+  ]
+
+  operation(:show,
+    summary: "Fetch a staged release",
+    description: """
+    A release tarball published to a package that requires staged publishing, held until a
+    package owner approves it. Readable by the credential that staged it and by users who can
+    approve it. After the staged release is approved, rejected or expires, it stays readable
+    with the status `approved`, `rejected` or `expired`.
+    """,
+    operation_id: "getStagedRelease",
+    security: ApiSpec.authenticated(),
+    parameters: @parameters,
+    responses: [
+      ok: {"Staged release", "application/json", Schemas.StagedRelease},
+      bad_request: ApiSpec.error("Deactivated user account"),
+      unauthorized:
+        ApiSpec.error("Missing or invalid credentials, or an API key without read access"),
+      forbidden:
+        ApiSpec.error(
+          "Unverified email, a token without read scope, credentials without access to the package, or the organization's SSO or billing requirements aren't met"
+        ),
+      not_found: ApiSpec.error("Staged release not found or not accessible")
+    ]
+  )
+
+  operation(:show_docs,
+    summary: "Fetch staged documentation",
+    description: """
+    A documentation tarball published to a package that requires staged publishing, held until
+    a package owner approves it. Readable by the credential that staged it and by users who can
+    approve it. After the staged documentation is approved, rejected or expires, it stays
+    readable with the status `approved`, `rejected` or `expired`.
+    """,
+    operation_id: "getStagedDocs",
+    security: ApiSpec.authenticated(),
+    parameters: @parameters,
+    responses: [
+      ok: {"Staged documentation", "application/json", Schemas.StagedRelease},
+      bad_request: ApiSpec.error("Deactivated user account"),
+      unauthorized:
+        ApiSpec.error("Missing or invalid credentials, or an API key without read access"),
+      forbidden:
+        ApiSpec.error(
+          "Unverified email, a token without read scope, credentials without access to the package, or the organization's SSO or billing requirements aren't met"
+        ),
+      not_found: ApiSpec.error("Staged documentation not found or not accessible")
+    ]
+  )
 
   def show(conn, _params) do
     staged = conn.assigns.staged_release

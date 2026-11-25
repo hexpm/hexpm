@@ -1,17 +1,145 @@
 defmodule HexpmWeb.API.OAuthController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
 
   import HexpmWeb.RequestHelpers, only: [build_usage_info: 1]
 
   alias Hexpm.Accounts.{Organization, User}
   alias Hexpm.{SecurityLog, WorkloadIdentities, UserSessions}
   alias Hexpm.OAuth.{Clients, Token, Tokens, AuthorizationCodes, DeviceCodes}
+  alias HexpmWeb.ApiSpec.Schemas
   alias HexpmWeb.Plugs.Attack
+  alias OpenApiSpex.Schema
 
   @jwt_bearer_grant_type "urn:ietf:params:oauth:grant-type:jwt-bearer"
 
   # RFC 6749 section 5.1: a response carrying tokens must not be stored
   plug :put_no_store when action == :token
+
+  @request_content %{"application/x-www-form-urlencoded" => [], "application/json" => []}
+
+  tags(["OAuth"])
+
+  operation(:token,
+    summary: "Request an access token",
+    description: """
+    The OAuth 2.0 token endpoint. The `grant_type` parameter selects the grant:
+
+    * `urn:ietf:params:oauth:grant-type:device_code`: polls for the token of a device
+      authorization ([RFC 8628](https://datatracker.ietf.org/doc/html/rfc8628)). Poll no faster
+      than the `interval` from the device authorization response. While the user hasn't
+      approved the request the response is `400` with `authorization_pending`. Each successful
+      poll issues a new token pair and revokes the previous one.
+    * `refresh_token`: exchanges a refresh token for a new access token and refresh token, and
+      revokes the old pair. Scopes are derived again from the originally granted scopes, so
+      organization scopes follow the user's current memberships.
+    * `authorization_code`: exchanges an authorization code from the browser authorization
+      flow. PKCE is required.
+    * `client_credentials`: exchanges an API key, sent as `client_secret`, for a short-lived
+      access token limited to the key's permissions. No refresh token is issued.
+    * `urn:ietf:params:oauth:grant-type:jwt-bearer`: exchanges an OIDC token from a CI
+      provider with a workload identity configured on hex.pm for an access token scoped to one
+      package or repository. No `client_id` is needed. The access token expires after 15
+      minutes and no refresh token is issued. Only available when workload identity is enabled.
+
+    Confidential clients authenticate with `client_secret` in the request body; HTTP Basic
+    client authentication isn't supported. An `Authorization` header isn't needed, and an
+    invalid one is ignored. Responses carry `Cache-Control: no-store`.
+    """,
+    operation_id: "createToken",
+    request_body: {"Token request", @request_content, Schemas.TokenRequest, required: true},
+    responses: [
+      ok: {"Access token", "application/json", Schemas.Token},
+      bad_request:
+        {"""
+         OAuth error. `invalid_request`: a required parameter is missing or invalid.
+         `invalid_client`: unknown client or wrong client credentials, or for the client
+         credentials grant an invalid or revoked API key. `invalid_grant`: the code, device
+         code, refresh token or OIDC token is invalid, expired, revoked or already used, or the
+         account is deactivated. `unauthorized_client`: the client isn't allowed the grant type.
+         `unsupported_grant_type`: unknown or disabled grant type. `invalid_scope`: the requested
+         scopes exceed what the client, API key or workload identity allows.
+         `authorization_pending`: the user hasn't approved the device authorization yet.
+         `expired_token`: the device code expired.
+         """, "application/json", Schemas.OAuthError},
+      forbidden:
+        {"""
+         `access_denied`: the user denied the device authorization, or for the JWT bearer grant
+         no workload identity matches the OIDC token and scope, or the organization has no
+         active billing subscription.
+         """, "application/json", Schemas.OAuthError},
+      too_many_requests:
+        {"""
+         `slow_down`: too many failed JWT bearer requests for the repository in the OIDC token.
+         The request rate limit returns the standard error body.
+         """, "application/json", %Schema{oneOf: [Schemas.OAuthError, Schemas.Error]}},
+      internal_server_error:
+        {"`server_error`: the token couldn't be issued", "application/json", Schemas.OAuthError}
+    ]
+  )
+
+  operation(:device_authorization,
+    summary: "Start a device authorization",
+    description: """
+    Starts the OAuth 2.0 device authorization grant
+    ([RFC 8628](https://datatracker.ietf.org/doc/html/rfc8628)), which lets command line tools
+    authenticate a user without the user entering credentials in the terminal. Show the user
+    `verification_uri` and `user_code`, or open `verification_uri_complete` in their browser,
+    then poll `POST /api/oauth/token` with the `device_code` grant every `interval` seconds
+    until the user approves or denies the request or the device code expires. An invalid
+    `Authorization` header is ignored.
+    """,
+    operation_id: "createDeviceAuthorization",
+    request_body:
+      {"Device authorization request", @request_content, Schemas.DeviceAuthorizationRequest,
+       required: true},
+    responses: [
+      ok: {"Device authorization", "application/json", Schemas.DeviceAuthorization},
+      bad_request:
+        {"""
+         OAuth error. `invalid_client`: missing or unknown `client_id`. `unauthorized_client`:
+         the client isn't allowed the device code grant. `invalid_scope`: a requested scope
+         isn't allowed for the client. `invalid_request`: an invalid parameter, such as a `name`
+         over 255 characters.
+         """, "application/json", Schemas.OAuthError}
+    ]
+  )
+
+  operation(:revoke,
+    summary: "Revoke a token",
+    description: """
+    Revokes an access token or refresh token
+    ([RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009)). For a token that belongs to a
+    session, such as one from the device authorization grant, the session and all of its
+    tokens are revoked. Expired tokens can be revoked. The response is `200` with an empty body
+    whether or not the token was found or revoked, so it can't be used to test tokens. An
+    invalid `Authorization` header is ignored.
+    """,
+    operation_id: "revokeToken",
+    request_body:
+      {"Token revocation request", @request_content, Schemas.TokenRevocationRequest,
+       required: true},
+    responses: [
+      ok: "Request processed, the body is empty"
+    ]
+  )
+
+  operation(:revoke_by_hash,
+    summary: "Revoke a session by refresh token hash",
+    description: """
+    Revokes the session of a refresh token, and every token of the session, given the SHA-256
+    hash of the refresh token. This allows revocation when only the hash of the token is
+    available. The response is `200` with an empty body whether or not a token was found. An
+    invalid `Authorization` header is ignored.
+    """,
+    operation_id: "revokeTokenByHash",
+    request_body:
+      {"Token hash revocation request", @request_content, Schemas.TokenHashRevocationRequest,
+       required: true},
+    responses: [
+      ok: "Request processed, the body is empty"
+    ]
+  )
 
   defp safe_param(params, key), do: safe_string(params[key])
 

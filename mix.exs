@@ -129,6 +129,7 @@ defmodule Hexpm.MixProject do
       {:mox, "~> 1.0", only: :test},
       {:nimble_ownership, "~> 1.0"},
       {:oban, "~> 2.23"},
+      {:open_api_spex, "~> 3.22"},
       {:oidcc, "~> 3.8"},
       {:stream_data, "~> 1.0", only: :test},
       {:phoenix_ecto, "~> 4.0"},
@@ -190,7 +191,9 @@ defmodule Hexpm.MixProject do
         "tailwind default --minify",
         "phx.digest"
       ],
-      test: ["ecto.create --quiet", "ecto.load --skip-if-loaded", "ecto.migrate", "test"]
+      test: ["ecto.create --quiet", "ecto.load --skip-if-loaded", "ecto.migrate", "test"],
+      openapi:
+        "openapi.spec.json --spec HexpmWeb.ApiSpec --pretty=true --start-app=false --vendor-extensions=false priv/openapi.json"
     ]
   end
 

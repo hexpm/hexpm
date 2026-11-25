@@ -1,5 +1,9 @@
 defmodule HexpmWeb.API.OwnerController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
+
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
 
   plug :maybe_fetch_package
 
@@ -19,6 +23,117 @@ defmodule HexpmWeb.API.OwnerController do
          ]
        ]
        when action in [:create, :delete]
+
+  tags(["Owners"])
+
+  @name_parameter [in: :path, type: :string, description: "Package name", required: true]
+
+  operation(:index,
+    summary: "List package owners",
+    description: """
+    Users and organizations that own the package, ordered by username. Owners can publish, revert
+    and retire releases. There are two ownership levels, `full` and `maintainer`, and only full
+    owners can add and remove owners.
+    """,
+    operation_id: "listPackageOwners",
+    security: ApiSpec.optionally_authenticated(),
+    parameters: [name: @name_parameter],
+    responses: [
+      ok: {"Owners", "application/json", Schemas.Owners},
+      bad_request: ApiSpec.error("The authenticated user is deactivated"),
+      unauthorized: ApiSpec.error("Invalid credentials, or an API key without read access"),
+      forbidden: ApiSpec.error("Credentials without access to the repository"),
+      not_found: ApiSpec.error("Package not found or not accessible")
+    ]
+  )
+
+  operation(:show,
+    summary: "Fetch a package owner",
+    description: "Returns the user if they own the package, with their ownership level.",
+    operation_id: "getPackageOwner",
+    security: ApiSpec.optionally_authenticated(),
+    parameters: [
+      name: @name_parameter,
+      username: [
+        in: :path,
+        type: :string,
+        description: "Username or organization name, or the user's public email address",
+        required: true
+      ]
+    ],
+    responses: [
+      ok: {"Owner", "application/json", Schemas.Owner},
+      bad_request: ApiSpec.error("The authenticated user is deactivated"),
+      unauthorized: ApiSpec.error("Invalid credentials, or an API key without read access"),
+      forbidden: ApiSpec.error("Credentials without access to the repository"),
+      not_found: ApiSpec.error("Package or user not found, or the user isn't an owner")
+    ]
+  )
+
+  operation(:create,
+    summary: "Add a package owner",
+    description: """
+    Adds the user or organization as an owner of the package, or changes the ownership level of
+    an existing owner. Requires a full owner of the package. The new owner must have a verified
+    primary email, and for a private package be a member of the organization. An organization is
+    added with `transfer`, which removes all other owners. The last full owner can't be demoted.
+    """,
+    operation_id: "addPackageOwner",
+    security: ApiSpec.authenticated(),
+    parameters: [
+      name: @name_parameter,
+      username: [
+        in: :path,
+        type: :string,
+        description: "Username or organization name, or the user's public email address",
+        required: true
+      ]
+    ],
+    request_body: {"Ownership", "application/json", Schemas.OwnerAdd},
+    responses: [
+      no_content: "Owner added",
+      bad_request: ApiSpec.error("The authenticated user is deactivated"),
+      unauthorized:
+        ApiSpec.error(
+          "Invalid credentials, an API key without permission, or a missing or invalid two-factor code"
+        ),
+      forbidden: ApiSpec.error("Credentials without permission to manage the package's owners"),
+      not_found: ApiSpec.error("Package or user not found, or the package isn't accessible"),
+      unprocessable_entity: ApiSpec.error("The user can't be added as an owner"),
+      too_many_requests: ApiSpec.error("Too many failed two-factor authentication attempts")
+    ]
+  )
+
+  operation(:delete,
+    summary: "Remove a package owner",
+    description: """
+    Removes the user or organization as an owner of the package. Requires a full owner of the
+    package. A package in the public repository can't lose its last owner or its last full owner.
+    """,
+    operation_id: "removePackageOwner",
+    security: ApiSpec.authenticated(),
+    parameters: [
+      name: @name_parameter,
+      username: [
+        in: :path,
+        type: :string,
+        description: "Username or organization name, or an email address of the user",
+        required: true
+      ]
+    ],
+    responses: [
+      no_content: "Owner removed",
+      bad_request: ApiSpec.error("The authenticated user is deactivated"),
+      unauthorized:
+        ApiSpec.error(
+          "Invalid credentials, an API key without permission, or a missing or invalid two-factor code"
+        ),
+      forbidden: ApiSpec.error("Credentials without permission to manage the package's owners"),
+      not_found: ApiSpec.error("Package or user not found, or the package isn't accessible"),
+      unprocessable_entity: ApiSpec.error("The user isn't an owner or is the last (full) owner"),
+      too_many_requests: ApiSpec.error("Too many failed two-factor authentication attempts")
+    ]
+  )
 
   def index(conn, _params) do
     if package = conn.assigns.package do

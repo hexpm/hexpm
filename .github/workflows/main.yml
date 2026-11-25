@@ -77,6 +77,12 @@ jobs:
       - name: Check formatting
         run: mix format --check-formatted
 
+      # Run `mix openapi` and commit priv/openapi.json when this fails.
+      - name: Check OpenAPI spec is up to date
+        run: |
+          mix openapi --quiet
+          git diff --exit-code priv/openapi.json
+
       - name: Verify seeds
         run: mix ecto.setup
 
