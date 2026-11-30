@@ -1,5 +1,10 @@
 defmodule HexpmWeb.API.ReleaseController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
+
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
+  alias OpenApiSpex.{Header, Schema}
 
   @tarball_max_size 16 * 1024 * 1024
   @metadata_string_max_size 255
@@ -52,6 +57,174 @@ defmodule HexpmWeb.API.ReleaseController do
   plug :fetch_owner when action in [:create, :publish]
 
   @download_period_params ~w(day month all)
+
+  tags(["Releases"])
+
+  @tarball_body {"Package tarball, see the [package tarball specification](https://github.com/hexpm/specifications/blob/main/package_tarball.md)",
+                 "application/octet-stream", %Schema{type: :string, format: :binary},
+                 required: true}
+
+  @publish_parameters [
+    replace: [
+      in: :query,
+      description:
+        "Whether to replace an existing release with the same version while it can still be modified. With `false`, publishing an existing version fails.",
+      schema: %Schema{type: :boolean, default: true}
+    ],
+    owner: [
+      in: :query,
+      type: :string,
+      description:
+        "Organization that owns the package if the publish creates it, instead of the publishing user"
+    ]
+  ]
+
+  @publish_description """
+  Publishes a release from a package tarball, creating the package if it doesn't exist. See
+  the [package tarball specification](https://github.com/hexpm/specifications/blob/main/package_tarball.md)
+  for the body. Send `Expect: 100-continue` with `Content-Length` to have missing or invalid
+  credentials and bodies over 16 MB refused before the body is sent.
+
+  A release can be modified by publishing it again, or reverted, for one hour after it was
+  published, or for one day after the package was created. Releases in organization
+  repositories can always be modified.
+
+  The request can authenticate with a workload identity token, see
+  [Workload identity](#section/Workload-identity).
+
+  When the package or its organization requires staged publishing and the request uses an API
+  key, a workload identity or an organization's client credentials token, the release isn't
+  published. It is staged until a package owner approves it, and the response is a staged
+  release with status `201 Created`. In emergency publishing mode the same credentials have
+  their releases of all public packages staged, see
+  [Staged publishing](#section/Staged-publishing).
+  """
+
+  @publish_responses [
+    ok: {"Existing release replaced", "application/json", Schemas.Release},
+    created:
+      {"Release published, or staged for approval", "application/json",
+       %Schema{oneOf: [Schemas.Release, Schemas.StagedRelease]},
+       headers: %{
+         "location" => %Header{
+           description: "Path of the published release, or absolute URL of the staged release",
+           schema: %Schema{type: :string, format: :"uri-reference"}
+         }
+       }},
+    bad_request: ApiSpec.error("Deactivated user account"),
+    unauthorized:
+      ApiSpec.error("Missing or invalid credentials, or a missing or invalid one-time password"),
+    forbidden:
+      ApiSpec.error(
+        "Credentials without permission to publish the package, or the organization's SSO, two-factor or billing requirements aren't met"
+      ),
+    not_found: ApiSpec.error("Repository or package not found or not accessible"),
+    length_required: ApiSpec.error("`Expect: 100-continue` sent without `Content-Length`"),
+    request_entity_too_large: ApiSpec.error("Body larger than 20 MB"),
+    unprocessable_entity:
+      ApiSpec.error(
+        "Invalid tarball or metadata, a body over 16 MB with `Expect: 100-continue`, an unknown `owner`, or a release that can't be modified"
+      ),
+    too_many_requests: ApiSpec.error("Too many invalid one-time passwords")
+  ]
+
+  operation(:publish,
+    summary: "Publish a release",
+    description: @publish_description,
+    operation_id: "publishRelease",
+    security: ApiSpec.authenticated(),
+    parameters: @publish_parameters,
+    request_body: @tarball_body,
+    responses: @publish_responses
+  )
+
+  operation(:create,
+    summary: "Publish a release of a package",
+    description: """
+    #{@publish_description}
+    The package name in the tarball metadata has to match the `name` path parameter.
+    """,
+    operation_id: "createRelease",
+    security: ApiSpec.authenticated(),
+    parameters:
+      [name: [in: :path, type: :string, description: "Package name", required: true]] ++
+        @publish_parameters,
+    request_body: @tarball_body,
+    responses: @publish_responses
+  )
+
+  operation(:show,
+    summary: "Fetch a release",
+    description:
+      "Includes the release's requirements, retirement, publisher, security advisories and downloads.",
+    operation_id: "getRelease",
+    security: ApiSpec.optionally_authenticated(),
+    parameters: [
+      name: [in: :path, type: :string, description: "Package name", required: true],
+      version: [in: :path, type: :string, description: "Release version", required: true],
+      downloads: [
+        in: :query,
+        description: "Return downloads per day or per month instead of the total",
+        schema: %Schema{type: :string, enum: ~w(day month all), default: "all"}
+      ],
+      downloads_after: [
+        in: :query,
+        description: "Only count downloads on or after this date",
+        schema: %Schema{type: :string, format: :date}
+      ],
+      downloads_before: [
+        in: :query,
+        description: "Only count downloads on or before this date",
+        schema: %Schema{type: :string, format: :date}
+      ]
+    ],
+    responses: [
+      ok: {"Release", "application/json", Schemas.Release},
+      not_modified: ApiSpec.not_modified(),
+      bad_request: ApiSpec.error("Invalid version, or a deactivated user account"),
+      unauthorized: ApiSpec.error("Invalid credentials, or an API key without read access"),
+      forbidden:
+        ApiSpec.error(
+          "Unverified email, a token without read scope, or the organization's SSO requirements aren't met"
+        ),
+      not_found: ApiSpec.error("Release not found or not accessible")
+    ]
+  )
+
+  operation(:delete,
+    summary: "Revert a release",
+    description: """
+    Deletes a release. This is only allowed while the release can be modified: for one hour
+    after it was published, or one day after the package was created. Releases in organization
+    repositories can always be reverted. Reverting the only release of a package deletes the
+    package.
+
+    API keys and organization client credentials tokens can't revert a package that uses
+    staged publishing, and workload identities can't revert releases.
+    """,
+    operation_id: "deleteRelease",
+    security: ApiSpec.authenticated(),
+    parameters: [
+      name: [in: :path, type: :string, description: "Package name", required: true],
+      version: [in: :path, type: :string, description: "Release version", required: true]
+    ],
+    responses: [
+      no_content: "Release reverted",
+      bad_request: ApiSpec.error("Invalid version, or a deactivated user account"),
+      unauthorized:
+        ApiSpec.error("Missing or invalid credentials, or a missing or invalid one-time password"),
+      forbidden:
+        ApiSpec.error(
+          "Credentials without permission to revert the release, the package uses staged publishing, or the organization's SSO, two-factor or billing requirements aren't met"
+        ),
+      not_found: ApiSpec.error("Release not found or not accessible"),
+      unprocessable_entity:
+        ApiSpec.error(
+          "Release can no longer be reverted, or is being published from an approved staged release"
+        ),
+      too_many_requests: ApiSpec.error("Too many invalid one-time passwords")
+    ]
+  )
 
   def publish(conn, %{"body" => body_path} = params) do
     case release_metadata(body_path) do

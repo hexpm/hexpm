@@ -46,6 +46,20 @@ defmodule HexpmWeb.ConnCase do
     # Tests that assert on resolved locations override this stub.
     Mox.stub(Hexpm.Geo.Mock, :lookup_country, fn _ip -> nil end)
 
+    test_pid = self()
+
+    on_exit(fn ->
+      case HexpmWeb.ApiSpecValidation.take_failures(test_pid) do
+        [] ->
+          :ok
+
+        failures ->
+          raise ExUnit.AssertionError,
+            message:
+              "API responses don't match HexpmWeb.ApiSpec:\n\n" <> Enum.join(failures, "\n\n")
+      end
+    end)
+
     :ok
   end
 

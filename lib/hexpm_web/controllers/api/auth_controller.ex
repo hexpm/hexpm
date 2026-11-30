@@ -1,8 +1,75 @@
 defmodule HexpmWeb.API.AuthController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
+
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
+  alias OpenApiSpex.{Header, Schema}
 
   plug :required_params, ["domain"]
   plug :authorize, authentication: :required
+
+  tags(["Miscellaneous"])
+
+  operation(:show,
+    summary: "Verify authentication",
+    description: """
+    Checks that the credentials are valid and allow an action, without performing it. The check
+    passes when the API key or OAuth token has a permission covering the domain and resource,
+    and the user or organization it belongs to has access to the resource: owns the package, or
+    is a member of the organization. For a resource in an organization, the organization also
+    needs active billing and its single sign-on policy has to allow the credentials.
+
+    An API key gets the key's name and owner, an OAuth token gets an empty response.
+    """,
+    operation_id: "verifyAuthentication",
+    security: ApiSpec.authenticated(),
+    parameters: [
+      domain: [
+        in: :query,
+        required: true,
+        description: "Permission domain to check, see the `KeyPermission` schema",
+        schema: %Schema{
+          type: :string,
+          example: "repository",
+          enum:
+            ~w(api package publish owners repository repositories docs keys members administration)
+        }
+      ],
+      resource: [
+        in: :query,
+        type: :string,
+        description:
+          "Resource in the domain: `read` or `write` for `api`, an organization name for `repository` and `docs`, `repository/package` for `package`, `publish` and `owners`",
+        example: "acme"
+      ]
+    ],
+    responses: [
+      ok:
+        {"The API key passes the check", "application/json", Schemas.AuthKey,
+         headers: %{
+           "x-hex-key-id" => %Header{
+             description: "ID of the API key",
+             schema: %Schema{type: :string}
+           },
+           "x-hex-message" => %Header{
+             description:
+               "Deprecation warning for a user API key with `repository` or `repositories` permissions",
+             schema: %Schema{type: :string}
+           }
+         }},
+      no_content: "The OAuth token passes the check",
+      bad_request: ApiSpec.error("Missing `domain` parameter"),
+      unauthorized:
+        ApiSpec.error(
+          "Missing or invalid credentials, or an API key without a permission covering the domain and resource"
+        ),
+      forbidden:
+        ApiSpec.error(
+          "An OAuth token without a scope covering the domain and resource, a user or organization without access to the resource, an organization without active billing, a refusal by the organization's single sign-on policy, or a user whose email isn't verified"
+        )
+    ]
+  )
 
   def show(conn, %{"domain" => domain} = params) do
     auth_credential = conn.assigns.auth_credential

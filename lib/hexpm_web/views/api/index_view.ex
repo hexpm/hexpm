@@ -10,7 +10,7 @@ defmodule HexpmWeb.API.IndexView do
       package_owners_url: fix_placeholder(url(~p"/api/packages/{name}/owners")),
       keys_url: url(~p"/api/keys"),
       key_url: fix_placeholder(url(~p"/api/keys/{name}")),
-      documentation_url: "http://docs.hexpm.apiary.io"
+      documentation_url: "https://hexpm.github.io/hexpm/"
     }
   end
 

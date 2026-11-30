@@ -19,6 +19,7 @@ erl_crash.dump
 /assets/vendor/css/lumis.css
 
 /priv/geoip/
+/priv/openapi.json
 
 .tool-versions
 .elixir_ls

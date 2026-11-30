@@ -1,10 +1,52 @@
 defmodule HexpmWeb.API.SSOAuthorizationController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
 
   alias Hexpm.Accounts.{SSO, User}
   alias Hexpm.OAuth.Token
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
 
   plug :authorize, authentication: :required
+
+  tags(["OAuth"])
+
+  operation(:create,
+    summary: "Authorize a session for organizations",
+    description: """
+    Requests access for the caller's OAuth session to organizations that require single sign-on
+    or two-factor authentication the session doesn't currently satisfy, the organizations a
+    token response lists in `organization_reauth_required`. Open `verification_uri` in a
+    browser signed in to the same account and complete the organizations' requirements there,
+    then refresh the token to get the organization scopes.
+
+    The request must authenticate with an access token from a user's OAuth session, such as
+    one from the device authorization grant. API keys and tokens from the client credentials
+    grant have no session to authorize. Names that don't exist, that the user isn't a member
+    of, or that don't require authentication are skipped, and the request fails if no name
+    is left.
+    """,
+    operation_id: "createSSOAuthorization",
+    security: ApiSpec.authenticated(),
+    request_body:
+      {"Organizations", %{"application/json" => [], "application/x-www-form-urlencoded" => []},
+       Schemas.SSOAuthorizationRequest, required: true},
+    responses: [
+      created: {"Authorization request", "application/json", Schemas.SSOAuthorization},
+      bad_request: ApiSpec.error("The account is deactivated"),
+      unauthorized: ApiSpec.error("Missing or invalid credentials"),
+      forbidden:
+        ApiSpec.error(
+          "Email address not verified, a workload identity token, or a blocked address"
+        ),
+      unprocessable_entity:
+        ApiSpec.error("""
+        The credential has no OAuth session that can hold organization access, `organizations`
+        isn't a list of 1 to 20 names, or none of the organizations requires authentication
+        """),
+      too_many_requests: ApiSpec.error("Too many failed authentication attempts")
+    ]
+  )
 
   def create(conn, params) do
     with {:ok, user_session_id} <- session(conn),

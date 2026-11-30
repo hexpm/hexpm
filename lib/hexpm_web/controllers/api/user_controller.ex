@@ -1,11 +1,78 @@
 defmodule HexpmWeb.API.UserController do
   use HexpmWeb, :controller
+  use OpenApiSpex.ControllerSpecs
 
+  alias HexpmWeb.ApiSpec
+  alias HexpmWeb.ApiSpec.Schemas
   alias HexpmWeb.SSOEnforcement
 
   plug :authorize,
        [authentication: :required, domains: [{"api", "read"}]]
        when action in [:test, :me, :audit_logs]
+
+  tags(["Users"])
+
+  operation(:me,
+    summary: "Fetch the authenticated user",
+    description: """
+    The user the credentials belong to, with the organizations they are a member of and the
+    packages they own that the credentials can see.
+    """,
+    operation_id: "getCurrentUser",
+    security: ApiSpec.authenticated(),
+    responses: [
+      ok: {"User", "application/json", Schemas.UserCurrent},
+      not_modified: ApiSpec.not_modified(),
+      unauthorized:
+        ApiSpec.error("Missing or invalid credentials, or an API key without `api` read access"),
+      forbidden:
+        ApiSpec.error(
+          "The user's email isn't verified, or an OAuth token without `api` read access"
+        ),
+      not_found: ApiSpec.error("The credentials belong to an organization, not a user")
+    ]
+  )
+
+  operation(:audit_logs,
+    summary: "List the authenticated user's audit logs",
+    description: "Actions performed by the authenticated user, newest first.",
+    operation_id: "listCurrentUserAuditLogs",
+    security: ApiSpec.authenticated(),
+    parameters: [page: ApiSpec.page_parameter()],
+    responses: [
+      ok: {"Audit logs", "application/json", Schemas.AuditLogs},
+      unauthorized:
+        ApiSpec.error("Missing or invalid credentials, or an API key without `api` read access"),
+      forbidden:
+        ApiSpec.error(
+          "The user's email isn't verified, or an OAuth token without `api` read access"
+        ),
+      not_found: ApiSpec.error("The credentials belong to an organization, not a user")
+    ]
+  )
+
+  operation(:show,
+    summary: "Fetch a user",
+    description: """
+    Public profile of a user. Packages in private repositories are only included when the
+    credentials can see them.
+    """,
+    operation_id: "getUser",
+    security: ApiSpec.optionally_authenticated(),
+    parameters: [
+      name: [
+        in: :path,
+        type: :string,
+        description: "Username, or the user's public email address",
+        required: true
+      ]
+    ],
+    responses: [
+      ok: {"User", "application/json", Schemas.User},
+      not_modified: ApiSpec.not_modified(),
+      not_found: ApiSpec.error("User not found, or without a verified primary email")
+    ]
+  )
 
   def me(conn, _params) do
     if user = conn.assigns.current_user do
