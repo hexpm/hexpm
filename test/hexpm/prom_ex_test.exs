@@ -30,7 +30,25 @@ defmodule Hexpm.PromExTest do
     refute oban_plugin()
 
     put_queues(registry: 1)
-    assert {Hexpm.PromEx.Plugins.Oban, poll_rate: 60_000} = oban_plugin()
+    assert {Hexpm.PromEx.Plugins.Oban, [poll_rate: 60_000] ++ _} = oban_plugin()
+  end
+
+  test "keeps polling Oban queue lengths after the count fails" do
+    put_queues(registry: 1)
+    {plugin, opts} = oban_plugin()
+
+    %PromEx.MetricTypes.Polling{measurements_mfa: {module, function, args}} =
+      plugin.polling_metrics([otp_app: :hexpm] ++ opts)
+
+    # This process has no sandbox connection, so the count raises like it does
+    # when the database is unavailable. telemetry_poller drops a measurement
+    # that raises.
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert apply(module, function, args) == :error
+      end)
+
+    assert log =~ "DBConnection.OwnershipError"
   end
 
   defp plugin_modules() do

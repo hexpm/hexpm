@@ -34,11 +34,19 @@ defmodule Hexpm.PromEx do
   # node's own queue config, so a node that runs no queues never reports a
   # zero and its gauges keep the last count they saw. Only nodes that run the
   # queues report Oban metrics. The count is a scan of the table per node, so
-  # it runs once a minute rather than the default five seconds.
+  # it runs once a minute rather than the default five seconds. telemetry_poller
+  # stops calling a measurement that raises, for good, so a failed count only
+  # skips that minute.
   defp oban_plugins do
     case Application.fetch_env!(:hexpm, Oban)[:queues] do
-      queues when queues in [false, []] -> []
-      _queues -> [{Hexpm.PromEx.Plugins.Oban, poll_rate: :timer.minutes(1)}]
+      queues when queues in [false, []] ->
+        []
+
+      _queues ->
+        [
+          {Hexpm.PromEx.Plugins.Oban,
+           poll_rate: :timer.minutes(1), opts: [detach_on_error: false]}
+        ]
     end
   end
 
