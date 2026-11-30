@@ -4,7 +4,7 @@ defmodule HexpmWeb.ApiSpec do
 
   Operations are defined next to their actions with `OpenApiSpex.ControllerSpecs`
   and collected from the router. `mix openapi` writes `priv/openapi.json`, which
-  the API docs at https://hexpm.github.io/specifications/ are built from.
+  the API docs at https://hexpm.github.io/hexpm/ are built from.
   """
 
   @behaviour OpenApiSpex.OpenApi
