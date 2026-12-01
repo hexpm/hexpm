@@ -1411,6 +1411,19 @@ defmodule Hexpm.AdminTasksTest do
       refute Repo.get(Release, release_id)
     end
 
+    test "removes the registry object when the last release is removed" do
+      package = insert(:package) |> Repo.preload(:repository)
+      insert(:release, package: package, version: "1.0.0")
+      Hexpm.Repository.RegistryBuilder.package(package)
+      assert Hexpm.Store.get(:repo_bucket, "packages/#{package.name}", [])
+
+      assert :ok = AdminTasks.remove_release("hexpm", package.name, "1.0.0")
+      assert %{success: 2, failure: 0} = Oban.drain_queue(queue: :registry)
+
+      assert Repo.get(Package, package.id)
+      refute Hexpm.Store.get(:repo_bucket, "packages/#{package.name}", [])
+    end
+
     test "returns error for nonexistent repository" do
       assert {:error, :repository_not_found} =
                AdminTasks.remove_release("nonexistent_repo", "pkg", "1.0.0")

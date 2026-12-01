@@ -364,6 +364,21 @@ defmodule Hexpm.Organization.RegistryBuilderTest do
       assert %{package: p2.name, requirement: "~> 0.0.1"} in deps
       assert %{package: p1.name, requirement: "0.0.1"} in deps
     end
+
+    test "keeps the object of a package published under a deleted package's name" do
+      stale = insert(:package) |> Hexpm.Repo.preload(:repository)
+      Hexpm.Repo.delete!(stale)
+
+      package =
+        insert(:package, name: stale.name, repository_id: stale.repository_id)
+        |> Hexpm.Repo.preload(:repository)
+
+      insert(:release, package: package, version: "0.0.1")
+      RegistryBuilder.package(package)
+
+      assert %{verify: []} = RegistryBuilder.package(stale)
+      assert v2_map("packages/#{package.name}", ["hexpm", package.name])
+    end
   end
 
   describe "package_delete/2" do
