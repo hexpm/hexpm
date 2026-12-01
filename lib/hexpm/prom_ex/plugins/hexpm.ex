@@ -402,14 +402,22 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
   # Reads the expiry without verifying the signatures: the reading is for an
   # alert on a list that nobody signed again, and clients verify what they
   # fetch. A list that isn't published gives no reading, and neither does any
-  # failure, for the same reason as the organization counts.
+  # failure, for the same reason as the organization counts. The first poll
+  # runs while the application is starting, before the store's HTTP client is
+  # up, so nothing is read until the application has started.
   @doc false
-  def execute_key_list_metrics do
-    for {list, key} <- @key_lists do
-      execute_key_list_metric(list, key)
+  def execute_key_list_metrics(started? \\ application_started?()) do
+    if started? do
+      for {list, key} <- @key_lists do
+        execute_key_list_metric(list, key)
+      end
     end
 
     :ok
+  end
+
+  defp application_started?() do
+    List.keymember?(Application.started_applications(), :hexpm, 0)
   end
 
   defp execute_key_list_metric(list, key) do
