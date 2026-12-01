@@ -32,7 +32,16 @@ defmodule Hexpm.Organization.RegistryBuilderTest do
 
     if contents = Hexpm.Store.get(:repo_bucket, path, []) do
       public_key = Application.fetch_env!(:hexpm, :public_key)
-      {:ok, payload} = :hex_registry.decode_and_verify_signed(:zlib.gunzip(contents), public_key)
+      signed = :zlib.gunzip(contents)
+      {:ok, payload} = :hex_registry.decode_and_verify_signed(signed, public_key)
+
+      assert {:ok, ^payload} =
+               :hex_registry.decode_and_verify_signatures(
+                 signed,
+                 path_to_resource(nonrepo_path),
+                 signing_key_list()
+               )
+
       fun = path_to_decoder(nonrepo_path)
       {:ok, decoded} = apply(fun, [payload | args])
       decoded
@@ -42,6 +51,23 @@ defmodule Hexpm.Organization.RegistryBuilderTest do
   defp path_to_decoder("names"), do: &:hex_registry.decode_names/2
   defp path_to_decoder("versions"), do: &:hex_registry.decode_versions/2
   defp path_to_decoder("packages/" <> _), do: &:hex_registry.decode_package/3
+
+  defp path_to_resource("names"), do: :names
+  defp path_to_resource("versions"), do: :versions
+  defp path_to_resource("packages/" <> _), do: :package
+
+  defp signing_key_list() do
+    keys =
+      Enum.map(Hexpm.Repository.SigningKey.registry_keys(), fn key ->
+        %{
+          algorithm: :KEY_ALGORITHM_ECDSA_P256_SHA256,
+          public_key: Hexpm.Repository.SigningKey.public_key(key),
+          status: :KEY_ACTIVE
+        }
+      end)
+
+    %{version: 1, expires_at: 0, signing_keys: keys}
+  end
 
   describe "full/0" do
     test "registry is in correct format", %{packages: [p1, p2, p3] = packages} do

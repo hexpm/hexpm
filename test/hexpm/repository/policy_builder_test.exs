@@ -90,6 +90,22 @@ defmodule Hexpm.Repository.PolicyBuilderTest do
 
       public_key = Application.fetch_env!(:hexpm, :public_key)
 
+      signing_keys =
+        Enum.map(Hexpm.Repository.SigningKey.registry_keys(), fn key ->
+          %{
+            algorithm: :KEY_ALGORITHM_ECDSA_P256_SHA256,
+            public_key: Hexpm.Repository.SigningKey.public_key(key),
+            status: :KEY_ACTIVE
+          }
+        end)
+
+      assert {:ok, _payload} =
+               :hex_registry.decode_and_verify_signatures(
+                 :zlib.gunzip(contents),
+                 :policy,
+                 %{version: 1, expires_at: 0, signing_keys: signing_keys}
+               )
+
       assert {:ok,
               %{
                 repository: repo_name,

@@ -5,17 +5,20 @@ defmodule Hexpm.Repository.Storage do
   """
 
   alias Hexpm.Repo
+  alias Hexpm.Repository.SigningKey
 
   @doc """
-  Signs the given encoded protobuf payload with the configured private
-  key and returns the gzipped result.
+  Signs the given encoded protobuf payload of `resource` with the
+  configured private key and the registry signing keys, and returns the
+  gzipped result.
   """
-  @spec sign_and_gzip(iodata()) :: binary()
-  def sign_and_gzip(payload) do
+  @spec sign_and_gzip(binary(), :names | :versions | :package | :policy) :: binary()
+  def sign_and_gzip(payload, resource) do
     private_key = Application.fetch_env!(:hexpm, :private_key)
+    signing_keys = Enum.map(SigningKey.registry_keys(), &SigningKey.to_hex_core/1)
 
-    payload
-    |> :hex_registry.sign_protobuf(private_key)
+    resource
+    |> :hex_registry.sign_protobuf(payload, private_key, signing_keys)
     |> :zlib.gzip()
   end
 

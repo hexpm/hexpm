@@ -6,8 +6,9 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
   the responses Bandit sends (`HexpmWeb.BanditTelemetry`), registry builds
   (`Hexpm.Repository.RegistryWorker`) and CDN purges (`Hexpm.CDN.PurgeWorker`,
   `Hexpm.CDN.Fastly`), organization billing and deletion
-  (`Hexpm.Billing.Report`, `Hexpm.Accounts.OrganizationDeletions`), and the
-  number of Erlang nodes this node is connected to.
+  (`Hexpm.Billing.Report`, `Hexpm.Accounts.OrganizationDeletions`), the
+  expiry of the registry's key lists, and the number of Erlang nodes this node
+  is connected to.
 
   A counter series is created by its first event, and Prometheus' `increase()`
   needs two samples, so it never counts that first event. The counters are
@@ -25,6 +26,8 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
 
   @cluster_event [:hexpm, :cluster, :connected_nodes]
   @organizations_event [:hexpm, :organizations, :billing]
+  @key_list_event [:hexpm, :registry, :key_list]
+  @key_lists [signing: "keys/signing", intermediate: "keys/intermediate"]
   @deletion_steps [:cleared, :scheduled, :reminded, :deleted, :skipped, :failed]
 
   @authenticate_results [
@@ -258,6 +261,23 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
               "Organizations #{organization_state_description(state)}, the public one excluded."
           )
         end
+      ),
+      # Two reads from the repository bucket, and the lists change at most
+      # once a week.
+      Polling.build(
+        :hexpm_registry_key_list_polling_metrics,
+        :timer.minutes(5),
+        {__MODULE__, :execute_key_list_metrics, []},
+        [
+          last_value("hexpm.registry.key_list.expires_at",
+            event_name: @key_list_event,
+            measurement: :expires_at,
+            tags: [:list],
+            description:
+              "Unix time in seconds at which the key list in the repository bucket expires, " <>
+                "by list: signing or intermediate. Absent while the list isn't published."
+          )
+        ]
       )
     ]
   end
@@ -376,6 +396,46 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
   defp skip_organization_metrics(reason) do
     require Logger
     Logger.warning("organization metrics skipped: #{reason}")
+    :ok
+  end
+
+  # Reads the expiry without verifying the signatures: the reading is for an
+  # alert on a list that nobody signed again, and clients verify what they
+  # fetch. A list that isn't published gives no reading, and neither does any
+  # failure, for the same reason as the organization counts.
+  @doc false
+  def execute_key_list_metrics do
+    for {list, key} <- @key_lists do
+      execute_key_list_metric(list, key)
+    end
+
+    :ok
+  end
+
+  defp execute_key_list_metric(list, key) do
+    case Hexpm.Store.get(:repo_bucket, key, []) do
+      nil ->
+        :ok
+
+      contents ->
+        %{payload: payload} = :hex_pb_signed.decode_msg(:zlib.gunzip(contents), :SignedKeys)
+        %{expires_at: expires_at} = decode_key_list(list, payload)
+        :telemetry.execute(@key_list_event, %{expires_at: expires_at}, %{list: list})
+    end
+  rescue
+    exception -> skip_key_list_metric(list, Exception.message(exception))
+  catch
+    :exit, reason -> skip_key_list_metric(list, inspect(reason))
+  end
+
+  defp decode_key_list(:signing, payload), do: :hex_registry.decode_signing_keys(payload)
+
+  defp decode_key_list(:intermediate, payload),
+    do: :hex_registry.decode_intermediate_keys(payload)
+
+  defp skip_key_list_metric(list, reason) do
+    require Logger
+    Logger.warning("#{list} key list metric skipped: #{reason}")
     :ok
   end
 
