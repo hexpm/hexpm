@@ -118,29 +118,12 @@ if config_env() == :prod do
     client_id: System.fetch_env!("HEXPM_GITHUB_CLIENT_ID"),
     client_secret: System.fetch_env!("HEXPM_GITHUB_CLIENT_SECRET")
 
-  case {System.get_env("AWS_ROLE_ARN"), System.get_env("AWS_WEB_IDENTITY_TOKEN_FILE")} do
-    {nil, nil} ->
-      access_key_id = System.fetch_env!("HEXPM_AWS_ACCESS_KEY_ID")
-      secret_access_key = System.fetch_env!("HEXPM_AWS_ACCESS_KEY_SECRET")
-
-      config :ex_aws, access_key_id: access_key_id, secret_access_key: secret_access_key
-
-      config :aws_credentials,
-        credential_providers: [:aws_credentials_env],
-        aws_access_key_id: String.to_charlist(access_key_id),
-        aws_secret_access_key: String.to_charlist(secret_access_key),
-        aws_region: ~c"us-east-1"
-
-    {role, path} when role not in [nil, ""] and path not in [nil, ""] ->
-      config :hexpm, aws_web_identity: true
-
-      config :aws_credentials,
-        credential_providers: [Hexpm.AwsWebIdentity],
-        provider_options: %{role: role, token_path: path}
-
-    _ ->
-      raise "AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE must be set together"
-  end
+  config :aws_credentials,
+    credential_providers: [Hexpm.AwsWebIdentity],
+    provider_options: %{
+      role: System.fetch_env!("AWS_ROLE_ARN"),
+      token_path: System.fetch_env!("AWS_WEB_IDENTITY_TOKEN_FILE")
+    }
 
   # GIT_SHA is baked into the image (see the Dockerfile) and matches the
   # release CI creates in Sentry, so issues resolved via commits auto-resolve

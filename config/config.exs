@@ -107,8 +107,9 @@ config :ex_aws,
   http_client: ExAws.Request.Req,
   req_opts: [finch: [name: Hexpm.Finch]]
 
-# Only BroadwaySQS.Producer asks aws_credentials for credentials, and outside of
-# prod the queues use Broadway.DummyProducer. Prod's providers are set in
+# Hexpm.Store.S3 and BroadwaySQS.Producer sign their requests with the
+# credentials aws_credentials returns. Outside of prod the stores are local and
+# the queues use Broadway.DummyProducer. Prod's provider is set in
 # config/runtime.exs.
 config :aws_credentials, credential_providers: []
 

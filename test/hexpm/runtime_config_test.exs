@@ -39,8 +39,8 @@ defmodule Hexpm.RuntimeConfigTest do
     "HEXPM_HCAPTCHA_SECRET" => "hcaptcha-secret",
     "HEXPM_GITHUB_CLIENT_ID" => "github-client-id",
     "HEXPM_GITHUB_CLIENT_SECRET" => "github-client-secret",
-    "HEXPM_AWS_ACCESS_KEY_ID" => "aws-id",
-    "HEXPM_AWS_ACCESS_KEY_SECRET" => "aws-secret",
+    "AWS_ROLE_ARN" => "arn:aws:iam::123456789012:role/hexpm-staging",
+    "AWS_WEB_IDENTITY_TOKEN_FILE" => "/projected/token",
     "HEXPM_SENTRY_DSN" => "https://sentry.example.com/1",
     "HEXPM_ENV" => "prod",
     "HEXPM_EMAIL_HOST" => "hex.example.com",
@@ -135,15 +135,16 @@ defmodule Hexpm.RuntimeConfigTest do
     end
   end
 
-  # BroadwaySQS.Producer signs SQS requests with what aws_credentials returns,
-  # and its env provider reads the app env values as charlists
-  test "gives aws_credentials the AWS credentials and the SQS region in prod only" do
+  # Hexpm.Store.S3 and BroadwaySQS.Producer sign their requests with the
+  # credentials aws_credentials gets from STS for the pod's service account token
+  test "gives aws_credentials the AWS web identity role in prod only" do
     for env <- [@web_env, @worker_env] do
       assert read_runtime(env)[:aws_credentials] == [
-               credential_providers: [:aws_credentials_env],
-               aws_access_key_id: ~c"aws-id",
-               aws_secret_access_key: ~c"aws-secret",
-               aws_region: ~c"us-east-1"
+               credential_providers: [Hexpm.AwsWebIdentity],
+               provider_options: %{
+                 role: "arn:aws:iam::123456789012:role/hexpm-staging",
+                 token_path: "/projected/token"
+               }
              ]
     end
 
@@ -152,34 +153,11 @@ defmodule Hexpm.RuntimeConfigTest do
     end
   end
 
-  test "web identity configures both workload modes without static AWS keys" do
-    for env <- [@web_env, @worker_env] do
-      config =
-        env
-        |> Map.merge(%{
-          "AWS_ROLE_ARN" => "arn:aws:iam::123456789012:role/hexpm-staging",
-          "AWS_WEB_IDENTITY_TOKEN_FILE" => "/projected/token",
-          "HEXPM_AWS_ACCESS_KEY_ID" => nil,
-          "HEXPM_AWS_ACCESS_KEY_SECRET" => nil
-        })
-        |> read_runtime()
-
-      assert config[:hexpm][:aws_web_identity]
-      refute config[:ex_aws]
-
-      assert config[:aws_credentials] == [
-               credential_providers: [Hexpm.AwsWebIdentity],
-               provider_options: %{
-                 role: "arn:aws:iam::123456789012:role/hexpm-staging",
-                 token_path: "/projected/token"
-               }
-             ]
-    end
-  end
-
-  test "rejects a partial AWS web identity configuration" do
-    assert_raise RuntimeError, ~r/must be set together/, fn ->
-      read_runtime(Map.put(@worker_env, "AWS_WEB_IDENTITY_TOKEN_FILE", "/projected/token"))
+  test "requires the AWS web identity role and token file in prod" do
+    for var <- ["AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE"] do
+      assert_raise System.EnvError, ~r/#{var}/, fn ->
+        read_runtime(Map.put(@worker_env, var, nil))
+      end
     end
   end
 
