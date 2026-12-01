@@ -62,6 +62,15 @@ defmodule Hexpm.PromEx.Plugins.HexpmKeyListMetricsTest do
     assert_received {^ref, %{expires_at: 1_900_000_000}, %{list: :intermediate}}
   end
 
+  test "reads nothing while the application is starting", %{ref: ref} do
+    Hexpm.Store.put(:repo_bucket, "keys/signing", "not a list", [])
+
+    log = capture_log(fn -> assert :ok = Plugin.execute_key_list_metrics(false) end)
+
+    assert log == ""
+    refute_received {^ref, _, _}
+  end
+
   test "emits nothing for a list that isn't published", %{ref: ref} do
     assert :ok = Plugin.execute_key_list_metrics()
     refute_received {^ref, _, _}
