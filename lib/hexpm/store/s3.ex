@@ -137,16 +137,12 @@ defmodule Hexpm.Store.S3 do
   defp request_options(bucket) do
     region = bucket |> String.split(",", parts: 2) |> hd()
 
-    if Application.get_env(:hexpm, :aws_web_identity) do
-      case :aws_credentials.get_credentials() do
-        %{access_key_id: id, secret_access_key: key, token: token} ->
-          [region: region, access_key_id: id, secret_access_key: key, security_token: token]
+    case :aws_credentials.get_credentials() do
+      %{access_key_id: id, secret_access_key: key, token: token} ->
+        [region: region, access_key_id: id, secret_access_key: key, security_token: token]
 
-        _ ->
-          raise "AWS web identity credentials are unavailable"
-      end
-    else
-      [region: region]
+      _ ->
+        raise "AWS credentials are unavailable"
     end
   end
 end

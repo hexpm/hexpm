@@ -116,12 +116,16 @@ defmodule Hexpm.Store.S3Test do
   end
 
   setup do
-    overrides = [http_client: FakeClient, access_key_id: "key", secret_access_key: "secret"]
-    previous = Enum.map(overrides, fn {key, _} -> {key, Application.get_env(:ex_aws, key)} end)
-    Enum.each(overrides, fn {key, value} -> Application.put_env(:ex_aws, key, value) end)
+    http_client = Application.get_env(:ex_aws, :http_client)
+    providers = Application.fetch_env!(:aws_credentials, :credential_providers)
+    Application.put_env(:ex_aws, :http_client, FakeClient)
+    Application.put_env(:aws_credentials, :credential_providers, [FakeCredentials])
+    :aws_credentials.force_credentials_refresh()
 
     on_exit(fn ->
-      Enum.each(previous, fn {key, value} -> Application.put_env(:ex_aws, key, value) end)
+      Application.put_env(:ex_aws, :http_client, http_client)
+      Application.put_env(:aws_credentials, :credential_providers, providers)
+      :aws_credentials.force_credentials_refresh()
     end)
 
     :ok
@@ -150,17 +154,6 @@ defmodule Hexpm.Store.S3Test do
   end
 
   test "signs S3 requests with the current role session token" do
-    providers = Application.fetch_env!(:aws_credentials, :credential_providers)
-    Application.put_env(:aws_credentials, :credential_providers, [FakeCredentials])
-    :aws_credentials.force_credentials_refresh()
-    Application.put_env(:hexpm, :aws_web_identity, true)
-
-    on_exit(fn ->
-      Application.delete_env(:hexpm, :aws_web_identity)
-      Application.put_env(:aws_credentials, :credential_providers, providers)
-      :aws_credentials.force_credentials_refresh()
-    end)
-
     assert {:ok, _} = S3.put("us-east-1,bucket", "packages/foo", "body", [])
     assert_received {"X-Amz-Security-Token", "role-token"}
   end
