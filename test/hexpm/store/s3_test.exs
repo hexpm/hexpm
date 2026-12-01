@@ -17,6 +17,7 @@ defmodule Hexpm.Store.S3Test do
     @impl true
     def request(method, url, body, headers, _opts) do
       send(self(), {:s3, method, url, body})
+      if token = List.keyfind(headers, "X-Amz-Security-Token", 0), do: send(self(), token)
       {:ok, respond(method, URI.parse(url), headers)}
     end
 
@@ -104,6 +105,16 @@ defmodule Hexpm.Store.S3Test do
     end
   end
 
+  defmodule FakeCredentials do
+    @behaviour :aws_credentials_provider
+
+    @impl true
+    def fetch(_),
+      do:
+        {:ok, :aws_credentials.make_map(__MODULE__, "role-id", "role-key", "role-token"),
+         :infinity}
+  end
+
   setup do
     overrides = [http_client: FakeClient, access_key_id: "key", secret_access_key: "secret"]
     previous = Enum.map(overrides, fn {key, _} -> {key, Application.get_env(:ex_aws, key)} end)
@@ -136,6 +147,22 @@ defmodule Hexpm.Store.S3Test do
              {:ok, %{etag: ~s("9a0364b9e99bb480dd25e1f0284c8555")}}
 
     assert_received {:s3, :put, "https://s3.amazonaws.com/bucket/packages/foo", "body"}
+  end
+
+  test "signs S3 requests with the current role session token" do
+    providers = Application.fetch_env!(:aws_credentials, :credential_providers)
+    Application.put_env(:aws_credentials, :credential_providers, [FakeCredentials])
+    :aws_credentials.force_credentials_refresh()
+    Application.put_env(:hexpm, :aws_web_identity, true)
+
+    on_exit(fn ->
+      Application.delete_env(:hexpm, :aws_web_identity)
+      Application.put_env(:aws_credentials, :credential_providers, providers)
+      :aws_credentials.force_credentials_refresh()
+    end)
+
+    assert {:ok, _} = S3.put("us-east-1,bucket", "packages/foo", "body", [])
+    assert_received {"X-Amz-Security-Token", "role-token"}
   end
 
   test "put_file returns the ETag from the multipart completion" do

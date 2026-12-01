@@ -152,6 +152,37 @@ defmodule Hexpm.RuntimeConfigTest do
     end
   end
 
+  test "web identity configures both workload modes without static AWS keys" do
+    for env <- [@web_env, @worker_env] do
+      config =
+        env
+        |> Map.merge(%{
+          "AWS_ROLE_ARN" => "arn:aws:iam::123456789012:role/hexpm-staging",
+          "AWS_WEB_IDENTITY_TOKEN_FILE" => "/projected/token",
+          "HEXPM_AWS_ACCESS_KEY_ID" => nil,
+          "HEXPM_AWS_ACCESS_KEY_SECRET" => nil
+        })
+        |> read_runtime()
+
+      assert config[:hexpm][:aws_web_identity]
+      refute config[:ex_aws]
+
+      assert config[:aws_credentials] == [
+               credential_providers: [Hexpm.AwsWebIdentity],
+               provider_options: %{
+                 role: "arn:aws:iam::123456789012:role/hexpm-staging",
+                 token_path: "/projected/token"
+               }
+             ]
+    end
+  end
+
+  test "rejects a partial AWS web identity configuration" do
+    assert_raise RuntimeError, ~r/must be set together/, fn ->
+      read_runtime(Map.put(@worker_env, "AWS_WEB_IDENTITY_TOKEN_FILE", "/projected/token"))
+    end
+  end
+
   test "organization deletions default to off and accept each mode" do
     assert read_runtime(@worker_env)[:hexpm][:organization_deletions] == :off
 
