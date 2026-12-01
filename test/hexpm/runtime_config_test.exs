@@ -297,10 +297,38 @@ defmodule Hexpm.RuntimeConfigTest do
     end
   end
 
+  test "registry signing keys are KMS key versions from the environment" do
+    for env <- [@web_env, @worker_env], value <- [nil, "", " , "] do
+      config = read_runtime(Map.put(env, "HEXPM_REGISTRY_SIGNING_KMS_KEYS", value))
+      assert config[:hexpm][:registry_signing_keys] == []
+    end
+
+    first = "projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1"
+    second = "projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/2"
+
+    config =
+      read_runtime(Map.put(@web_env, "HEXPM_REGISTRY_SIGNING_KMS_KEYS", " #{first}, #{second} "))
+
+    assert config[:hexpm][:registry_signing_keys] == [
+             {Hexpm.Repository.SigningKey.KMS, first},
+             {Hexpm.Repository.SigningKey.KMS, second}
+           ]
+  end
+
+  test "registry signing keys are not read from the environment in dev and test" do
+    for env <- [:dev, :test] do
+      config =
+        read_runtime(Map.put(@web_env, "HEXPM_REGISTRY_SIGNING_KMS_KEYS", "projects/p"), env)
+
+      assert config[:hexpm][:registry_signing_keys] == nil
+    end
+  end
+
   defp read_runtime(env, config_env \\ :prod) do
     env =
       Map.merge(
         %{
+          "HEXPM_REGISTRY_SIGNING_KMS_KEYS" => nil,
           "HEXPM_ORGANIZATION_TFA_MODE" => nil,
           "HEXPM_ORGANIZATION_TFA_BETA_ORGANIZATIONS" => nil,
           "HEXPM_SSO_MODE" => nil,

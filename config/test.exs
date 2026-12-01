@@ -26,6 +26,9 @@ config :hexpm,
   tmp_dir: Path.expand("tmp/test"),
   private_key: File.read!("test/fixtures/private.pem"),
   public_key: File.read!("test/fixtures/public.pem"),
+  registry_signing_keys: [
+    {Hexpm.Repository.SigningKey.Local, File.read!("test/fixtures/registry_signing_key.pem")}
+  ],
   cdn_url: "http://localhost:5000",
   docs_url: "http://localhost:5002",
   private_docs_url: "http://localhost:5002",

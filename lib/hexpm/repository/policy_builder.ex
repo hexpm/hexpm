@@ -17,7 +17,7 @@ defmodule Hexpm.Repository.PolicyBuilder do
     policy
     |> to_protobuf_map()
     |> :hex_registry.encode_policy()
-    |> Storage.sign_and_gzip()
+    |> Storage.sign_and_gzip(:policy)
   end
 
   @doc """

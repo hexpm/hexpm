@@ -63,6 +63,11 @@ if config_env() == :prod do
   config :hexpm,
     secret: System.fetch_env!("HEXPM_SECRET"),
     private_key: System.fetch_env!("HEXPM_SIGNING_KEY"),
+    registry_signing_keys:
+      Enum.map(
+        env_list.("HEXPM_REGISTRY_SIGNING_KMS_KEYS"),
+        &{Hexpm.Repository.SigningKey.KMS, &1}
+      ),
     repo_bucket: System.fetch_env!("HEXPM_REPO_BUCKET"),
     logs_bucket: System.fetch_env!("HEXPM_LOGS_BUCKET"),
     # Staging serves no package downloads, so an empty day is not a broken

@@ -169,7 +169,7 @@ defmodule Hexpm.Repository.RegistryBuilder do
 
     %{packages: packages, repository: repository.name}
     |> :hex_registry.encode_names()
-    |> Storage.sign_and_gzip()
+    |> Storage.sign_and_gzip(:names)
   end
 
   defp build_versions(repository, packages, release_map) do
@@ -185,7 +185,7 @@ defmodule Hexpm.Repository.RegistryBuilder do
 
     %{packages: packages, repository: repository.name}
     |> :hex_registry.encode_versions()
-    |> Storage.sign_and_gzip()
+    |> Storage.sign_and_gzip(:versions)
   end
 
   defp build_retired_indexes(name, versions, release_map) do
@@ -267,7 +267,7 @@ defmodule Hexpm.Repository.RegistryBuilder do
       advisories: Enum.map(package_advisories, &build_advisory/1)
     }
     |> :hex_registry.encode_package()
-    |> Storage.sign_and_gzip()
+    |> Storage.sign_and_gzip(:package)
   end
 
   defp build_advisory(%{
