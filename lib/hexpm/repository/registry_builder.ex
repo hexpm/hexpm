@@ -73,7 +73,8 @@ defmodule Hexpm.Repository.RegistryBuilder do
 
   @doc """
   Rebuilds the `packages/<name>` objects of the packages, all in the given
-  repository, with one round of queries and concurrent uploads.
+  repository, with one round of queries and concurrent uploads. Deletes the
+  object of a package that still exists and has no releases.
   """
   @spec packages(Repository.t(), [Package.t()]) :: purge
   def packages(repository, packages) do
@@ -81,7 +82,11 @@ defmodule Hexpm.Repository.RegistryBuilder do
     release_map = Map.new(releases)
     objects = build_packages(repository, package_tuples, release_map)
 
-    uploaded = upload_files(repository, {nil, nil, objects})
+    built = MapSet.new(objects, &elem(&1, 0))
+    empty = packages |> Enum.reject(&MapSet.member?(built, &1.name)) |> existing()
+
+    uploaded =
+      upload_files(repository, {nil, nil, objects}) ++ delete_packages(repository, empty)
 
     %{
       keys:
@@ -111,6 +116,24 @@ defmodule Hexpm.Repository.RegistryBuilder do
       ],
       verify: verify_targets(repository, [%{key: key, etag: nil, write: Hexpm.CDN.next_write()}])
     }
+  end
+
+  # A package deleted after the caller loaded it can share its name with one
+  # published since, which owns the object now.
+  defp existing([]), do: []
+
+  defp existing(packages) do
+    ids = Enum.map(packages, & &1.id)
+    present = Repo.all(from(p in Package, where: p.id in ^ids, select: p.id))
+    Enum.filter(packages, &(&1.id in present))
+  end
+
+  defp delete_packages(repository, packages) do
+    Enum.map(packages, fn %Package{name: name} ->
+      key = repository_store_key(repository, "packages/#{name}")
+      Storage.delete_object(key)
+      %{key: key, etag: nil, write: Hexpm.CDN.next_write()}
+    end)
   end
 
   # The store key is the CDN path for both the public repository and the
