@@ -230,11 +230,12 @@ defmodule Hexpm.Application do
     |> Enum.reject(&is_nil/1)
   end
 
-  # Serves Prometheus metrics on a port separate from the main endpoint so that
-  # worker pods, which run no Phoenix endpoint, can be scraped too
+  # Serves Prometheus metrics, and the worker pods' readiness check, on a port
+  # separate from the main endpoint so that worker pods, which run no Phoenix
+  # endpoint, can be scraped and probed too
   defp metrics_server_spec() do
     if port = Application.get_env(:hexpm, :metrics_port) do
-      {Bandit, plug: {PromEx.Plug, prom_ex_module: Hexpm.PromEx}, port: port}
+      {Bandit, plug: Hexpm.MetricsPlug, port: port}
     end
   end
 
