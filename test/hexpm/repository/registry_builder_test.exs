@@ -69,7 +69,52 @@ defmodule Hexpm.Organization.RegistryBuilderTest do
     %{version: 1, expires_at: 0, signing_keys: keys}
   end
 
+  # Signs like the local key, except for package files, which the builder
+  # signs in tasks.
+  defmodule FailingPackageKey do
+    @behaviour Hexpm.Repository.SigningKey
+    alias Hexpm.Repository.SigningKey.Local
+
+    def sign({_failure, _pem}, "hex-registry-package\n" <> _payload = bytes) do
+      case :persistent_term.get({__MODULE__, :failure}) do
+        :raise -> raise "KMS POST returned status 503"
+        :exit -> exit({:timeout, {GenServer, :call, [Hexpm.Goth, :fetch, 5000]}})
+        :throw -> throw({:unexpected, byte_size(bytes)})
+      end
+    end
+
+    def sign({_failure, pem}, bytes), do: Local.sign(pem, bytes)
+    def public_key({_failure, pem}), do: Local.public_key(pem)
+  end
+
   describe "full/0" do
+    test "a package that fails to sign fails in the caller and uploads nothing", %{
+      packages: [package | _]
+    } do
+      [{_local, pem}] = original = Application.get_env(:hexpm, :registry_signing_keys)
+      Application.put_env(:hexpm, :registry_signing_keys, [{FailingPackageKey, {nil, pem}}])
+
+      on_exit(fn ->
+        Application.put_env(:hexpm, :registry_signing_keys, original)
+        :persistent_term.erase({FailingPackageKey, :failure})
+      end)
+
+      build = fn -> RegistryBuilder.full(Repository.hexpm()) end
+
+      :persistent_term.put({FailingPackageKey, :failure}, :raise)
+      assert_raise RuntimeError, "KMS POST returned status 503", build
+
+      :persistent_term.put({FailingPackageKey, :failure}, :exit)
+      assert {:timeout, {GenServer, :call, [Hexpm.Goth, :fetch, 5000]}} = catch_exit(build.())
+
+      :persistent_term.put({FailingPackageKey, :failure}, :throw)
+      assert {:unexpected, _size} = catch_throw(build.())
+
+      refute Hexpm.Store.get(:repo_bucket, "names", [])
+      refute Hexpm.Store.get(:repo_bucket, "versions", [])
+      refute Hexpm.Store.get(:repo_bucket, "packages/#{package.name}", [])
+    end
+
     test "registry is in correct format", %{packages: [p1, p2, p3] = packages} do
       RegistryBuilder.full(Repository.hexpm())
       first = packages |> Enum.sort_by(& &1.name) |> List.first()

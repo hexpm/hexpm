@@ -27,6 +27,8 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
   @cluster_event [:hexpm, :cluster, :connected_nodes]
   @organizations_event [:hexpm, :organizations, :billing]
   @key_list_event [:hexpm, :registry, :key_list]
+  @key_list_read_event [:hexpm, :registry, :key_list, :read]
+  @signing_keys_event [:hexpm, :registry, :signing_keys]
   @key_lists [signing: "keys/signing", intermediate: "keys/intermediate"]
   @deletion_steps [:cleared, :scheduled, :reminded, :deleted, :skipped, :failed]
 
@@ -275,7 +277,25 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
             tags: [:list],
             description:
               "Unix time in seconds at which the key list in the repository bucket expires, " <>
-                "by list: signing or intermediate. Absent while the list isn't published."
+                "by list: signing or intermediate. It has no value before the list is " <>
+                "first read, and keeps its last value when the list can no longer be read."
+          ),
+          last_value("hexpm.registry.key_list.readable",
+            event_name: @key_list_read_event,
+            measurement: :readable,
+            tags: [:list],
+            description:
+              "1 when the last read of the key list in the repository bucket gave a list, " <>
+                "0 when the list wasn't there or wasn't a key list. The expiry keeps its " <>
+                "last value while this is 0."
+          ),
+          last_value("hexpm.registry.signing_keys.unlisted",
+            event_name: @signing_keys_event,
+            measurement: :unlisted,
+            description:
+              "Signing keys this node signs registry files with that the published " <>
+                "signing key list doesn't name as active. Clients that verify with the " <>
+                "list reject files that only such keys signed."
           )
         ]
       )
@@ -399,10 +419,12 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
     :ok
   end
 
-  # Reads the expiry without verifying the signatures: the reading is for an
-  # alert on a list that nobody signed again, and clients verify what they
-  # fetch. A list that isn't published gives no reading, and neither does any
-  # failure, for the same reason as the organization counts. The first poll
+  # Reads the lists without verifying the signatures: the readings are for
+  # alerts on a list that nobody signed again, that went missing, or that
+  # doesn't name a key this node signs with, and clients verify what they
+  # fetch. A store that can't be reached gives no reading of that list, for
+  # the same reason as the organization counts, and the gauges keep their
+  # last values. The first poll
   # runs while the application is starting, before the store's HTTP client is
   # up, so nothing is read until the application has started.
   @doc false
@@ -421,19 +443,75 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
   end
 
   defp execute_key_list_metric(list, key) do
-    case Hexpm.Store.get(:repo_bucket, key, []) do
-      nil ->
-        :ok
+    key_list = read_key_list(list, Hexpm.Store.get(:repo_bucket, key, []))
+    readable = if key_list, do: 1, else: 0
+    :telemetry.execute(@key_list_read_event, %{readable: readable}, %{list: list})
 
-      contents ->
-        %{payload: payload} = :hex_pb_signed.decode_msg(:zlib.gunzip(contents), :SignedKeys)
-        %{expires_at: expires_at} = decode_key_list(list, payload)
-        :telemetry.execute(@key_list_event, %{expires_at: expires_at}, %{list: list})
+    if key_list do
+      :telemetry.execute(@key_list_event, %{expires_at: key_list.expires_at}, %{list: list})
+    end
+
+    if list == :signing do
+      execute_unlisted_signing_keys(key_list)
     end
   rescue
     exception -> skip_key_list_metric(list, Exception.message(exception))
   catch
     :exit, reason -> skip_key_list_metric(list, inspect(reason))
+  end
+
+  # nil for an object that isn't there or isn't a key list. A store that
+  # can't be reached raises in the caller, before this is called.
+  defp read_key_list(_list, nil), do: nil
+
+  defp read_key_list(list, contents) do
+    %{payload: payload} = :hex_pb_signed.decode_msg(:zlib.gunzip(contents), :SignedKeys)
+
+    case decode_key_list(list, payload) do
+      %{version: version, expires_at: expires_at} = key_list
+      when is_integer(version) and is_integer(expires_at) ->
+        key_list
+
+      _incomplete ->
+        nil
+    end
+  rescue
+    _exception -> nil
+  end
+
+  # Without a list every configured key is unlisted, which needs no public
+  # key. With one, a public key that Cloud KMS doesn't return leaves the count
+  # unknown, and the other readings of this poll stand.
+  defp execute_unlisted_signing_keys(key_list) do
+    keys = Hexpm.Repository.SigningKey.registry_keys()
+
+    unlisted =
+      if key_list do
+        active =
+          for %{
+                algorithm: :KEY_ALGORITHM_ECDSA_P256_SHA256,
+                status: :KEY_ACTIVE,
+                public_key: public_key
+              } <- key_list.signing_keys,
+              into: MapSet.new(),
+              do: public_key
+
+        Enum.count(keys, &(Hexpm.Repository.SigningKey.public_key(&1) not in active))
+      else
+        length(keys)
+      end
+
+    :telemetry.execute(@signing_keys_event, %{unlisted: unlisted}, %{})
+  rescue
+    exception -> skip_unlisted_signing_keys(Exception.message(exception))
+  catch
+    :exit, reason -> skip_unlisted_signing_keys(inspect(reason))
+  end
+
+  defp skip_unlisted_signing_keys(reason) do
+    require Logger
+    Logger.warning("unlisted signing keys metric skipped: #{reason}")
+    :ok
   end
 
   defp decode_key_list(:signing, payload), do: :hex_registry.decode_signing_keys(payload)
