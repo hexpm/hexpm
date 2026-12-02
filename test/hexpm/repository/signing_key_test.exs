@@ -177,6 +177,34 @@ defmodule Hexpm.Repository.SigningKeyTest do
       assert_received {:authorization, {"authorization", "Bearer token 2"}}
     end
 
+    test "a registry file isn't built with a signature that doesn't verify", %{local: local} do
+      der = SigningKey.Local.public_key(local)
+      pem = :public_key.pem_encode([{:SubjectPublicKeyInfo, der, :not_encrypted}])
+      other = :public_key.generate_key({:namedCurve, :secp256r1})
+      original = Application.get_env(:hexpm, :registry_signing_keys)
+      Application.put_env(:hexpm, :registry_signing_keys, [{SigningKey.KMS, @key_version}])
+      on_exit(fn -> Application.put_env(:hexpm, :registry_signing_keys, original) end)
+
+      expect(Hexpm.HTTP.Mock, :get, fn _url, _headers, _opts ->
+        {:ok, 200, [], %{"pem" => pem, "algorithm" => "EC_SIGN_P256_SHA256"}}
+      end)
+
+      expect(Hexpm.HTTP.Mock, :post, fn _url, _headers, %{"digest" => _digest}, _opts ->
+        signature = :public_key.sign("other bytes", :sha256, other)
+        {:ok, 200, [], %{"signature" => Base.encode64(signature)}}
+      end)
+
+      payload = :hex_registry.encode_names(%{repository: "hexpm", packages: []})
+      key_id = :crypto.hash(:sha256, der)
+
+      error =
+        assert_raise ErlangError, fn ->
+          Hexpm.Repository.Storage.sign_and_gzip(payload, :names)
+        end
+
+      assert error.original == {:bad_signature, key_id}
+    end
+
     test "raises on an error status" do
       expect(Hexpm.HTTP.Mock, :post, fn _url, _headers, _body, _opts ->
         {:ok, 403, [], %{"error" => %{"code" => 403, "status" => "PERMISSION_DENIED"}}}
