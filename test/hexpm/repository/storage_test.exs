@@ -8,7 +8,7 @@ defmodule Hexpm.Repository.StorageTest do
       payload = :hex_registry.encode_names(%{repository: "hexpm", packages: [%{name: "ecto"}]})
       contents = Storage.sign_and_gzip(payload, :names)
 
-      assert Storage.object_meta([contents], ["names", "registry"], 7) == [
+      assert Storage.object_meta(contents, ["names", "registry"], 7) == [
                {"surrogate-key", "names registry"},
                {"surrogate-control", "public, max-age=604800"},
                {"write", "7"},

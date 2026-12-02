@@ -29,7 +29,7 @@ defmodule Hexpm.Repository.Storage do
   payload and the supplied `cache_control` value. Returns the object's ETag
   as the store reports it.
   """
-  @spec put_object(String.t(), iodata(), [String.t()], String.t(), pos_integer()) :: String.t()
+  @spec put_object(String.t(), binary(), [String.t()], String.t(), pos_integer()) :: String.t()
   def put_object(key, contents, surrogate_keys, cache_control, write) do
     Repo.write_mode!()
 
@@ -42,8 +42,7 @@ defmodule Hexpm.Repository.Storage do
   # The CDN signs payload-sha256 into the freshness header of its responses,
   # without reading the body.
   def object_meta(contents, surrogate_keys, write) do
-    %{payload: payload} =
-      contents |> IO.iodata_to_binary() |> :zlib.gunzip() |> :hex_registry.decode_signed()
+    %{payload: payload} = contents |> :zlib.gunzip() |> :hex_registry.decode_signed()
 
     [
       {"surrogate-key", Enum.join(surrogate_keys, " ")},
