@@ -233,10 +233,39 @@ defmodule Hexpm.Repository.RegistryBuilder do
     end)
   end
 
+  # Each package file is signed, and a signing key in Cloud KMS takes a
+  # request per signature, about 13 ms. One at a time, the 23,000 package
+  # files of a full build of the public repository with two keys take ten
+  # minutes of the job's thirty. Four at a time take under three, at about
+  # 320 requests a second for that build, against a KMS quota of 1,000 a
+  # second that every build on every node shares.
+  @build_concurrency 4
+
+  # A task gets the releases of its own package: the whole release map would
+  # be copied into each of them. What a task raises, exits with or throws is
+  # raised again here, in the job's process, so the build counts as failed
+  # where its telemetry and its alert look for it. A linked task that died of
+  # it would take the job's process down past both.
   defp build_packages(repository, packages, release_map) do
-    Enum.map(packages, fn {name, {_updated_at, [versions], advisories}} ->
-      contents = build_package(repository, name, versions, advisories, release_map)
-      {name, contents}
+    packages
+    |> Stream.map(fn {name, {_updated_at, [versions], advisories}} ->
+      releases = Map.take(release_map, Enum.map(versions, &{name, &1}))
+      {name, versions, advisories, releases}
+    end)
+    |> Task.async_stream(
+      fn {name, versions, advisories, releases} ->
+        try do
+          {:ok, {name, build_package(repository, name, versions, advisories, releases)}}
+        catch
+          kind, reason -> {:caught, kind, reason, __STACKTRACE__}
+        end
+      end,
+      max_concurrency: @build_concurrency,
+      timeout: :timer.minutes(5)
+    )
+    |> Enum.map(fn
+      {:ok, {:ok, package}} -> package
+      {:ok, {:caught, kind, reason, stacktrace}} -> :erlang.raise(kind, reason, stacktrace)
     end)
   end
 
