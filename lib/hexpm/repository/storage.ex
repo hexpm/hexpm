@@ -23,24 +23,33 @@ defmodule Hexpm.Repository.Storage do
   end
 
   @doc """
-  Writes `contents` to `key` in the repo bucket along with the standard
-  surrogate-key/surrogate-control metadata, the write number the purge
-  check compares against and the supplied `cache_control` value. Returns
-  the object's ETag as the store reports it.
+  Writes `contents`, the result of `sign_and_gzip/2`, to `key` in the repo
+  bucket along with the standard surrogate-key/surrogate-control metadata,
+  the write number the purge check compares against, the hash of the signed
+  payload and the supplied `cache_control` value. Returns the object's ETag
+  as the store reports it.
   """
-  @spec put_object(String.t(), iodata(), [String.t()], String.t(), pos_integer()) :: String.t()
+  @spec put_object(String.t(), binary(), [String.t()], String.t(), pos_integer()) :: String.t()
   def put_object(key, contents, surrogate_keys, cache_control, write) do
     Repo.write_mode!()
 
-    meta = [
-      {"surrogate-key", Enum.join(surrogate_keys, " ")},
-      {"surrogate-control", "public, max-age=604800"},
-      {"write", Integer.to_string(write)}
-    ]
-
-    opts = [cache_control: cache_control, meta: meta]
+    opts = [cache_control: cache_control, meta: object_meta(contents, surrogate_keys, write)]
     {:ok, %{etag: etag}} = Hexpm.Store.put(:repo_bucket, key, contents, opts)
     etag
+  end
+
+  @doc false
+  # The CDN signs payload-sha256 into the freshness header of its responses,
+  # without reading the body.
+  def object_meta(contents, surrogate_keys, write) do
+    %{payload: payload} = contents |> :zlib.gunzip() |> :hex_registry.decode_signed()
+
+    [
+      {"surrogate-key", Enum.join(surrogate_keys, " ")},
+      {"surrogate-control", "public, max-age=604800"},
+      {"write", Integer.to_string(write)},
+      {"payload-sha256", Base.encode16(:crypto.hash(:sha256, payload), case: :lower)}
+    ]
   end
 
   @doc """
