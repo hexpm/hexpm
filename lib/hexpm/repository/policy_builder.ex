@@ -1,10 +1,11 @@
 defmodule Hexpm.Repository.PolicyBuilder do
   @moduledoc """
-  Encodes, signs, uploads, and Fastly-purges a `Policy` resource. The
-  upload is synchronous in-request; the purge is a `Hexpm.CDN.PurgeWorker`
-  job enqueued in the same transaction.
+  Encodes, signs, uploads, and Fastly-purges a `Policy` resource.
+  `Hexpm.Repository.PolicyWorker` runs the upload; the purge is a
+  `Hexpm.CDN.PurgeWorker` job enqueued in the worker's transaction.
   """
 
+  alias Hexpm.Accounts.Organization
   alias Hexpm.Repository.{Policy, Storage}
 
   @doc """
@@ -24,58 +25,50 @@ defmodule Hexpm.Repository.PolicyBuilder do
   Builds and uploads the policy to the repo bucket, then enqueues the
   purge of its Fastly surrogate key. Preloads `:organization` if needed.
 
-  Concurrent rebuilds of the same policy are serialized via a Postgres
-  advisory transaction lock scoped to the policy id, so two dashboard edits
-  of one policy can't race on the bucket object while edits to different
-  policies still run in parallel.
+  Call it from `Hexpm.Repository.PolicyWorker`, which holds the policy's
+  lock and the transaction the purge is enqueued in.
   """
   @spec rebuild(Policy.t()) :: :ok
   def rebuild(%Policy{} = policy) do
     policy = Hexpm.Repo.preload(policy, :organization)
-
-    {:ok, :ok} =
-      Hexpm.Repo.transaction(fn ->
-        Hexpm.Repo.advisory_xact_lock(:policy, sub_key: policy.id)
-        contents = build(policy)
-        cdn_key = cdn_key(policy)
-        write = Hexpm.CDN.next_write()
-
-        etag =
-          Storage.put_object(store_key(policy), contents, [cdn_key], cache_control(policy), write)
-
-        Hexpm.CDN.purge(:fastly_hexrepo, cdn_key, verify: verify_targets(policy, etag, write))
-        :ok
-      end)
-
+    contents = build(policy)
+    cdn_key = cdn_key(policy.organization, policy.name)
+    write = Hexpm.CDN.next_write()
+    store_key = store_key(policy.organization, policy.name)
+    etag = Storage.put_object(store_key, contents, [cdn_key], cache_control(policy), write)
+    target = verify_target(policy.visibility, policy.organization, store_key, etag, write)
+    Hexpm.CDN.purge(:fastly_hexrepo, cdn_key, verify: [target])
     :ok
   end
 
   @doc """
-  Deletes the bucket object and enqueues the purge of its CDN key. Used
-  when a policy is deleted from the dashboard.
+  Deletes the organization's policy object and enqueues the purge of its CDN
+  key. Takes the name rather than the policy, which is gone by the time this
+  runs. Call it from `Hexpm.Repository.PolicyWorker`, like `rebuild/1`.
   """
-  @spec delete(Policy.t()) :: :ok
-  def delete(%Policy{} = policy) do
-    policy = Hexpm.Repo.preload(policy, :organization)
-    Storage.delete_object(store_key(policy))
-    targets = verify_targets(policy, nil, Hexpm.CDN.next_write())
-    Hexpm.CDN.purge(:fastly_hexrepo, cdn_key(policy), verify: targets)
+  @spec delete(Organization.t(), String.t()) :: :ok
+  def delete(%Organization{} = organization, name) do
+    store_key = store_key(organization, name)
+    Storage.delete_object(store_key)
+    target = verify_target(:deleted, organization, store_key, nil, Hexpm.CDN.next_write())
+    Hexpm.CDN.purge(:fastly_hexrepo, cdn_key(organization, name), verify: [target])
     :ok
   end
 
-  defp verify_targets(%{visibility: "public"} = policy, etag, write) do
-    [%{url: Hexpm.Utils.cdn_url(store_key(policy)), etag: etag, write: write}]
+  # The CDN serves a public policy to anyone, and everything else, a missing
+  # object included, only with a token for the organization's repository. A
+  # deleted policy's visibility went with it, so its check sends the token.
+  defp verify_target("public", _organization, store_key, etag, write) do
+    %{url: Hexpm.Utils.cdn_url(store_key), etag: etag, write: write}
   end
 
-  defp verify_targets(policy, etag, write) do
-    [
-      %{
-        url: Hexpm.Utils.cdn_url(store_key(policy)),
-        etag: etag,
-        write: write,
-        repository: policy.organization.name
-      }
-    ]
+  defp verify_target(_visibility, organization, store_key, etag, write) do
+    %{
+      url: Hexpm.Utils.cdn_url(store_key),
+      etag: etag,
+      write: write,
+      repository: organization.name
+    }
   end
 
   defp to_protobuf_map(policy) do
@@ -144,11 +137,9 @@ defmodule Hexpm.Repository.PolicyBuilder do
   defp action_to_enum(:retirement), do: :OVERRIDE_ACTION_RETIREMENT
   defp action_to_enum(:cooldown), do: :OVERRIDE_ACTION_COOLDOWN
 
-  defp store_key(policy),
-    do: "repos/#{policy.organization.name}/policies/#{policy.name}"
+  defp store_key(organization, name), do: "repos/#{organization.name}/policies/#{name}"
 
-  defp cdn_key(policy),
-    do: "policy/#{policy.organization.name}/#{policy.name}"
+  defp cdn_key(organization, name), do: "policy/#{organization.name}/#{name}"
 
   defp cache_control(%{visibility: "public"}), do: "public, max-age=600"
   defp cache_control(%{visibility: "private"}), do: "private, max-age=60"
