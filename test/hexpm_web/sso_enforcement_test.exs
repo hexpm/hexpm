@@ -2220,12 +2220,17 @@ defmodule HexpmWeb.SSOEnforcementTest do
     user
     |> Ecto.Changeset.change()
     |> Ecto.Changeset.put_embed(:tfa, %Hexpm.Accounts.TFA{
-      secret: Hexpm.Accounts.TFA.generate_secret()
+      apps: [
+        %Hexpm.Accounts.TFAApp{
+          name: "Authenticator app",
+          secret: Hexpm.Accounts.TFA.generate_secret()
+        }
+      ]
     })
     |> Repo.update!()
   end
 
-  defp otp(user), do: Hexpm.Accounts.TFA.time_based_token(user.tfa.secret)
+  defp otp(user), do: Hexpm.Accounts.TFA.time_based_token(hd(user.tfa.apps).secret)
 
   defp remove_member(context, user) do
     Repo.delete_all(

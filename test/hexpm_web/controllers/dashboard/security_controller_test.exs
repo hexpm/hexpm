@@ -10,7 +10,51 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
     %{user: user}
   end
 
+  defp add_app(user, name) do
+    secret = Hexpm.Accounts.TFA.generate_secret()
+
+    {:ok, user} =
+      Hexpm.Accounts.Users.tfa_add_app(
+        user,
+        name,
+        secret,
+        Hexpm.Accounts.TFA.time_based_token(secret),
+        audit: test_audit_data(user)
+      )
+
+    user
+  end
+
   describe "get /dashboard/security" do
+    test "lists the authenticator apps", c do
+      user = add_app(c.user, "Backup <phone>")
+      [first, second] = user.tfa.apps
+
+      result =
+        build_conn()
+        |> test_login(user)
+        |> get("/dashboard/security")
+        |> response(200)
+
+      assert result =~ "Authenticator app"
+      assert result =~ "Backup &lt;phone&gt;"
+      assert result =~ "/dashboard/security/remove-tfa-app/#{first.id}"
+      assert result =~ "/dashboard/security/remove-tfa-app/#{second.id}"
+      assert result =~ "Add Authenticator App"
+    end
+
+    test "hides removal of the only authenticator app", c do
+      [app] = c.user.tfa.apps
+
+      result =
+        build_conn()
+        |> test_login(c.user)
+        |> get("/dashboard/security")
+        |> response(200)
+
+      refute result =~ "/dashboard/security/remove-tfa-app/#{app.id}"
+    end
+
     test "shows Two-Factor Authentication section with disable button when enabled", c do
       conn =
         build_conn()
@@ -250,25 +294,76 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
     end
   end
 
-  describe "post /dashboard/security/reset-auth-app" do
-    test "retains the current authenticator while setting up its replacement", c do
+  describe "post /dashboard/security/remove-tfa-app/:id" do
+    test "removes the authenticator app", c do
+      user = add_app(c.user, "Backup phone")
+      [old_app, new_app] = user.tfa.apps
+
       conn =
         build_conn()
-        |> test_login(c.user)
-        |> post("/dashboard/security/reset-auth-app")
+        |> test_login(user)
+        |> post("/dashboard/security/remove-tfa-app/#{old_app.id}")
+
+      assert redirected_to(conn) == "/dashboard/security"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) == "Authenticator app has been removed."
 
       updated_user =
         Hexpm.Accounts.User
-        |> Hexpm.Repo.get(c.user.id)
+        |> Hexpm.Repo.get(user.id)
         |> Hexpm.Repo.preload(:emails)
 
-      assert updated_user.tfa == c.user.tfa
+      assert [%{id: id}] = updated_user.tfa.apps
+      assert id == new_app.id
+      assert updated_user.tfa.recovery_codes == user.tfa.recovery_codes
+      assert_email_sent(Hexpm.Emails.tfa_app_removed(updated_user, old_app))
 
-      # New secret should be stored in session for re-setup
-      assert get_session(conn, :tfa_setup_secret)
+      assert %{params: %{"app" => %{"name" => "Authenticator app"}}} =
+               Hexpm.Repo.get_by!(Hexpm.Accounts.AuditLog,
+                 user_id: user.id,
+                 action: "security.tfa_app.remove"
+               )
+    end
 
-      assert redirected_to(conn) == "/dashboard/security?show_tfa_modal=true"
+    test "refuses to remove the only authenticator app", c do
+      [app] = c.user.tfa.apps
+
+      conn =
+        build_conn()
+        |> test_login(c.user)
+        |> post("/dashboard/security/remove-tfa-app/#{app.id}")
+
+      assert redirected_to(conn) == "/dashboard/security"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "You can't remove your only authenticator app. Disable two-factor authentication instead."
+
+      assert Hexpm.Repo.get(Hexpm.Accounts.User, c.user.id).tfa.apps == c.user.tfa.apps
       refute_email_sent()
+    end
+
+    test "refuses an unknown app", c do
+      user = add_app(c.user, "Backup phone")
+
+      conn =
+        build_conn()
+        |> test_login(user)
+        |> post("/dashboard/security/remove-tfa-app/#{Ecto.UUID.generate()}")
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Authenticator app not found."
+      assert length(Hexpm.Repo.get(Hexpm.Accounts.User, user.id).tfa.apps) == 2
+    end
+
+    test "requires sudo", c do
+      user = add_app(c.user, "Backup phone")
+      [app, _] = user.tfa.apps
+
+      conn =
+        build_conn()
+        |> test_login(user, sudo: false)
+        |> post("/dashboard/security/remove-tfa-app/#{app.id}")
+
+      assert redirected_to(conn) == "/sudo"
+      assert length(Hexpm.Repo.get(Hexpm.Accounts.User, user.id).tfa.apps) == 2
     end
   end
 
@@ -417,7 +512,10 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
         build_conn()
         |> test_login(user)
         |> put_session(:tfa_setup_secret, secret)
-        |> post("/dashboard/security/verify-tfa-code", %{"verification_code" => token})
+        |> post("/dashboard/security/verify-tfa-code", %{
+          "name" => "Phone",
+          "verification_code" => token
+        })
 
       assert redirected_to(conn) == "/dashboard/security"
 
@@ -430,7 +528,8 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
         |> Hexpm.Repo.preload(:emails)
 
       assert Hexpm.Accounts.User.tfa_enabled?(updated_user)
-      assert updated_user.tfa.secret == secret
+      assert [%{name: "Phone", secret: ^secret}] = updated_user.tfa.apps
+      assert length(updated_user.tfa.recovery_codes) == 10
       assert_email_sent(Hexpm.Emails.tfa_enabled(updated_user))
 
       # Session secret should be cleared
@@ -445,7 +544,10 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
         build_conn()
         |> test_login(user)
         |> put_session(:tfa_setup_secret, secret)
-        |> post("/dashboard/security/verify-tfa-code", %{"verification_code" => "000000"})
+        |> post("/dashboard/security/verify-tfa-code", %{
+          "name" => "Phone",
+          "verification_code" => "000000"
+        })
 
       assert redirected_to(conn) == "/dashboard/security?tfa_error=invalid_code"
 
@@ -478,7 +580,7 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
       assert redirected_to(conn) =~ "/login?return="
     end
 
-    test "does not re-enable TFA when already enabled", c do
+    test "adds an authenticator app when already enabled", c do
       secret = Hexpm.Accounts.TFA.generate_secret()
       token = Hexpm.Accounts.TFA.time_based_token(secret)
 
@@ -486,16 +588,78 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
         build_conn()
         |> test_login(c.user)
         |> put_session(:tfa_setup_secret, secret)
-        |> post("/dashboard/security/verify-tfa-code", %{"verification_code" => token})
+        |> post("/dashboard/security/verify-tfa-code", %{
+          "name" => "Backup phone",
+          "verification_code" => token
+        })
 
       assert redirected_to(conn) == "/dashboard/security"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) == "Authenticator app has been added."
+      refute get_session(conn, :tfa_setup_secret)
 
-      # Original TFA secret should be unchanged
       updated_user =
         Hexpm.Accounts.User
         |> Hexpm.Repo.get(c.user.id)
+        |> Hexpm.Repo.preload(:emails)
 
-      assert updated_user.tfa.secret == c.user.tfa.secret
+      [old_app] = c.user.tfa.apps
+      assert [^old_app, new_app] = updated_user.tfa.apps
+      assert %{name: "Backup phone", secret: ^secret} = new_app
+      assert updated_user.tfa.recovery_codes == c.user.tfa.recovery_codes
+      assert_email_sent(Hexpm.Emails.tfa_app_added(updated_user, new_app))
+
+      new_app_id = new_app.id
+
+      assert %{params: %{"app" => %{"id" => ^new_app_id, "name" => "Backup phone"}}} =
+               Hexpm.Repo.get_by!(Hexpm.Accounts.AuditLog,
+                 user_id: c.user.id,
+                 action: "security.tfa_app.add"
+               )
+    end
+
+    test "fails with an invalid app name", c do
+      secret = Hexpm.Accounts.TFA.generate_secret()
+      token = Hexpm.Accounts.TFA.time_based_token(secret)
+
+      conn =
+        build_conn()
+        |> test_login(c.user)
+        |> put_session(:tfa_setup_secret, secret)
+        |> post("/dashboard/security/verify-tfa-code", %{
+          "name" => " ",
+          "verification_code" => token
+        })
+
+      assert redirected_to(conn) == "/dashboard/security?tfa_error=invalid_name"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "Authenticator app name can't be blank."
+
+      assert get_session(conn, :tfa_setup_secret) == secret
+      assert Hexpm.Repo.get(Hexpm.Accounts.User, c.user.id).tfa.apps == c.user.tfa.apps
+    end
+
+    test "refuses more than the maximum number of authenticator apps", c do
+      user = Enum.reduce(2..Hexpm.Accounts.TFA.max_apps(), c.user, &add_app(&2, "App #{&1}"))
+      secret = Hexpm.Accounts.TFA.generate_secret()
+      token = Hexpm.Accounts.TFA.time_based_token(secret)
+
+      conn =
+        build_conn()
+        |> test_login(user)
+        |> put_session(:tfa_setup_secret, secret)
+        |> post("/dashboard/security/verify-tfa-code", %{
+          "name" => "One too many",
+          "verification_code" => token
+        })
+
+      assert redirected_to(conn) == "/dashboard/security"
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+               "You can't add more than 5 authenticator apps. Remove one before adding another."
+
+      updated_user = Hexpm.Repo.get(Hexpm.Accounts.User, user.id)
+      assert length(updated_user.tfa.apps) == Hexpm.Accounts.TFA.max_apps()
     end
   end
 

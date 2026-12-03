@@ -44,7 +44,11 @@ defmodule Hexpm.Accounts.OrganizationTFATest do
     secret = Hexpm.Accounts.TFA.generate_secret()
 
     {:ok, user} =
-      Users.tfa_enable(user, secret, Hexpm.Accounts.TFA.time_based_token(secret),
+      Users.tfa_add_app(
+        user,
+        "Authenticator app",
+        secret,
+        Hexpm.Accounts.TFA.time_based_token(secret),
         audit: audit_data(user)
       )
 
@@ -313,11 +317,23 @@ defmodule Hexpm.Accounts.OrganizationTFATest do
   test "replacing an authenticator keeps the member enrolled throughout" do
     c = context()
     {:ok, org} = configure(c, %{"enforcement" => "immediate"})
+    [old_app] = c.admin.tfa.apps
     secret = Hexpm.Accounts.TFA.generate_secret()
-    assert :error = Users.tfa_enable(c.admin, secret, "invalid", audit: audit_data(c.admin))
+
+    assert :error =
+             Users.tfa_add_app(c.admin, "New phone", secret, "invalid",
+               audit: audit_data(c.admin)
+             )
+
     assert OrganizationAuth.check(org, c.admin) == :ok
-    replaced = enroll(c.admin)
-    assert replaced.tfa.secret != c.admin.tfa.secret
+    added = enroll(c.admin)
+    assert OrganizationAuth.check(org, added) == :ok
+
+    assert {:ok, replaced} =
+             Users.tfa_remove_app(added, old_app.id, audit: audit_data(added))
+
+    assert [new_app] = replaced.tfa.apps
+    assert new_app.secret != old_app.secret
     assert OrganizationAuth.check(org, replaced) == :ok
   end
 
@@ -692,7 +708,11 @@ defmodule Hexpm.Accounts.OrganizationTFATest do
         race([
           fn -> OrganizationInvitations.accept(invitation, user, audit: audit_data(user)) end,
           fn ->
-            Users.tfa_enable(user, secret, Hexpm.Accounts.TFA.time_based_token(secret),
+            Users.tfa_add_app(
+              user,
+              "Authenticator app",
+              secret,
+              Hexpm.Accounts.TFA.time_based_token(secret),
               audit: audit_data(user)
             )
           end
@@ -775,7 +795,7 @@ defmodule Hexpm.Accounts.OrganizationTFATest do
     c = context()
     replaced = enroll(c.admin)
     rotated = Users.tfa_rotate_recovery_codes(c.admin, audit: audit_data(c.admin))
-    assert rotated.tfa.secret == replaced.tfa.secret
+    assert rotated.tfa.apps == replaced.tfa.apps
     refute rotated.tfa.recovery_codes == replaced.tfa.recovery_codes
 
     assert {:error, :not_enrolled} =

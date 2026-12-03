@@ -341,6 +341,11 @@ defmodule Hexpm.Accounts.AuditLog do
   defp extract_params("user.update", user), do: serialize(user)
   defp extract_params("security.update", user), do: serialize(user)
   defp extract_params("security.rotate_recovery_codes", user), do: serialize(user)
+
+  defp extract_params(action, {user, app})
+       when action in ["security.tfa_app.add", "security.tfa_app.remove"],
+       do: %{user: serialize(user), app: %{id: app.id, name: app.name}}
+
   defp extract_params("user_provider.create", user_provider), do: serialize(user_provider)
   defp extract_params("user_provider.delete", user_provider), do: serialize(user_provider)
 

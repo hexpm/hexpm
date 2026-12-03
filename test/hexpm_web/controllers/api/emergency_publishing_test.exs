@@ -207,7 +207,10 @@ defmodule HexpmWeb.API.EmergencyPublishingTest do
       build_conn()
       |> put_req_header("content-type", "application/octet-stream")
       |> put_req_header("authorization", "Bearer #{token.access_token}")
-      |> put_req_header("x-hex-otp", Hexpm.Accounts.TFA.time_based_token(ctx.user.tfa.secret))
+      |> put_req_header(
+        "x-hex-otp",
+        Hexpm.Accounts.TFA.time_based_token(hd(ctx.user.tfa.apps).secret)
+      )
       |> post(
         "/api/publish",
         create_tar(%{name: ctx.package.name, version: "1.0.0", description: "Interactive"})

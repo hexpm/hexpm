@@ -112,18 +112,17 @@ defmodule HexpmWeb.LoginController do
     )
   end
 
-  defp login(conn, %User{tfa: %{secret: secret}} = user, password_breached: breached?)
-       when is_binary(secret) do
-    conn
-    |> start_tfa_session(user, safe_string(conn.params["return"]))
-    |> maybe_put_flash(breached?)
-    |> redirect(to: ~p"/tfa")
-  end
-
   defp login(conn, user, password_breached: breached?) do
-    conn
-    |> maybe_put_flash(breached?)
-    |> start_session(user, safe_string(conn.params["return"]))
+    if User.tfa_enabled?(user) do
+      conn
+      |> start_tfa_session(user, safe_string(conn.params["return"]))
+      |> maybe_put_flash(breached?)
+      |> redirect(to: ~p"/tfa")
+    else
+      conn
+      |> maybe_put_flash(breached?)
+      |> start_session(user, safe_string(conn.params["return"]))
+    end
   end
 
   defp maybe_put_flash(conn, false), do: conn

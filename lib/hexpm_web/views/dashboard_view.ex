@@ -239,6 +239,14 @@ defmodule HexpmWeb.DashboardView do
     "Rotate TFA recovery codes"
   end
 
+  def humanize_audit_log_info(%AuditLog{action: "security.tfa_app.add", params: params}) do
+    "Add authenticator app #{params["app"]["name"]}"
+  end
+
+  def humanize_audit_log_info(%AuditLog{action: "security.tfa_app.remove", params: params}) do
+    "Remove authenticator app #{params["app"]["name"]}"
+  end
+
   def humanize_audit_log_info(%AuditLog{action: "organization.create", params: params}) do
     "Create organization #{params["name"]}"
   end

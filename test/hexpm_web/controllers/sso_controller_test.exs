@@ -695,7 +695,7 @@ defmodule HexpmWeb.SSOControllerTest do
       assert redirected_to(conn) == "/tfa"
       refute get_session(conn, "session_token")
 
-      token = Hexpm.Accounts.TFA.time_based_token(member.tfa.secret)
+      token = Hexpm.Accounts.TFA.time_based_token(hd(member.tfa.apps).secret)
       conn = conn |> recycle() |> post("/tfa", %{code: token})
 
       assert redirected_to(conn) == "/sso/org/#{context.organization.name}"

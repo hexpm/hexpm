@@ -1,0 +1,7 @@
+<%= Common.greeting(@username) %>
+
+<%= TFAAppAdded.title() %>
+
+<%= TFAAppAdded.body(@app_name) %>
+
+<%= Common.unauthorized_change_notice(:text) %>

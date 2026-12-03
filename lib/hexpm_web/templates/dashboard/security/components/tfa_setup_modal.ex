@@ -85,6 +85,20 @@ defmodule HexpmWeb.Templates.Dashboard.Security.Components.TFASetupModal do
         <% end %>
 
         <%!-- Error Message --%>
+        <%= if @error == "invalid_name" do %>
+          <div class="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-lg">
+            {icon(:heroicon, "exclamation-circle", class: "w-5 h-5 text-red-600 flex-shrink-0")}
+            <div class="flex-1">
+              <p class="text-sm text-red-800 font-medium">
+                Invalid app name
+              </p>
+              <p class="text-sm text-red-700 mt-1">
+                Enter a name of at most 64 characters, then a new code from your app.
+              </p>
+            </div>
+          </div>
+        <% end %>
+
         <%= if @error == "invalid_code" do %>
           <div class="flex items-center gap-3 p-4 bg-red-50 border border-red-200 rounded-lg">
             {icon(:heroicon, "exclamation-circle", class: "w-5 h-5 text-red-600 flex-shrink-0")}
@@ -107,6 +121,27 @@ defmodule HexpmWeb.Templates.Dashboard.Security.Components.TFASetupModal do
             id="tfa-verification-form"
           >
             <div class="space-y-4">
+              <div>
+                <label
+                  for="tfa_app_name"
+                  class="block text-sm font-medium text-grey-700 dark:text-grey-200 mb-2"
+                >
+                  App name
+                </label>
+                <input
+                  type="text"
+                  id="tfa_app_name"
+                  name="name"
+                  value="Authenticator app"
+                  required
+                  maxlength="64"
+                  autocomplete="off"
+                  class="w-full px-3 py-2 border border-grey-300 dark:border-grey-600 bg-white dark:bg-grey-800 text-grey-900 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                />
+                <p class="mt-2 text-xs text-grey-500 dark:text-grey-300">
+                  A name that helps you tell your authenticator apps apart, such as "Phone" or "1Password"
+                </p>
+              </div>
               <div>
                 <label
                   for="verification_code"
@@ -147,7 +182,11 @@ defmodule HexpmWeb.Templates.Dashboard.Security.Components.TFASetupModal do
                 variant="primary"
                 disabled
               >
-                Enable Two-Factor Authentication
+                <%= if Hexpm.Accounts.User.tfa_enabled?(@user) do %>
+                  Add Authenticator App
+                <% else %>
+                  Enable Two-Factor Authentication
+                <% end %>
               </.button>
             </div>
           </.sudo_form>

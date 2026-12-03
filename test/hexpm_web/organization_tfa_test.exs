@@ -34,6 +34,7 @@ defmodule HexpmWeb.OrganizationTFATest do
     conn
     |> recycle()
     |> post("/dashboard/security/verify-tfa-code", %{
+      "name" => "Phone",
       "verification_code" => TFA.time_based_token(secret)
     })
   end
@@ -553,7 +554,7 @@ defmodule HexpmWeb.OrganizationTFATest do
     conn =
       conn
       |> recycle()
-      |> post("/sudo", %{type: "tfa", code: TFA.time_based_token(user.tfa.secret)})
+      |> post("/sudo", %{type: "tfa", code: TFA.time_based_token(hd(user.tfa.apps).secret)})
 
     assert redirected_to(conn) =~ "/organizations/authorize"
     assert HexpmWeb.Plugs.Sudo.sudo_active?(conn)
