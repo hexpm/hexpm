@@ -64,7 +64,7 @@ defmodule HexpmWeb.ApiSpec.Schemas do
         params: %Schema{
           type: :object,
           description: "Action specific data",
-          additionalProperties: %Schema{}
+          additionalProperties: true
         }
       },
       required: [:action, :user_agent, :params]

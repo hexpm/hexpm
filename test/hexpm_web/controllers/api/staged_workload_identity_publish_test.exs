@@ -83,6 +83,58 @@ defmodule HexpmWeb.API.StagedWorkloadIdentityPublishTest do
     assert Repo.get!(Package, ctx.package.id).meta.description == "From CI"
   end
 
+  test "the public package audit log shows a staged release once it's published", ctx do
+    result = publish(ctx, mint(ctx.package)) |> json_response(201)
+
+    assert public_audit_actions(ctx.package) == []
+
+    build_conn()
+    |> test_login(ctx.user)
+    |> post(html_path(result) <> "/approve", %{checksum: result["approval_checksum"]})
+    |> response(302)
+
+    assert Enum.sort(public_audit_actions(ctx.package)) ==
+             ["release.approve", "release.publish", "release.stage"]
+  end
+
+  test "the public package audit log never shows a rejected staged release", ctx do
+    result = publish(ctx, mint(ctx.package)) |> json_response(201)
+
+    build_conn()
+    |> test_login(ctx.user)
+    |> post(html_path(result) <> "/reject", %{checksum: result["approval_checksum"]})
+    |> response(302)
+
+    assert Repo.exists?(from(l in Hexpm.Accounts.AuditLog, where: l.action == "release.reject"))
+    assert public_audit_actions(ctx.package) == []
+  end
+
+  test "the public package audit log hides staged docs for a published version until approval",
+       ctx do
+    insert(:release, package: ctx.package, version: "1.0.0")
+    key = insert(:key, user: ctx.user)
+    {:ok, docs} = :hex_tarball.create_docs([{~c"index.html", "Replacement docs"}])
+
+    staged =
+      build_conn()
+      |> put_req_header("content-type", "application/octet-stream")
+      |> put_req_header("authorization", key.user_secret)
+      |> post("/api/packages/#{ctx.package.name}/releases/1.0.0/docs", docs)
+      |> json_response(201)
+
+    assert staged["status"] == "staged"
+    refute "release.stage" in public_audit_actions(ctx.package)
+
+    build_conn()
+    |> test_login(ctx.user)
+    |> post(html_path(staged) <> "/approve", %{checksum: staged["approval_checksum"]})
+    |> response(302)
+
+    actions = public_audit_actions(ctx.package)
+    assert "release.stage" in actions
+    assert "release.approve" in actions
+  end
+
   test "a changed or deleted identity can't publish a staged release", ctx do
     result = publish(ctx, mint(ctx.package)) |> json_response(201)
     Repo.update!(Ecto.Changeset.change(ctx.wi, workflow: "other.yml"))
@@ -745,4 +797,11 @@ defmodule HexpmWeb.API.StagedWorkloadIdentityPublishTest do
     do: StagedReleases.get("hexpm", result["name"], result["version"], result["kind"])
 
   defp html_path(result), do: URI.parse(result["html_url"]).path
+
+  defp public_audit_actions(package) do
+    build_conn()
+    |> get("/api/packages/#{package.name}/audit-logs")
+    |> json_response(200)
+    |> Enum.map(& &1["action"])
+  end
 end
