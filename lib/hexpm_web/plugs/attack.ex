@@ -5,6 +5,7 @@ defmodule HexpmWeb.Plugs.Attack do
   import HexpmWeb.ControllerHelpers
   import Plug.Conn
   alias Hexpm.BlockAddress
+  alias HexpmWeb.Plugs.CDNRequest
   alias HexpmWeb.RateLimitPubSub
 
   @storage {PlugAttack.Storage.Ets, HexpmWeb.Plugs.Attack.Storage}
@@ -26,7 +27,7 @@ defmodule HexpmWeb.Plugs.Attack do
 
   rule "allow addresses", conn do
     BlockAddress.try_reload()
-    allow(BlockAddress.allowed?(ip_string(conn.remote_ip)))
+    allow(CDNRequest.trusted?(conn) and BlockAddress.allowed?(ip_string(conn.remote_ip)))
   end
 
   rule "block addresses", conn do
@@ -198,17 +199,18 @@ defmodule HexpmWeb.Plugs.Attack do
   end
 
   @doc """
-  Checks an address before `HexpmWeb.Plugs.authenticate/2` looks at the
-  credential it sent. A blocked address, and one whose credentials were
+  Checks a request's address before `HexpmWeb.Plugs.authenticate/2` looks at
+  the credential it sent. A blocked address, and one whose credentials were
   refused more than `authentication_failure_ip_throttle/2` allows, are refused
   without their credential being checked.
   """
-  def check_authentication(ip) do
+  def check_authentication(conn) do
     BlockAddress.try_reload()
+    ip = conn.remote_ip
     address = ip_string(ip)
 
     cond do
-      ip == {127, 0, 0, 1} or BlockAddress.allowed?(address) ->
+      ip == {127, 0, 0, 1} or (CDNRequest.trusted?(conn) and BlockAddress.allowed?(address)) ->
         :ok
 
       BlockAddress.blocked?(address) ->
