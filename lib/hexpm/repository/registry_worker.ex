@@ -34,7 +34,11 @@ defmodule Hexpm.Repository.RegistryWorker do
   packages from building them one job at a time.
   """
 
-  use Oban.Worker, queue: :registry, max_attempts: 5
+  # Oban's default backoff waits 15 + 2^attempt seconds, plus up to 10%
+  # jitter, after a failed attempt, so 15 attempts keep a build retrying
+  # through about 9.2 to 10.1 hours of a storage or KMS outage before it is
+  # discarded.
+  use Oban.Worker, queue: :registry, max_attempts: 15
 
   import Ecto.Query, only: [dynamic: 2, from: 2]
 

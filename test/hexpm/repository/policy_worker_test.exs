@@ -190,4 +190,15 @@ defmodule Hexpm.Repository.PolicyWorkerTest do
     assert Task.await(task) == :ok
     assert stored(org, "strict")
   end
+
+  test "retries through hours of failures before it discards the job" do
+    %Ecto.Changeset{changes: %{max_attempts: max_attempts}} = PolicyWorker.new(%{})
+
+    backoff =
+      Enum.sum_by(1..(max_attempts - 1), fn attempt ->
+        PolicyWorker.backoff(%Oban.Job{attempt: attempt, max_attempts: max_attempts})
+      end)
+
+    assert backoff >= :timer.hours(9) |> div(1000)
+  end
 end

@@ -13,7 +13,8 @@ defmodule Hexpm.Repository.PolicyWorker do
   queue with the registry builds, and a failed build retries.
   """
 
-  use Oban.Worker, queue: :registry, max_attempts: 5
+  # Retries as long as the registry builds do, see `Hexpm.Repository.RegistryWorker`.
+  use Oban.Worker, queue: :registry, max_attempts: 15
 
   import Ecto.Query, only: [from: 2]
 
