@@ -69,6 +69,24 @@ defmodule HexpmWeb.TestControllerTest do
     assert email == "#{username}@example.com"
   end
 
+  test "POST /api/user enables two-factor authentication with the given secret" do
+    username = "user_" <> Fake.sequence(:package)
+    secret = Hexpm.Accounts.TFA.generate_secret()
+
+    conn =
+      json_post(build_conn(), "/api/user", %{
+        "username" => username,
+        "email" => "#{username}@example.com",
+        "password" => "hunter42",
+        "tfa" => %{"secret" => secret}
+      })
+
+    assert conn.status == 201
+    user = Hexpm.Accounts.Users.get(username)
+    assert Hexpm.Accounts.User.tfa_enabled?(user)
+    assert Hexpm.Accounts.TFA.token_valid?(user.tfa, Hexpm.Accounts.TFA.time_based_token(secret))
+  end
+
   test "POST /api/user returns 400 on invalid params" do
     conn = json_post(build_conn(), "/api/user", %{"username" => "x", "password" => "hunter42"})
 
