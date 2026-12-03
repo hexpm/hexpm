@@ -23,6 +23,8 @@ defmodule Hexpm.Repository.PolicyWorker do
 
   require Logger
 
+  @insert_batch 1000
+
   @impl Oban.Worker
   def timeout(_job), do: :timer.minutes(5)
 
@@ -31,6 +33,33 @@ defmodule Hexpm.Repository.PolicyWorker do
   policy has been deleted by the time the job runs.
   """
   def enqueue(%Policy{} = policy), do: policy |> args() |> new() |> Oban.insert()
+
+  @doc """
+  Enqueues the publish of every policy, inserting the jobs in batches.
+  Returns how many it enqueued.
+  """
+  def enqueue_all(), do: enqueue_all(0, 0)
+
+  defp enqueue_all(after_id, count) do
+    policies =
+      Repo.all(
+        from(p in Policy,
+          where: p.id > ^after_id,
+          order_by: p.id,
+          limit: @insert_batch,
+          select: struct(p, [:id, :organization_id, :name])
+        )
+      )
+
+    case policies do
+      [] ->
+        count
+
+      policies ->
+        policies |> Enum.map(&new(args(&1), priority: 2)) |> Oban.insert_all()
+        enqueue_all(List.last(policies).id, count + length(policies))
+    end
+  end
 
   @doc false
   def args(%Policy{organization_id: organization_id, name: name}) do

@@ -60,6 +60,10 @@ defmodule Hexpm.AdminTasks do
       iex> AdminTasks.send_email(["bob@example.com"], "Hex.pm - Subject", "Body")
       {:ok, 1}
 
+      # Sign every registry and policy object again after a key rotation
+      iex> AdminTasks.rebuild_registry()
+      {:ok, %{repositories: 1204, policies: 37}}
+
       # Report, then delete, objects no package or release accounts for
       iex> AdminTasks.orphaned_objects(buckets: [:diff_bucket])
       %{diff_bucket: %{scanned: 812, orphaned: 40, unrecognised: 0, ...}}
@@ -1926,6 +1930,47 @@ defmodule Hexpm.AdminTasks do
       end
 
     Oban.retry_all_jobs(query)
+  end
+
+  @doc """
+  Enqueues a full rebuild of every repository's registry and a rebuild of
+  every policy, so every object is signed again with the keys configured
+  now. Run it after a signing key is added or rotated, and let it finish
+  before the old key is revoked.
+
+  The jobs run on the `:registry` queue of the worker nodes at priority 2,
+  behind the builds that publishes enqueue, and survive a node restart.
+  Each build enqueues a `Hexpm.CDN.PurgeWorker` job on the `:purge` queue,
+  and until that purge has run the CDN can keep serving the copy signed with
+  the old key. A purge job takes over other queued purge jobs and merges
+  their keys into its own, so the purges of the rebuild can't be told apart
+  from the others; wait for the whole purge queue instead.
+
+  The rebuild is finished when no registry, policy or purge job is
+  `available`, `scheduled`, `executing` or `retryable`, and none was
+  discarded since the rebuild started. A discarded build didn't write its
+  object, and a discarded purge didn't verify that the CDN serves the new
+  one. Note the time first and check with the query in the example, which
+  lists what is left and is empty once everything has finished. Purges of
+  new publishes keep arriving, so run it again until it comes back empty.
+
+  ## Examples
+
+      iex> since = DateTime.utc_now()
+      iex> AdminTasks.rebuild_registry()
+      {:ok, %{repositories: 1204, policies: 37}}
+      iex> import Ecto.Query
+      iex> Hexpm.Repo.all(from j in Oban.Job, where: j.worker in ["Hexpm.Repository.RegistryWorker", "Hexpm.Repository.PolicyWorker", "Hexpm.CDN.PurgeWorker"] and (j.state in ["available", "scheduled", "executing", "retryable"] or (j.state == "discarded" and j.discarded_at >= ^since)), group_by: [j.worker, j.state], select: {j.worker, j.state, count()})
+      []
+  """
+  @spec rebuild_registry(keyword()) ::
+          {:ok, %{repositories: non_neg_integer(), policies: non_neg_integer()}}
+  def rebuild_registry(opts \\ []) do
+    audited(:rebuild_registry, %{}, opts, fn ->
+      repositories = RegistryWorker.enqueue_full_all()
+      policies = Hexpm.Repository.PolicyWorker.enqueue_all()
+      {:ok, %{repositories: repositories, policies: policies}}
+    end)
   end
 
   @doc """

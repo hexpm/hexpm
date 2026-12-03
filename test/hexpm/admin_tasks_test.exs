@@ -2300,6 +2300,50 @@ defmodule Hexpm.AdminTasksTest do
     end
   end
 
+  describe "rebuild_registry/1" do
+    test "enqueues a full build of every repository and a build of every policy" do
+      repository = insert(:repository)
+      organization = repository.organization
+      package = insert(:package, repository_id: repository.id)
+      insert(:release, package: package, version: "1.0.0")
+
+      {:ok, %{policy: policy}} =
+        Hexpm.Repository.Policies.create(
+          organization,
+          %{"name" => "strict", "visibility" => "private"},
+          audit: audit_data(insert(:user))
+        )
+
+      Repo.delete_all(Oban.Job)
+
+      repository_ids = Repo.all(from(r in Hexpm.Repository.Repository, select: r.id))
+      policies = Repo.aggregate(Hexpm.Repository.Policy, :count)
+
+      assert {:ok, %{repositories: repositories, policies: ^policies}} =
+               AdminTasks.rebuild_registry()
+
+      assert repositories == length(repository_ids)
+
+      for id <- repository_ids do
+        assert_enqueued(
+          worker: Hexpm.Repository.RegistryWorker,
+          queue: :registry,
+          priority: 2,
+          args: %{"type" => "full", "repository_id" => id}
+        )
+      end
+
+      assert_enqueued(
+        worker: Hexpm.Repository.PolicyWorker,
+        queue: :registry,
+        priority: 2,
+        args: %{"organization_id" => organization.id, "name" => policy.name}
+      )
+
+      assert [%{action: "rebuild_registry", status: "ok"}] = AdminTasks.audit_logs(1, 1)
+    end
+  end
+
   describe "retry_oban_jobs/1" do
     alias Hexpm.Hexdocs.Workers
 
