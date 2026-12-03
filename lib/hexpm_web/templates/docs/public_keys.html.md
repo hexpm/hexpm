@@ -10,7 +10,7 @@ If you have been linked to this page from an error message, your Hex client coul
 
 #### Root keys
 
-Hex verifies the registry with two root keys. Each one was generated on its own hardware security key and can't be copied off it. The root keys sign a list of intermediate keys, an intermediate key signs a list of signing keys, and a signing key signs the registry files. Hex fetches both lists from the repository and requires both root keys to have signed the first one.
+Hex verifies the registry with three root keys. Each one was generated on its own hardware security key and can't be copied off it. The root keys sign a list of intermediate keys, an intermediate key signs a list of signing keys, and a signing key signs the registry files. Hex fetches both lists from the repository and requires two of the root keys to have signed the first one.
 
 * **Public keys released:** 03/Dec/2026
 * **Last changed:** never
@@ -34,6 +34,16 @@ Fingerprint: `SHA256:g/SC5k7tzkr+wOevYZrgQ5H+tGz4ffEYrHWFVtkI/og`
 MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE4dKUMP5hteBmf4XrZi8ELqDiLkO38ww5
 UOPoig+LvpHBXnDgVG7fOMWmgP7FFJaV7dOxCYdEGrVRhZYybVpZCfhUzpfIcJPs
 cZ1e9DG67fltCDpSzUU1PPx5+5bI9cf3
+-----END PUBLIC KEY-----
+```
+
+Fingerprint: `SHA256:wQdXHbOsNW3tykbl/cuIrMe5YDuWMN66zQ+Mdk7bBuI`
+
+```nohighlight
+-----BEGIN PUBLIC KEY-----
+MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE+J4+nS1KQoGW2+Y7/ZaHpqbKPAfHZNp2
+FXg7GTEzrvGgP7eo0NM9MEv5yxD2IsAPw9Rtz+URpS2GZcXMg6ETIr01MfZkTX4j
+CbRfoN0A1dYcYoroPyj4rIi/PV2+2HxW
 -----END PUBLIC KEY-----
 ```
 

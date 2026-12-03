@@ -7,6 +7,7 @@ defmodule HexpmWeb.DocsControllerTest do
 
       assert html =~ "SHA256:LItKI0m9M7l66RE0m7OqI6tbfe2WgDSatLLa0/mKiaw"
       assert html =~ "SHA256:g/SC5k7tzkr+wOevYZrgQ5H+tGz4ffEYrHWFVtkI/og"
+      assert html =~ "SHA256:wQdXHbOsNW3tykbl/cuIrMe5YDuWMN66zQ+Mdk7bBuI"
     end
   end
 
