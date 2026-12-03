@@ -264,28 +264,84 @@ defmodule HexpmWeb.Plugs.SudoTest do
       user = insert(:user)
 
       token =
-        Sudo.generate_form_token(user.id, "POST", "/dashboard/security/change-password")
+        Sudo.generate_form_token(user.id, "POST", "/dashboard/security/change-password",
+          signed_at: signed_during_sudo()
+        )
 
       conn =
         build_conn(:post, "/dashboard/security/change-password", %{
           "_sudo_token" => token
         })
-        |> test_login(user, sudo: false)
+        |> test_login(user, sudo_at: expired_sudo_at())
         |> Plug.Conn.assign(:current_user, user)
         |> Sudo.call([])
 
       refute conn.halted
     end
 
-    test "rejects form token for wrong path" do
+    test "rejects form token signed after sudo expired" do
       user = insert(:user)
 
       token =
         Sudo.generate_form_token(user.id, "POST", "/dashboard/security/change-password")
 
       conn =
-        build_conn(:post, "/dashboard/security/disable-tfa", %{"_sudo_token" => token})
+        build_conn(:post, "/dashboard/security/change-password", %{"_sudo_token" => token})
+        |> test_login(user, sudo_at: expired_sudo_at())
+        |> Plug.Conn.assign(:current_user, user)
+        |> fetch_flash()
+        |> Sudo.call([])
+
+      assert conn.halted
+      assert redirected_to(conn) == "/sudo"
+    end
+
+    test "rejects form token signed at the moment sudo expired" do
+      user = insert(:user)
+      sudo_at = expired_sudo_at()
+
+      token =
+        Sudo.generate_form_token(user.id, "POST", "/dashboard/security/change-password",
+          signed_at: NaiveDateTime.add(sudo_at, 60, :minute)
+        )
+
+      conn =
+        build_conn(:post, "/dashboard/security/change-password", %{"_sudo_token" => token})
+        |> test_login(user, sudo_at: sudo_at)
+        |> Plug.Conn.assign(:current_user, user)
+        |> fetch_flash()
+        |> Sudo.call([])
+
+      assert conn.halted
+    end
+
+    test "rejects form token without a sudo session" do
+      user = insert(:user)
+
+      token =
+        Sudo.generate_form_token(user.id, "POST", "/dashboard/security/change-password")
+
+      conn =
+        build_conn(:post, "/dashboard/security/change-password", %{"_sudo_token" => token})
         |> test_login(user, sudo: false)
+        |> Plug.Conn.assign(:current_user, user)
+        |> fetch_flash()
+        |> Sudo.call([])
+
+      assert conn.halted
+    end
+
+    test "rejects form token for wrong path" do
+      user = insert(:user)
+
+      token =
+        Sudo.generate_form_token(user.id, "POST", "/dashboard/security/change-password",
+          signed_at: signed_during_sudo()
+        )
+
+      conn =
+        build_conn(:post, "/dashboard/security/disable-tfa", %{"_sudo_token" => token})
+        |> test_login(user, sudo_at: expired_sudo_at())
         |> Plug.Conn.assign(:current_user, user)
         |> fetch_flash()
         |> Sudo.call([])
@@ -297,11 +353,14 @@ defmodule HexpmWeb.Plugs.SudoTest do
       user1 = insert(:user)
       user2 = insert(:user)
 
-      token = Sudo.generate_form_token(user1.id, "POST", "/dashboard/security/change-password")
+      token =
+        Sudo.generate_form_token(user1.id, "POST", "/dashboard/security/change-password",
+          signed_at: signed_during_sudo()
+        )
 
       conn =
         build_conn(:post, "/dashboard/security/change-password", %{"_sudo_token" => token})
-        |> test_login(user2, sudo: false)
+        |> test_login(user2, sudo_at: expired_sudo_at())
         |> Plug.Conn.assign(:current_user, user2)
         |> fetch_flash()
         |> Sudo.call([])
@@ -313,11 +372,13 @@ defmodule HexpmWeb.Plugs.SudoTest do
       user = insert(:user)
 
       token =
-        Sudo.generate_form_token(user.id, "POST", "/dashboard/keys")
+        Sudo.generate_form_token(user.id, "POST", "/dashboard/keys",
+          signed_at: signed_during_sudo()
+        )
 
       conn =
         build_conn(:delete, "/dashboard/keys", %{"_sudo_token" => token})
-        |> test_login(user, sudo: false)
+        |> test_login(user, sudo_at: expired_sudo_at())
         |> Plug.Conn.assign(:current_user, user)
         |> fetch_flash()
         |> Sudo.call([])
@@ -325,4 +386,8 @@ defmodule HexpmWeb.Plugs.SudoTest do
       assert conn.halted
     end
   end
+
+  defp expired_sudo_at, do: NaiveDateTime.add(NaiveDateTime.utc_now(), -61, :minute)
+
+  defp signed_during_sudo, do: NaiveDateTime.add(NaiveDateTime.utc_now(), -59, :minute)
 end

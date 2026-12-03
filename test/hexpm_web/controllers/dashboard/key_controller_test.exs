@@ -415,10 +415,10 @@ defmodule HexpmWeb.Dashboard.KeyControllerTest do
       assert_email_sent(Hexpm.Emails.api_keys_all_revoked(user))
     end
 
-    test "submits from the keys page form after sudo expires", c do
+    test "revokes with a token signed before sudo expired", c do
       key = insert(:key, user: c.user, name: "computer")
 
-      [token] =
+      [page_token] =
         build_conn()
         |> test_login(c.user)
         |> get("/dashboard/keys")
@@ -427,9 +427,19 @@ defmodule HexpmWeb.Dashboard.KeyControllerTest do
         |> LazyHTML.query(~s(#revoke-all-keys-modal input[name="_sudo_token"]))
         |> LazyHTML.attribute("value")
 
+      assert {:ok, {user_id, "DELETE", "/dashboard/keys/all", _signed_at}} =
+               Phoenix.Token.verify(HexpmWeb.Endpoint, "sudo_form_token", page_token)
+
+      assert user_id == c.user.id
+
+      token =
+        HexpmWeb.Plugs.Sudo.generate_form_token(c.user.id, "DELETE", "/dashboard/keys/all",
+          signed_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -59, :minute)
+        )
+
       conn =
         build_conn()
-        |> test_login(c.user, sudo: false)
+        |> test_login(c.user, sudo_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -61, :minute))
         |> delete("/dashboard/keys/all", %{"_sudo_token" => token})
 
       assert redirected_to(conn) == "/dashboard/keys"

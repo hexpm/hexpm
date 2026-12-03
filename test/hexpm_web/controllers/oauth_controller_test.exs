@@ -162,7 +162,7 @@ defmodule HexpmWeb.OAuthControllerTest do
 
       [_, token] = Regex.run(~r/name="_sudo_token" value="([^"]+)"/, html)
 
-      assert {:ok, {user_id, "POST", "/oauth/authorize"}} =
+      assert {:ok, {user_id, "POST", "/oauth/authorize", _signed_at}} =
                Phoenix.Token.verify(HexpmWeb.Endpoint, "sudo_form_token", token, max_age: 60)
 
       assert user_id == user.id
