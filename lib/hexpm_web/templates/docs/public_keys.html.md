@@ -2,13 +2,44 @@
 
 This page lists the public keys used by Hex.pm. Hex uses those public keys to guarantee developers can safely fetch the registry hosted by Hex.pm.
 
-If you have been linked to this page from an error message, it means the public key that ships with your Hex client has been revoked. Below you can find up to date keys and instructions on how to install it for your client.
+If you have been linked to this page from an error message, your Hex client couldn't verify the registry with the keys it has. Below you can find the up to date keys and instructions on how to install them for your client.
 
 **Remember to only install public keys from sources you trust!**
 
 ### Hex.pm public keys
 
-#### Active keys
+#### Root keys
+
+Hex verifies the registry with two root keys. Each one was generated on its own hardware security key and can't be copied off it. The root keys sign a list of intermediate keys, an intermediate key signs a list of signing keys, and a signing key signs the registry files. Hex fetches both lists from the repository and requires both root keys to have signed the first one.
+
+* **Public keys released:** 03/Dec/2026
+* **Last changed:** never
+
+`mix hex.repo list` shows the fingerprints of the root keys of the `hexpm` repository.
+
+Fingerprint: `SHA256:LItKI0m9M7l66RE0m7OqI6tbfe2WgDSatLLa0/mKiaw`
+
+```nohighlight
+-----BEGIN PUBLIC KEY-----
+MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEnlCjUIrDO5cr8pFCWnWKpCRZisCheOTn
+t62BsIIsE5TOoP9jcwJ1wmGOEaXN28gbhamkBoItm0APbxkRbcdgTxZdtbFkvOAF
+/vq9dmxjPja7cz64AVjQn0dXuObgIMLi
+-----END PUBLIC KEY-----
+```
+
+Fingerprint: `SHA256:g/SC5k7tzkr+wOevYZrgQ5H+tGz4ffEYrHWFVtkI/og`
+
+```nohighlight
+-----BEGIN PUBLIC KEY-----
+MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE4dKUMP5hteBmf4XrZi8ELqDiLkO38ww5
+UOPoig+LvpHBXnDgVG7fOMWmgP7FFJaV7dOxCYdEGrVRhZYybVpZCfhUzpfIcJPs
+cZ1e9DG67fltCDpSzUU1PPx5+5bI9cf3
+-----END PUBLIC KEY-----
+```
+
+#### Registry key of earlier clients
+
+Clients released before the root keys verify the registry with this RSA key. The registry files carry its signature next to the signature of a signing key.
 
 <!-- NOTE: When adding new public key, remember to update https://repo.hex.pm/public_key -->
 
@@ -35,4 +66,6 @@ No public keys have been revoked yet.
 
 #### Mix
 
-Run [`mix help hex.repo`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Repo.html) in your terminal for instructions.
+Upgrade Hex with `mix local.hex`. A new Hex release has the current keys.
+
+Run [`mix help hex.repo`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Repo.html) in your terminal for instructions on setting keys by hand.

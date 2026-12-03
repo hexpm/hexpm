@@ -1,6 +1,15 @@
 defmodule HexpmWeb.DocsControllerTest do
   use HexpmWeb.ConnCase
 
+  test "the public keys page lists the root keys at the address that Hex clients print" do
+    for path <- ["/docs/public-keys", "/docs/public_keys"] do
+      html = build_conn() |> get(path) |> html_response(200)
+
+      assert html =~ "SHA256:LItKI0m9M7l66RE0m7OqI6tbfe2WgDSatLLa0/mKiaw"
+      assert html =~ "SHA256:g/SC5k7tzkr+wOevYZrgQ5H+tGz4ffEYrHWFVtkI/og"
+    end
+  end
+
   test "every in-page link in the dependency policies guide points at a heading on it" do
     document =
       build_conn()
