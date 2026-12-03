@@ -10,6 +10,13 @@ defmodule HexpmWeb.SCIM.UserControllerTest do
     insert(:organization_sso_connection, organization: organization)
     enable_beta_for(organization)
 
+    Hexpm.Repo.insert!(%Hexpm.Accounts.OrganizationDomain{
+      organization_id: organization.id,
+      domain: "example.com",
+      verification_token: "token",
+      verified_at: DateTime.utc_now()
+    })
+
     {:ok, connection} =
       SSO.generate_scim_token(
         organization,
@@ -37,6 +44,20 @@ defmodule HexpmWeb.SCIM.UserControllerTest do
     assert [location] = get_resp_header(conn, "location")
     assert location =~ body["id"]
     assert Organizations.get_role(context.organization, user) == "read"
+  end
+
+  test "an address on another domain is invited without naming its account", context do
+    user = insert(:user, emails: [build(:email, email: "person@elsewhere.test", public: false)])
+
+    conn =
+      scim_conn(context.token)
+      |> post("/scim/v2/Users", scim_body(%{"userName" => "person@elsewhere.test"}))
+
+    body = scim_json_response(conn, 201)
+
+    assert body["userName"] == "person@elsewhere.test"
+    refute Map.has_key?(body, "displayName")
+    refute Organizations.get_role(context.organization, user)
   end
 
   test "an account block doesn't apply to an unverified address", context do

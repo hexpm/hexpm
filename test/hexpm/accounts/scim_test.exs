@@ -35,6 +35,7 @@ defmodule Hexpm.Accounts.SCIMTest do
       )
 
     connection = %{connection | organization: organization}
+    verify_domain(organization, "example.com")
 
     put_feature_flag(:organization_sso, mode: :beta, beta_organizations: [organization.name])
 
@@ -42,6 +43,37 @@ defmodule Hexpm.Accounts.SCIMTest do
   end
 
   describe "create_user/2" do
+    test "a verified email on another domain is invited instead of joined", context do
+      user = insert(:user, emails: [build(:email, email: "person@elsewhere.test")])
+
+      assert {:ok, %{state: :invited, user: nil}} =
+               create_user(context.connection, %{"userName" => "person@elsewhere.test"})
+
+      refute Organizations.get_role(context.organization, user)
+      assert Seats.used(context.organization) == 1
+    end
+
+    test "an account that blocked the organization isn't joined by an address on another domain",
+         context do
+      user = insert(:user, emails: [build(:email, email: "person@elsewhere.test")])
+
+      {:ok, invitation} =
+        OrganizationInvitations.invite_user(
+          context.organization,
+          user,
+          %{"role" => "read"},
+          context.admin,
+          audit: audit_data(context.admin)
+        )
+
+      {:ok, _block} = OrganizationInvitations.block(invitation, user, audit: audit_data(user))
+
+      assert {:ok, %{state: :invited, user: nil}} =
+               create_user(context.connection, %{"userName" => "person@elsewhere.test"})
+
+      refute Organizations.get_role(context.organization, user)
+    end
+
     test "a verified email joins the account with the provisioned role and one seat", context do
       user = insert(:user)
       email = hd(user.emails).email
@@ -486,6 +518,35 @@ defmodule Hexpm.Accounts.SCIMTest do
   end
 
   describe "listing and filtering" do
+    test "the listing leaves out a member whose only address is on another domain", context do
+      member = insert(:user, emails: [build(:email, email: "person@elsewhere.test")])
+      insert(:organization_user, organization: context.organization, user: member)
+
+      listing = list_users(context.connection, 1, 10)
+      user_names = Enum.map(listing.resources, & &1.resource.user_name)
+
+      assert user_names == [hd(context.admin.emails).email]
+      refute find_by_user_name(context.connection, "person@elsewhere.test")
+    end
+
+    test "the listing names a member by the address on a verified domain", context do
+      member =
+        insert(:user,
+          emails: [
+            build(:email, email: "person@elsewhere.test"),
+            build(:email, email: "person@example.com", primary: false, public: false)
+          ]
+        )
+
+      insert(:organization_user, organization: context.organization, user: member)
+
+      listing = list_users(context.connection, 1, 10)
+      user_names = Enum.map(listing.resources, & &1.resource.user_name)
+
+      assert "person@example.com" in user_names
+      refute "person@elsewhere.test" in user_names
+    end
+
     test "the listing materializes current members and paginates stably", context do
       users = for _index <- 1..3, do: insert(:user)
 
@@ -1393,6 +1454,15 @@ defmodule Hexpm.Accounts.SCIMTest do
     end
 
     :counters.get(counter, 1)
+  end
+
+  defp verify_domain(organization, domain) do
+    Repo.insert!(%Hexpm.Accounts.OrganizationDomain{
+      organization_id: organization.id,
+      domain: domain,
+      verification_token: "token",
+      verified_at: DateTime.utc_now()
+    })
   end
 
   defp materialized_admin(context) do

@@ -170,7 +170,7 @@ defmodule HexpmWeb.SCIM.UserController do
       scim_error(
         conn,
         409,
-        "The address belongs to an existing member but is not a verified email on hex.pm"
+        "The address belongs to an existing member but is not a verified email on a verified domain of the organization"
       )
 
   defp refuse(conn, :too_many_invitations),
