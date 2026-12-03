@@ -43,6 +43,17 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
       assert result =~ "Add Authenticator App"
     end
 
+    test "shows an incorrect code under the code field", c do
+      result =
+        build_conn()
+        |> test_login(c.user)
+        |> put_session(:tfa_setup_secret, Hexpm.Accounts.TFA.generate_secret())
+        |> get("/dashboard/security?tfa_error=invalid_code")
+        |> response(200)
+
+      assert result =~ "Incorrect code, enter the current code from your app"
+    end
+
     test "titles the setup modal for adding an app when 2FA is enabled", c do
       result =
         build_conn()
