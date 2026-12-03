@@ -64,7 +64,7 @@ defmodule HexpmWeb.Templates.Dashboard.Security.Components.TFACard do
       id="disable-tfa-modal"
       current_user={@user}
       title="Disable Two-Factor Authentication?"
-      message="Disabling two-factor authentication will make your account less secure. You will no longer need codes from your authenticator app to sign in, and your recovery codes will be deleted."
+      message="Disabling two-factor authentication will make your account less secure. You will no longer need a code to sign in, and your authenticator apps and recovery codes will be deleted."
       confirm_text="Disable Two-Factor"
       confirm_action={~p"/dashboard/security/disable-tfa"}
       danger={true}

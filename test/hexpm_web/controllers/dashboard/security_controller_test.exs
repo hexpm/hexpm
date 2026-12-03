@@ -43,6 +43,19 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
       assert result =~ "Add Authenticator App"
     end
 
+    test "titles the setup modal for adding an app when 2FA is enabled", c do
+      result =
+        build_conn()
+        |> test_login(c.user)
+        |> put_session(:tfa_setup_secret, Hexpm.Accounts.TFA.generate_secret())
+        |> get("/dashboard/security?show_tfa_modal=true")
+        |> response(200)
+
+      assert result =~ ~s(id="tfa-setup-modal")
+      assert result =~ "Add Authenticator App"
+      refute result =~ "Two-Factor Authentication Setup"
+    end
+
     test "hides removal of the only authenticator app", c do
       [app] = c.user.tfa.apps
 
@@ -53,6 +66,7 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
         |> response(200)
 
       refute result =~ "/dashboard/security/remove-tfa-app/#{app.id}"
+      assert result =~ "Your only authenticator app can&#39;t be removed"
     end
 
     test "shows Two-Factor Authentication section with disable button when enabled", c do
@@ -617,7 +631,7 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
                )
     end
 
-    test "fails with an invalid app name", c do
+    test "fails with a blank app name", c do
       secret = Hexpm.Accounts.TFA.generate_secret()
       token = Hexpm.Accounts.TFA.time_based_token(secret)
 
@@ -630,12 +644,30 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
           "verification_code" => token
         })
 
-      assert redirected_to(conn) == "/dashboard/security?tfa_error=invalid_name"
-
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
-               "Authenticator app name can't be blank."
-
+      result = html_response(conn, 400)
+      assert result =~ "can&#39;t be blank"
+      assert result =~ secret
       assert get_session(conn, :tfa_setup_secret) == secret
+      assert Hexpm.Repo.get(Hexpm.Accounts.User, c.user.id).tfa.apps == c.user.tfa.apps
+    end
+
+    test "keeps a too long app name in the form", c do
+      secret = Hexpm.Accounts.TFA.generate_secret()
+      token = Hexpm.Accounts.TFA.time_based_token(secret)
+      name = String.duplicate("a", 65)
+
+      result =
+        build_conn()
+        |> test_login(c.user)
+        |> put_session(:tfa_setup_secret, secret)
+        |> post("/dashboard/security/verify-tfa-code", %{
+          "name" => name,
+          "verification_code" => token
+        })
+        |> html_response(400)
+
+      assert result =~ "should be at most 64 character(s)"
+      assert result =~ ~s(value="#{name}")
       assert Hexpm.Repo.get(Hexpm.Accounts.User, c.user.id).tfa.apps == c.user.tfa.apps
     end
 

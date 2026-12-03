@@ -9,7 +9,10 @@ defmodule HexpmWeb.Templates.Dashboard.Security.Components.AuthenticatorAppCard 
   import HexpmWeb.Components.Form, only: [sudo_form: 1]
   import HexpmWeb.Components.Modal, only: [show_modal: 1]
   import HexpmWeb.Components.ConfirmationModal
-  import HexpmWeb.ViewHelpers, only: [pretty_date: 1]
+  import HexpmWeb.Components.Table
+  import HexpmWeb.Components.Tooltip
+  import HexpmWeb.ViewHelpers, only: [pretty_date: 2]
+  import HexpmWeb.ViewIcons, only: [icon: 3]
   alias Hexpm.Accounts.TFA
   use Hexpm.Shared
 
@@ -32,29 +35,41 @@ defmodule HexpmWeb.Templates.Dashboard.Security.Components.AuthenticatorAppCard 
         Authenticator Apps
       </h2>
 
-      <p class="text-grey-600 dark:text-grey-300 text-sm mb-4">
+      <p class="text-grey-600 dark:text-grey-300 text-sm mb-6">
         A code from any of these apps can be used for two-factor authentication.
         You can add up to {@max_apps} apps.
       </p>
 
-      <ul class="divide-y divide-grey-200 dark:divide-grey-700 border border-grey-200 dark:border-grey-700 rounded-lg mb-4">
-        <li :for={app <- @apps} class="flex items-center justify-between gap-4 p-4">
-          <div class="min-w-0">
-            <p class="text-grey-900 dark:text-white font-medium truncate">{app.name}</p>
-            <p :if={app.inserted_at} class="text-grey-500 dark:text-grey-300 text-sm">
-              Added {pretty_date(app.inserted_at)}
-            </p>
-          </div>
-          <.button
-            :if={length(@apps) > 1}
-            type="button"
-            variant="danger"
-            phx-click={show_modal("remove-tfa-app-#{app.id}")}
-          >
-            Remove
-          </.button>
-        </li>
-      </ul>
+      <.table>
+        <:header>
+          <th class="px-0 py-3 text-left text-xs font-semibold text-grey-500 dark:text-grey-300 uppercase tracking-wider">
+            Name
+          </th>
+          <th class="px-4 py-3 text-left text-xs font-semibold text-grey-500 dark:text-grey-300 uppercase tracking-wider">
+            Added
+          </th>
+          <th class="px-4 py-3 text-right text-xs font-semibold text-grey-500 dark:text-grey-300 uppercase tracking-wider">
+            Actions
+          </th>
+        </:header>
+        <:row :for={app <- @apps}>
+          <.app_row app={app} removable={length(@apps) > 1} />
+        </:row>
+      </.table>
+
+      <%!-- Modals rendered outside the table to avoid invalid HTML inside <tbody> --%>
+      <%= if length(@apps) > 1 do %>
+        <.confirmation_modal
+          :for={app <- @apps}
+          id={"remove-tfa-app-#{app.id}"}
+          current_user={@user}
+          title="Remove Authenticator App?"
+          message={"Codes from \"#{app.name}\" will no longer be accepted for two-factor authentication."}
+          confirm_text="Remove App"
+          confirm_action={~p"/dashboard/security/remove-tfa-app/#{app.id}"}
+          danger={true}
+        />
+      <% end %>
 
       <.sudo_form
         :if={length(@apps) < @max_apps}
@@ -62,24 +77,54 @@ defmodule HexpmWeb.Templates.Dashboard.Security.Components.AuthenticatorAppCard 
         action={~p"/dashboard/security/enable-tfa"}
         id="add-tfa-app-form"
       >
-        <.button type="submit" variant="outline">
-          Add Authenticator App
+        <.button type="submit" variant="outline" size="md" class="border-dashed">
+          <span class="flex items-center gap-1">
+            {icon(:heroicon, "plus", width: 14, height: 14)}
+            <span>Add Authenticator App</span>
+          </span>
         </.button>
       </.sudo_form>
     </div>
+    """
+  end
 
-    <%= if length(@apps) > 1 do %>
-      <.confirmation_modal
-        :for={app <- @apps}
-        id={"remove-tfa-app-#{app.id}"}
-        current_user={@user}
-        title="Remove Authenticator App?"
-        message={"Codes from \"#{app.name}\" will no longer be accepted for two-factor authentication."}
-        confirm_text="Remove App"
-        confirm_action={~p"/dashboard/security/remove-tfa-app/#{app.id}"}
-        danger={true}
-      />
-    <% end %>
+  attr :app, :map, required: true
+  attr :removable, :boolean, required: true
+
+  defp app_row(assigns) do
+    ~H"""
+    <tr>
+      <td class="px-0 py-4">
+        <span class="text-base font-medium text-grey-800 dark:text-white break-words">
+          {@app.name}
+        </span>
+      </td>
+
+      <td class="px-4 py-4 whitespace-nowrap">
+        <span :if={@app.inserted_at} class="text-sm text-grey-600 dark:text-grey-300">
+          {pretty_date(@app.inserted_at, :short)}
+        </span>
+      </td>
+
+      <td class="px-4 py-4">
+        <div class="flex items-center justify-end gap-1">
+          <%= if @removable do %>
+            <.tooltip text="Remove authenticator app">
+              <.icon_button
+                icon="trash"
+                variant="danger"
+                phx-click={show_modal("remove-tfa-app-#{@app.id}")}
+                aria-label="Remove authenticator app"
+              />
+            </.tooltip>
+          <% else %>
+            <.tooltip text="Your only authenticator app can't be removed">
+              <.icon_button icon="trash" variant="default" disabled />
+            </.tooltip>
+          <% end %>
+        </div>
+      </td>
+    </tr>
     """
   end
 end

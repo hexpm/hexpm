@@ -15,10 +15,10 @@ defmodule HexpmWeb.Dashboard.SecurityController do
 
     cond do
       # TFA error - reopen modal with error
-      tfa_error in ["invalid_code", "invalid_name"] and tfa_secret ->
+      tfa_error == "invalid_code" and tfa_secret ->
         conn
         |> assign(:show_tfa_modal, true)
-        |> assign(:tfa_error, tfa_error)
+        |> assign(:tfa_error, "invalid_code")
         |> assign(:tfa_secret, tfa_secret)
         |> render_index(User.update_password(user, %{}))
 
@@ -45,12 +45,14 @@ defmodule HexpmWeb.Dashboard.SecurityController do
     # TFA will only be enabled after user verifies the code
     secret = TFA.generate_secret()
 
+    message =
+      if User.tfa_enabled?(conn.assigns.current_user),
+        do: "Please scan the QR code with the authenticator app you want to add.",
+        else: "Please scan the QR code to complete two-factor authentication setup."
+
     conn
     |> put_session(:tfa_setup_secret, secret)
-    |> put_flash(
-      :info,
-      "Please scan the QR code to complete two-factor authentication setup."
-    )
+    |> put_flash(:info, message)
     |> redirect(to: ~p"/dashboard/security?show_tfa_modal=true")
   end
 
@@ -142,11 +144,15 @@ defmodule HexpmWeb.Dashboard.SecurityController do
 
         {:error, %Ecto.Changeset{} = changeset} ->
           errors = HexpmWeb.ControllerHelpers.translate_errors(changeset)
-          message = Map.get(errors, :name, "is invalid")
 
           conn
-          |> put_flash(:error, "Authenticator app name #{message}.")
-          |> redirect(to: ~p"/dashboard/security?tfa_error=invalid_name")
+          |> put_status(400)
+          |> assign(:show_tfa_modal, true)
+          |> assign(:tfa_error, "invalid_name")
+          |> assign(:tfa_name, params["name"])
+          |> assign(:tfa_name_error, Map.get(errors, :name, "is invalid"))
+          |> assign(:tfa_secret, secret)
+          |> render_index(User.update_password(user, %{}))
       end
     else
       conn
