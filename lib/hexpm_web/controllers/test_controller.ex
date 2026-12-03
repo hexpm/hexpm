@@ -3,7 +3,7 @@ defmodule HexpmWeb.TestController do
 
   import HexpmWeb.RequestHelpers, only: [build_usage_info: 1]
 
-  alias Hexpm.Accounts.{Key, KeyGrantor, KeyPermission, Users}
+  alias Hexpm.Accounts.{Key, KeyGrantor, KeyPermission, TFAApp, User, Users}
   alias Hexpm.OAuth.{Client, DeviceCode, DeviceCodes, Tokens}
   alias Hexpm.Repo
   import Ecto.Query
@@ -47,7 +47,8 @@ defmodule HexpmWeb.TestController do
     params = Map.put(params, "emails", [%{"email" => params["email"]}])
 
     case Users.add(params, audit: audit_data(conn)) do
-      {:ok, _user} ->
+      {:ok, user} ->
+        put_tfa_secret(user, params["tfa"])
         send_resp(conn, 201, "")
 
       {:error, changeset} ->
@@ -58,6 +59,16 @@ defmodule HexpmWeb.TestController do
         )
     end
   end
+
+  defp put_tfa_secret(user, %{"secret" => secret}) when is_binary(secret) do
+    {:ok, app} = TFAApp.build("Authenticator app", secret)
+
+    user
+    |> User.add_tfa_app(app)
+    |> Repo.update!()
+  end
+
+  defp put_tfa_secret(_user, _tfa), do: :ok
 
   def key(conn, params) do
     if user = Users.get(params["username"], [:emails]) do
