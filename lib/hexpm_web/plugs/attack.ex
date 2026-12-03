@@ -81,6 +81,12 @@ defmodule HexpmWeb.Plugs.Attack do
     end
   end
 
+  rule "readme ip throttle", conn do
+    if readme?(conn) do
+      readme_ip_throttle(conn.remote_ip)
+    end
+  end
+
   def allow_action(conn, {:throttle, data}, _opts) do
     add_throttling_headers(conn, data)
   end
@@ -90,10 +96,15 @@ defmodule HexpmWeb.Plugs.Attack do
   end
 
   def block_action(conn, {:throttle, data}, _opts) do
-    conn
-    |> add_throttling_headers(data)
-    |> put_retry_after(data)
-    |> render_error(429, message: "API rate limit exceeded for #{throttled_user(conn)}")
+    conn = conn |> add_throttling_headers(data) |> put_retry_after(data)
+
+    if readme?(conn) do
+      conn
+      |> HexpmWeb.ReadmeController.send_no_readme(429, "private, no-store")
+      |> halt()
+    else
+      render_error(conn, 429, message: "API rate limit exceeded for #{throttled_user(conn)}")
+    end
   end
 
   def block_action(conn, _data, _opts) do
@@ -185,6 +196,20 @@ defmodule HexpmWeb.Plugs.Attack do
 
   def ip_throttle(ip, opts \\ []) do
     key = {:ip, ip}
+    time = opts[:time] || System.system_time(:millisecond)
+    unless opts[:time], do: RateLimitPubSub.broadcast(key, time)
+
+    timed_throttle(
+      key,
+      time: time,
+      storage: @storage,
+      limit: 100,
+      period: 60_000
+    )
+  end
+
+  def readme_ip_throttle(ip, opts \\ []) do
+    key = {:readme_ip, ip}
     time = opts[:time] || System.system_time(:millisecond)
     unless opts[:time], do: RateLimitPubSub.broadcast(key, time)
 
@@ -590,6 +615,8 @@ defmodule HexpmWeb.Plugs.Attack do
   defp oidc_audience?(%Plug.Conn{}), do: false
 
   defp scim?(conn), do: match?(["scim" | _], routed_path(conn))
+
+  defp readme?(conn), do: String.starts_with?(conn.host, "readme.")
 
   # path_info has no empty segments and the router matches each one decoded,
   # so /%61pi/users/me and //api/users/me are API routes too.

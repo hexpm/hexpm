@@ -62,6 +62,25 @@ defmodule HexpmWeb.Plugs.AttackTest do
       assert data[:remaining] == 98
     end
 
+    test "broadcasts readme ip rate limits" do
+      align_to_throttle_bucket()
+      time = System.system_time(:millisecond)
+
+      Phoenix.PubSub.broadcast!(
+        Hexpm.PubSub,
+        "ratelimit",
+        {:throttle, {:readme_ip, {6, 6, 6, 6}}, time}
+      )
+
+      :sys.get_state(RateLimitPubSub)
+
+      assert {:allow, {:throttle, data}} = Attack.readme_ip_throttle({6, 6, 6, 6}, time: time)
+      assert data[:limit] == 100
+      assert data[:remaining] == 98
+      assert {:allow, {:throttle, data}} = Attack.ip_throttle({6, 6, 6, 6}, time: time)
+      assert data[:remaining] == 99
+    end
+
     test "broadcasts workload identity lookup limits", %{user: user} do
       time = System.system_time(:millisecond)
       key = {:workload_identity_lookup, user.id}

@@ -32,6 +32,13 @@ defmodule HexpmWeb.ReadmeControllerTest do
     )
   end
 
+  defp readme_get_from(ip, path) do
+    build_conn()
+    |> Map.put(:host, "readme.localhost")
+    |> Map.put(:remote_ip, ip)
+    |> get(path)
+  end
+
   defp readme_get(path) do
     build_conn()
     |> Map.put(:host, "readme.localhost")
@@ -162,6 +169,22 @@ defmodule HexpmWeb.ReadmeControllerTest do
       assert conn.status == 200
       assert conn.resp_body =~ ~s(<pre class="plain-text">)
       assert conn.resp_body =~ "Plain text README content"
+    end
+
+    test "shows a message instead of a README over 1 MB", %{package: package} do
+      mock_file_list_and_readme(
+        package.name,
+        "1.0.0",
+        "README.md",
+        String.duplicate("x", 1_500_000)
+      )
+
+      conn = readme_get("/#{package.name}/1.0.0")
+
+      assert conn.status == 200
+      assert conn.resp_body =~ "<p>README.md is too large to be displayed (1.5 MB).</p>"
+      refute conn.resp_body =~ "xxxx"
+      assert get_resp_header(conn, "cache-control") == ["public, max-age=86400"]
     end
 
     test "renders plain text for .txt README", %{package: package} do
@@ -428,6 +451,40 @@ defmodule HexpmWeb.ReadmeControllerTest do
       assert conn.status == 200
       assert conn.resp_body =~ "http://localhost:5000/img/fetch/"
       refute conn.resp_body =~ ~s[src="https://example.com/logo.png"]
+    end
+  end
+
+  describe "rate limit" do
+    test "throttles requests per address", %{package: package} do
+      mock_file_list_and_readme(package.name, "1.0.0", "README.md", "# My Package")
+      align_to_throttle_bucket()
+      ip = {10, 20, 30, 40}
+
+      conn = readme_get_from(ip, "/#{package.name}/1.0.0")
+      assert conn.status == 200
+      assert get_resp_header(conn, "x-ratelimit-limit") == ["100"]
+      assert get_resp_header(conn, "x-ratelimit-remaining") == ["99"]
+
+      time = System.system_time(:millisecond)
+
+      for _ <- 1..99 do
+        assert {:allow, _data} = HexpmWeb.Plugs.Attack.readme_ip_throttle(ip, time: time)
+      end
+
+      conn = readme_get_from(ip, "/#{package.name}/1.0.0")
+      assert conn.status == 429
+      assert get_resp_header(conn, "x-ratelimit-limit") == ["100"]
+      assert get_resp_header(conn, "x-ratelimit-remaining") == ["0"]
+      assert [_] = get_resp_header(conn, "retry-after")
+      assert get_resp_header(conn, "cache-control") == ["private, no-store"]
+      assert get_resp_header(conn, "content-security-policy") |> List.first() =~ "frame-ancestors"
+      assert conn.resp_body =~ "readme-not-found"
+      assert conn.resp_body =~ ~r/<script nonce="[^"]+">/
+      refute conn.resp_body =~ "API"
+      refute conn.resp_body =~ "My Package"
+
+      conn = readme_get_from({10, 20, 30, 41}, "/#{package.name}/1.0.0")
+      assert conn.status == 200
     end
   end
 
