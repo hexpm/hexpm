@@ -1,8 +1,8 @@
 defmodule Hexpm.Repository.SigningKey do
   @moduledoc """
-  ECDSA P-256 keys that sign registry files. A key is `{module, key}`, where
+  ECDSA P-384 keys that sign registry files. A key is `{module, key}`, where
   `module` implements this behaviour and `key` is what it needs to reach the
-  private key. Signatures are DER-encoded ECDSA signatures over the SHA-256 of
+  private key. Signatures are DER-encoded ECDSA signatures over the SHA-384 of
   the bytes and public keys are DER-encoded SubjectPublicKeyInfo.
   """
 

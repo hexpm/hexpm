@@ -31,7 +31,7 @@
   "geolix_adapter_mmdb2": {:hex, :geolix_adapter_mmdb2, "0.7.0", "2b19de1124527fb4881b3175ca75d73f53f65ae1f40c5b65cb7e6b12371fe570", [:mix], [{:geolix, "~> 2.0", [hex: :geolix, repo: "hexpm", optional: false]}, {:mmdb2_decoder, "~> 3.0", [hex: :mmdb2_decoder, repo: "hexpm", optional: false]}], "hexpm", "1207cf34d69e11953dcf12553c808c7ec8960c79bc3432a896f2a6031c2c4f7f"},
   "git_diff": {:git, "https://github.com/ericmj/git_diff.git", "d47473d661ff0073ce4080ae04db1a439d78a62b", [ref: "d47473d661ff0073ce4080ae04db1a439d78a62b", depth: 1]},
   "goth": {:hex, :goth, "1.4.5", "ee37f96e3519bdecd603f20e7f10c758287088b6d77c0147cd5ee68cf224aade", [:mix], [{:finch, "~> 0.17", [hex: :finch, repo: "hexpm", optional: false]}, {:jason, "~> 1.1", [hex: :jason, repo: "hexpm", optional: false]}, {:jose, "~> 1.11", [hex: :jose, repo: "hexpm", optional: false]}], "hexpm", "0fc2dce5bd710651ed179053d0300ce3a5d36afbdde11e500d57f05f398d5ed5"},
-  "hex_core": {:git, "https://github.com/hexpm/hex_core.git", "6b583bf1c937c3a7508ddc5ec0030f21e7e72c56", [depth: 1]},
+  "hex_core": {:git, "https://github.com/hexpm/hex_core.git", "ae754f12ea83bb9d87bf26443f2cd3db5eec25ae", [depth: 1]},
   "hpax": {:hex, :hpax, "1.1.0", "782931867cc23217c68fb5f68fe1a11f5e7544c7fda82c8a7019a5df5a4a1cdf", [:mix], [], "hexpm", "0b8d0f05832f55571d65ac720f79bf8994138ffbb133209dc4685eae0ad456a8"},
   "idna": {:hex, :idna, "8.0.0", "bb8795a18aadce07dce6a3928c4fcae74ac66eaf95186b46ea11598bccc719f9", [:rebar3], [], "hexpm", "e0c5ce7846f14515af66142a55b8097d5f46d10df9235e781f168bef5622bcf9"},
   "iso8601": {:hex, :iso8601, "1.3.4", "7b1f095f86f6cf65e1e5a77872e8e8bf69bd58d4c3a415b3f77d9cc9423ecbb9", [:rebar3], [], "hexpm", "a334469c07f1c219326bc891a95f5eec8eb12dd8071a3fff56a7843cb20fae34"},

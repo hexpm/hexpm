@@ -7,13 +7,13 @@ defmodule Hexpm.Repository.SigningKey.KMS do
   @behaviour Hexpm.Repository.SigningKey
 
   @url "https://cloudkms.googleapis.com/v1/"
-  @algorithm "EC_SIGN_P256_SHA256"
+  @algorithm "EC_SIGN_P384_SHA384"
   @request_opts [receive_timeout: 5_000]
 
   @impl true
   def sign(key_version, bytes) do
     url = @url <> key_version <> ":asymmetricSign"
-    body = %{"digest" => %{"sha256" => Base.encode64(:crypto.hash(:sha256, bytes))}}
+    body = %{"digest" => %{"sha384" => Base.encode64(:crypto.hash(:sha384, bytes))}}
 
     request = fn ->
       headers = [{"content-type", "application/json"} | headers()]
