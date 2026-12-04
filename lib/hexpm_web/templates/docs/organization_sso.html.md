@@ -30,7 +30,7 @@ In the Okta Admin Console, follow Okta's [OIDC app-integration instructions](htt
 2. Choose **OIDC - OpenID Connect** as the sign-in method and **Web Application** as the application type.
 3. Select the **Authorization Code** grant type.
 4. Add the exact **Redirect URI** from the Hexpm SSO dashboard as a sign-in redirect URI. Do not use a wildcard.
-5. Leave the sign-out redirect URIs empty. This release does not use OIDC logout.
+5. Leave the sign-out redirect URIs empty. Hexpm doesn't use OIDC logout.
 6. Under **Login initiated by**, select **App Only** if members will always start from the organization login URL. To let them start from Okta instead, select **Either Okta or App** and set the **Initiate login URI** described below. The URI appears on the Hexpm SSO dashboard only after SSO login is enabled, so this step needs a second pass through Okta once setup is finished.
 7. Assign only the people or groups who should be able to use the Hexpm integration.
 8. Save the application, then copy its **Client ID** and **Client secret**.
@@ -149,6 +149,7 @@ What applies depends on the credential a request uses:
 | Hex CLI (`mix hex.user auth`) | The session established when you authorized the CLI carries organization access. Hex v2.6.0 or later asks you to re-authenticate in a browser when it lapses. |
 | hexdocs and other OAuth clients | Same, established when you approve the client. |
 | Organization key | Never enforced. It authenticates as the organization, not as a person, so SSO doesn't apply to it. |
+| Organization workload identity | Never enforced, the same as an organization key. |
 | Personal key | Allowed unless the organization chose to block them. |
 
 Enforcement is per organization and evaluated against the resource. Your Hexpm account, your own packages, the public repository, and every other organization you belong to are unaffected.
@@ -208,13 +209,13 @@ It names only the organizations the project actually depends on. Hex knows the w
 
 Saying yes opens a page bound to the CLI session you are already signed in on, and Hex prints its URL and waits for you to press enter. Completing SSO there renews that session: the same session, the same refresh token, and resolution carries on. Saying no continues without the organization's packages.
 
-CI is unaffected. It authenticates with an organization key, which isn't tied to a person or a session, so SSO doesn't apply to it.
+CI is unaffected. It authenticates with an organization key or an organization workload identity, neither of which is tied to a person or a session, so SSO doesn't apply to it.
 
 ### Personal keys
 
 A personal key is a static credential. There is no session behind it, nothing expires it unless its owner set an expiry, and your provider never sees it used. Whether one may reach an enforced organization is the organization's choice, and the default is to allow them:
 
-* **Block** turns members' personal keys away from this organization. From the moment required mode takes effect, on the required-by date or at the save when there's no date, a request made with a personal key is refused for this organization. The permissions naming the organization are removed from the keys at the next daily run after that, at 03:45 UTC. Their owners are emailed, and the rest of each key keeps working. Creating a key with a permission that names the organization, or every repository, is refused. A key with only API permissions can still be created, and its requests against the organization are refused. Members publishing by hand run `mix hex.user auth` instead, after `mix hex.organization deauth ORGANIZATION` on any machine where they ran `mix hex.organization auth ORGANIZATION`, because `mix` uses the key that command stored ahead of their sign-in. Automation moves to an organization key.
+* **Block** turns members' personal keys away from this organization. From the moment required mode takes effect, on the required-by date or at the save when there's no date, a request made with a personal key is refused for this organization. The permissions naming the organization are removed from the keys at the next daily run after that, at 03:45 UTC. Their owners are emailed, and the rest of each key keeps working. Creating a key with a permission that names the organization, or every repository, is refused. A key with only API permissions can still be created, and its requests against the organization are refused. Members publishing or fetching by hand run `mix hex.user auth` instead. With Hex earlier than v2.6.0, they also run `mix hex.organization deauth ORGANIZATION` on any machine where they ran `mix hex.organization auth ORGANIZATION`, because those versions fetch with the key that command stored ahead of their sign-in. Automation moves to an organization key.
 
     Blocking follows the same members enforcement does. A pilot turns personal keys away for the members with Require SSO turned on and for nobody else, and it refuses their requests and new keys without removing permissions from existing keys, so a pilot shows you what required mode will do without taking anything away yet. An exempt member's keys are never touched.
 
@@ -330,8 +331,8 @@ Do not send client secrets, authorization codes, tokens, cookies, or raw callbac
 
 ### Release scope
 
-Enabled organizations can use the organization login URL and third-party-initiated login, with Okta or Microsoft Entra as the provider. Custom Okta dashboard tiles aren't supported, though they have been tested and work. There is no public Okta Integration Network listing because the integration was never submitted for review.
+Enabled organizations can use the organization login URL and third-party-initiated login, with Okta or Microsoft Entra as the provider.
 
-This release supports SCIM provisioning of members (the Users resource). It does not support SAML, account creation, group or role synchronization, or OIDC logout.
+Hexpm supports SCIM provisioning of members (the Users resource). It doesn't support SAML, account creation, group or role synchronization, or OIDC logout.
 
 Organization 2FA enforcement is configured independently on the Members page. When both policies apply, members must satisfy both.
