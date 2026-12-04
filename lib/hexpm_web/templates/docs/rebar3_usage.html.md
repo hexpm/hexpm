@@ -11,7 +11,7 @@ Hex packages as dependencies are supported by rebar3 even without the plugin. Th
 ```erlang
 {deps,[
   ranch,                  %% picks the highest available version
-  {cowboy,"1.0.1"},       %% sets the version to use
+  {cowboy,"2.21.0"},      %% sets the version to use
   {uuid, {pkg, uuid_erl}} %% app under a different pkg name
 ]}.
 ```
@@ -20,4 +20,4 @@ For more information on dependencies and using rebar3 see the [rebar3 documentat
 
 ### Fetching dependencies
 
-First, update the package index with `rebar3 update`, you'll want to do this frequently to keep up to date. The default package index is stored in `~/.cache/rebar3/hex/default/packages.idx`. Running `rebar3 compile` will automatically fetch any missing dependencies and build them under `_build/default/lib`. Packages are cached to `~/.cache/rebar3/hex/default/packages`.
+First, update the package index with `rebar3 update`, you'll want to do this frequently to keep up to date. The package index is stored in `~/.cache/rebar3/hex/packages.idx`. Running `rebar3 compile` will automatically fetch any missing dependencies and build them under `_build/default/lib`. Packages are cached to `~/.cache/rebar3/hex/hexpm/packages`.
