@@ -35,7 +35,7 @@ Replace the revoked key in every location it appears, including:
 * `~/.hex/hex.config` and any other developer machines that authenticated with the old key.
 * CI/CD secret stores — the conventional environment variable is `HEX_API_KEY`. Common locations: GitHub Actions repository and organization secrets, GitLab CI variables, CircleCI contexts, Jenkins credentials.
 * Container images, Helm charts, or deployment manifests that bake in the token.
-* `mix.exs` or release scripts that pass `--key` to `mix hex.publish`.
+* Scripts that run `mix hex.organization auth ORGANIZATION --key KEY` or set `HEX_API_KEY`.
 
 If you are unsure where the key was used, search your codebase, secret stores, and CI logs for the prefix `hex_` to find any references.
 

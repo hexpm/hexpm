@@ -9,7 +9,7 @@ There are two kinds of keys:
 
 Use an organization key for automation that acts for an organization, and a personal key for your own use.
 
-`api:write` includes every write permission, so a key with `api:write` can do everything the narrower write permissions below allow. Neither `api:write` nor `api:read` allows fetching from private repositories, which needs an organization key with `repository:acme` or `repositories`.
+`api:write` includes every write permission, so a key with `api:write` can do everything the narrower write permissions below allow. Neither `api:write` nor `api:read` allows fetching from private repositories, which needs an organization key with `repository:acme`.
 
 Keys can't create or revoke keys, whatever their permissions. Create and revoke keys on the dashboard, or with `mix hex.organization key` after signing in with `mix hex.user auth`.
 
@@ -25,6 +25,7 @@ Create a personal key on the [keys page](/dashboard/keys) of your dashboard and 
 |---|---|
 | `api:read` | Every API read your account can make. |
 | `api:write` | Every API action your account can make, including all the write permissions below. |
+| `api` | The same as `api:write`. |
 | `publish` | Publishing, reverting, retiring and unretiring releases, and publishing documentation, on packages you maintain. It can't change package owners. |
 | `publish:name` | The same as `publish`, for one package. Use `publish:acme/name` for a package in an organization. |
 | `owners` | Adding and removing owners on packages you fully own. |
@@ -41,7 +42,7 @@ Members create organization keys on the organization's keys page in the dashboar
 
 ```nohighlight
 $ mix hex.organization key acme generate
-126d49fb3014bd26457471ebae97c625
+hex_6af82b560397892fbd50c55444f0f9d4206885fb
 ```
 
 The key gets `repository:acme` unless you pass `--permission`, which you can repeat:

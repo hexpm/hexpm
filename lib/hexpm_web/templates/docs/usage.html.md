@@ -20,7 +20,7 @@ defmodule MyProject.MixProject do
     [
       app: :my_project,
       version: "0.0.1",
-      elixir: "~> 1.0",
+      elixir: "~> 1.18",
       deps: deps(),
     ]
   end
@@ -31,8 +31,8 @@ defmodule MyProject.MixProject do
 
   defp deps() do
     [
-      {:ecto, "~> 2.0"},
-      {:postgrex, "~> 0.8.1"},
+      {:ecto, "~> 3.15"},
+      {:postgrex, "~> 0.23.0"},
       {:cowboy, github: "ninenines/cowboy"},
     ]
   end
@@ -49,7 +49,9 @@ For more information about dependencies see the [Mix documentation](https://hexd
   <dt><code>:repo</code></dt>
   <dd>The repository to fetch the package from, the repository needs to be configured with the <code>mix hex.repo</code> task. Defaults to the global <code>"hexpm"</code> repository.</dd>
   <dt><code>:organization</code></dt>
-  <dd>The organization repository to fetch the package from, the organization needs to be configured with the <code>mix hex.organization</code> task.</dd>
+  <dd>The organization repository to fetch the package from. You need access to the organization through <code>mix hex.user auth</code>, or <code>mix hex.organization auth ORGANIZATION --key KEY</code> on CI. See <a href="/docs/private">private packages</a>.</dd>
+  <dt><code>:warn_if_outdated</code></dt>
+  <dd>Set to <code>true</code> to warn after dependency resolution when a stable version newer than the locked one matches the requirement.</dd>
 </dl>
 
 ### Fetching dependencies

@@ -10,12 +10,12 @@ If you have been linked to this page from an error message, your Hex client coul
 
 #### Root keys
 
-Hex verifies the registry with three root keys. Each one was generated on its own hardware security key and can't be copied off it. The root keys sign a list of intermediate keys, an intermediate key signs a list of signing keys, and a signing key signs the registry files. Hex fetches both lists from the repository and requires two of the root keys to have signed the first one.
+Hex 2.8.0 and later verify the registry with three root keys. Each one was generated on its own hardware security key and can't be copied off it. The root keys sign a list of intermediate keys, an intermediate key signs a list of signing keys, and a signing key signs the registry files. Hex fetches both lists from the repository and requires two of the root keys to have signed the first one.
 
 * **Public keys released:** 03/Dec/2026
 * **Last changed:** never
 
-`mix hex.repo list` shows the fingerprints of the root keys of the `hexpm` repository.
+In Hex 2.8.0 and later, `mix hex.repo list` shows the fingerprints of the root keys of the `hexpm` repository.
 
 Fingerprint: `SHA256:LItKI0m9M7l66RE0m7OqI6tbfe2WgDSatLLa0/mKiaw`
 
@@ -49,7 +49,7 @@ CbRfoN0A1dYcYoroPyj4rIi/PV2+2HxW
 
 #### Registry key of earlier clients
 
-Clients released before the root keys verify the registry with this RSA key. The registry files carry its signature next to the signature of a signing key.
+Hex 2.7 and earlier, and other clients without root key support, verify the registry with this RSA key. The registry files carry its signature next to the signature of a signing key.
 
 <!-- NOTE: When adding new public key, remember to update https://repo.hex.pm/public_key -->
 

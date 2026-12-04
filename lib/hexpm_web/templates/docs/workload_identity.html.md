@@ -16,11 +16,11 @@ GitHub Actions is the only supported CI provider.
 
 `mix hex.publish` and `rebar3 hex publish` perform steps 2, 3 and 5. They exchange a token when the job runs on a supported CI provider and no Hex credential is configured, so a workflow with the `id-token: write` permission needs no further steps. Without one of these build tools, a job can run steps 2 and 3 itself against the [token exchange API](#token-exchange-api).
 
-The package must already exist. Workload identities can't create a public package or publish its first release, so do that once with a normal Hex account or key. This is the same for an organization's workload identities, which only publish public packages the organization already owns.
+A public package must already exist. Workload identities can't create a public package or publish its first release, so do that once with a normal Hex account or key. This is the same for an organization's workload identities, which can't create a public package either.
 
-Transferring a package (`mix hex.owner transfer`, or "Transfer ownership" on the Owners tab) removes its workload identities, so one that a previous owner set up can't keep publishing it. The new owners add their own. Adding or removing an owner without a transfer keeps them, and a removed owner who can still run one of their workflows on GitHub can still publish the package. Hex points this out when an owner is removed, in the confirmation on the Owners tab and in the email to the package's owners. Removing an organization member works the same way for organization workload identities.
+Transferring a package (`mix hex.owner transfer`, or "Transfer ownership" under the package's Settings > Owners) removes its workload identities, so one that a previous owner set up can't keep publishing it. The new owners add their own. Adding or removing an owner without a transfer keeps them, and a removed owner who can still run one of their workflows on GitHub can still publish the package. Hex points this out when an owner is removed, in the confirmation under Settings > Owners and in the email to the package's owners. Removing an organization member works the same way for organization workload identities.
 
-An organization that owns a public package publishes it with its own workload identities that cover public packages. Transferring the package to the organization makes them publish it, and removing the organization as an owner or transferring the package away stops them. The email to the package's owners lists the organization workload identities that start or stop publishing the package, and so does the confirmation on the Owners tab when an organization is removed.
+An organization that owns a public package publishes it with its own workload identities that cover public packages. Transferring the package to the organization makes them publish it, and removing the organization as an owner or transferring the package away stops them. The email to the package's owners lists the organization workload identities that start or stop publishing the package, and so does the confirmation under Settings > Owners when an organization is removed.
 
 ### Staged publishing
 
@@ -36,7 +36,7 @@ You need:
 
 ### Configure a workload identity
 
-Open the package page and go to the "Workload identities" tab. Only full owners see the tab, and the page requires two-factor authentication.
+Open the package page and go to Settings > Workload identities. Only full owners can change workload identities, and changing them requires two-factor authentication.
 
 Fill in the form:
 
@@ -95,14 +95,13 @@ jobs:
           otp-version: '27'
           elixir-version: '1.17'
 
-      - name: Publish with Mix
+      - name: Publish
         run: |
           mix deps.get
           mix hex.publish --yes
-
-      - name: Publish with Rebar3
-        run: rebar3 hex publish --yes
 ```
+
+A Rebar3 project sets `rebar3-version` in the `setup-beam` step, adds `{project_plugins, [rebar3_hex]}` to its `rebar.config`, and runs `rebar3 hex publish --yes` in the publish step instead.
 
 A job that publishes another way exchanges the token itself, against the [token exchange API](#token-exchange-api). [Fetch token in a workflow](#fetch-token-in-a-workflow) shows that as a workflow step.
 
@@ -119,7 +118,7 @@ Notes:
 
 ### Organization workload identities
 
-An organization admin configures workload identities for the organization's private repository, and for the public packages the organization owns, on the "Workload identities" page of the organization dashboard. Every member can see the page. Adding one requires the admin role and two-factor authentication on the admin's account, and changing or removing one has the same requirements. The `read` role and private packages also need an active billing subscription. A `write` workload identity that only covers public packages doesn't, the same as an organization key publishing public packages, so the page stays usable without one and offers only public packages. Hex emails every organization admin when one is added or removed, or changed to trust more, and records every change in the organization's activity log. A package's own "Workload identities" tab lists the organization workload identities that can publish it and links to the organization page.
+An organization admin configures workload identities for the organization's private repository, and for the public packages the organization owns, on the "Workload identities" page of the organization dashboard. Every member can see the page. Adding one requires the admin role and two-factor authentication on the admin's account, and changing or removing one has the same requirements. The `read` role and private packages also need an active billing subscription. A `write` workload identity that only covers public packages doesn't, the same as an organization key publishing public packages, so the page stays usable without one and offers only public packages. Hex emails every organization admin when one is added or removed, or changed to trust more, and records every change in the organization's activity log. A package's own Settings > Workload identities page lists the organization workload identities that can publish it and links to the organization page.
 
 Each organization workload identity has a role:
 
@@ -136,7 +135,7 @@ A `write` workload identity covers private packages, public packages or both:
   <dt><code>Private packages</code></dt>
   <dd>Packages in the organization's repository, checked by default. The list of package names limits which ones it covers. Leave it empty to cover every package in the repository. A name in the list doesn't have to exist yet, so the workflow can create that package.</dd>
   <dt><code>Public packages</code></dt>
-  <dd>Public packages on hex.pm that the organization owns. Leave the list empty to cover every public package the organization owns, including packages it becomes an owner of later. The list can only name public packages the organization owns when the workload identity is added. It never creates a public package, so publish a package's first release with a user account or a key, and transfer it to the organization by adding the organization on the package's Owners tab or with <code>mix hex.owner transfer</code>. Each public release shows the GitHub repository, workflow and actor that published it in its Provenance card and in the release API, also when the repository is private.</dd>
+  <dd>Public packages on hex.pm that the organization owns. Leave the list empty to cover every public package the organization owns, including packages it becomes an owner of later. The list can only name public packages the organization owns when the workload identity is added. It never creates a public package, so publish a package's first release with a user account or a key, and transfer it to the organization by adding the organization under the package's Settings > Owners or with <code>mix hex.owner transfer</code>. Each public release shows the GitHub repository, workflow and actor that published it in its Provenance card and in the release API, also when the repository is private.</dd>
 </dl>
 
 The `read` role covers the organization's repository only, because public packages need no credentials to fetch.
@@ -307,7 +306,7 @@ token=<hex-access-token>
 * **The form reports too many attempts in the last hour:** each account can save workload identities 20 times an hour, and the GitHub calls those saves make count towards 100 an hour: one per repository looked up, and on an add one more for the owner's profile. A save that doesn't fit isn't counted. Try again later.
 * **The exchange returns no matching workload identity:** check the package name, Hex repository, GitHub `owner/repo`, workflow **filename**, and environment against the configured workload identity, including the exact casing of the workflow filename. The workflow file that requests the OIDC token must be in the configured repository. A workload identity that publishes without an environment stops matching a repository that's made public, so add an environment to it.
 * **The exchange rejects the OIDC token:** confirm `id-token: write`, audience `hexpm`, and that you aren't reusing a JWT that was already exchanged. With Mix or Rebar3, also confirm the job runs OTP 27 or later, which Workload Identity needs.
-* **Mix or Rebar3 publishes without Workload Identity, or asks for credentials:** the client exchanges a token only when it detects a supported CI job and no Hex credential is configured. Remove `HEX_API_KEY` and any key from `mix hex.organization auth` from the job. A successful exchange prints "Authenticated with Workload Identity".
+* **Mix or Rebar3 publishes without Workload Identity, or asks for credentials:** the client exchanges a token only when it detects a supported CI job and no Hex credential is configured. Remove `HEX_API_KEY`, any key from `mix hex.organization auth` and any `mix hex.user auth` session from the job. A successful exchange prints "Authenticated with Workload Identity".
 * **The exchange rejects a token from a `pull_request_target` or `workflow_run` workflow:** both events run with the base repository's permissions when a pull request from a fork triggered them, so code from a fork could request an OIDC token. Publish from `push`, `release`, or `workflow_dispatch` instead.
 * **Publish fails with package ownership or scope errors:** the Hex token only covers the package named in the exchange. Mix and Rebar3 scope the token to the package they publish, so check that the workload identity covers that package. A token from a manual exchange needs the scope of the package being published.
-* **The "Workload identities" tab is missing, or the token endpoint returns `unsupported_grant_type`:** Workload Identity may be disabled on that Hex deployment, or your account isn't a full owner of the package.
+* **Settings > Workload identities is missing, or the token endpoint returns `unsupported_grant_type`:** Workload Identity may be disabled on that Hex deployment, or your account isn't an owner of the package or a member of an organization that owns it.

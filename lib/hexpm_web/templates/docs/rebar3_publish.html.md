@@ -2,7 +2,7 @@
 
 Erlang packages can be published through the [rebar3](https://rebar3.org) Hex plugin. It is suggested to place the entry in the global rebar3 config which should be made as `~/.config/rebar3/rebar.config`.
 
-#### Example rebar.config file
+#### Global rebar.config file
 
 ```erlang
 {plugins, [rebar3_hex]}.
@@ -33,9 +33,9 @@ With a name in hand, it is time to add the proper metadata to your `<myapp>.app.
 
 The package is configured in the `src/<myapp>.app.src` file. [See below](#example-app-src-file) for an example file. While the dependencies of the application are in `rebar.config`, [as seen below](#example-rebar-config-file) as well.
 
-First, make sure that the `vsn` property is correct. All Hex packages are required to follow [semantic versioning](http://semver.org/). `vsn` and the app name are the only required properties. While your package version is at major version "0", any breaking changes should be indicated by incrementing the minor version. For example, `0.1.0 -> 0.2.0`.
+First, make sure that the `vsn` property is correct. All Hex packages are required to follow [semantic versioning](http://semver.org/). `vsn` and the app name are required, and public packages also require `description` and `licenses`. While your package version is at major version "0", any breaking changes should be indicated by incrementing the minor version. For example, `0.1.0 -> 0.2.0`.
 
-Then fill in the `description` property. It should be a sentence, or a few sentences, describing the package. The `description` is optional but highly recommended.
+Then fill in the `description` property. It should be a sentence, or a few sentences, describing the package. The `description` is required for public packages.
 
 You can also add any of the following to the list of application attributes:
 
@@ -61,7 +61,7 @@ You can also add any of the following to the list of application attributes:
 
 #### Dependencies
 
-A dependency defined with no SCM (`git` or `hg`) will be automatically treated as a Hex dependency. See the [Usage guide](/docs/rebar3_usage) for more details.
+A dependency defined with no SCM (`git` or `hg`) will be automatically treated as a Hex dependency. See the [Usage guide](/docs/rebar3-usage) for more details.
 
 Only Hex packages may be used as dependencies of the package. It is not possible to upload packages with Git dependencies. Additionally, only `default` dependencies will be included, just like how rebar3 will only fetch `default` dependencies when fetching the dependencies of your dependencies.
 
@@ -157,7 +157,7 @@ Published docs for relx 3.5.0
 
 Congratulations, you've published your package! It will appear on the [https://hex.pm](https://hex.pm/) site and will be available to add as a dependency in other rebar3 or mix projects.
 
-Please test your package after publishing by adding it as dependency to a rebar3 project and fetching and compiling it. If there are any issues, you can publish the package again for up to one hour after first publication. A publication can also be reverted with `rebar3 hex revert NAME VERSION`.
+Please test your package after publishing by adding it as dependency to a rebar3 project and fetching and compiling it. If there are any issues, you can publish the version again with `rebar3 hex publish --replace` within one hour of publishing it, or within 24 hours of the package's first release. A publication can also be reverted with `rebar3 hex publish --revert VERSION`.
 
 When running the command to publish a package, Hex will create a tar file of all the files and directories listed in the `files` property. When the tarball has been pushed to the Hex servers, it will be uploaded to a CDN for fast and reliable access for users. Hex will also recompile the registry file that all clients will update automatically when fetching dependencies.
 

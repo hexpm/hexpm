@@ -67,15 +67,13 @@ A dependency defined with no SCM (`:git` or `:path`) will be automatically treat
 
 Only Hex packages may be used as dependencies of the package. It is not possible to upload packages with Git dependencies. Additionally, only production dependencies will be included, just like how Mix will only fetch production dependencies when fetching the dependencies of your dependencies. Dependencies will be treated as production dependencies when they are defined with no `:only` property or with `only: :prod`.
 
-<a id="example-mix-exs-file"></a>
-
 #### Documentation
 
 Documentation is automatically published to [hexdocs.pm](https://hexdocs.pm) when you publish your package. If you only want to publish the package itself you can run `mix hex.publish package`, similarly if you want to (re)publish the documentation of an existing package version you can run `mix hex.publish docs`.
 
 Before publishing documentation, Hex will build the documentation by running the `mix docs` task to make sure it is up to date. The main documentation tool for Elixir, `ex_doc` provides this task so if you add it as a dependency you don't have to do anything else to get automatic documentation builds when you publish your package. Check out the [documentation for ex_doc](https://hexdocs.pm/ex_doc/readme.html) for information on how to configure your docs, we recommend building your docs locally with `mix docs` before publishing them to Hex. Finally also take a look at the [Elixir guide for writing documentation](https://hexdocs.pm/elixir/writing-documentation.html) for suggestions and best practices.
 
-If want to use another documentation tool or do post-processing on the build from ex_doc you can alias the `docs` task, check the [task alias docs](https://hexdocs.pm/mix/Mix.html#module-aliases) for more information. Built documentation should be put in the `doc/` directory with at least an `index.html` file.
+If you want to use another documentation tool or do post-processing on the build from ex_doc you can alias the `docs` task, check the [task alias docs](https://hexdocs.pm/mix/Mix.html#module-aliases) for more information. Built documentation should be put in the `doc/` directory with at least an `index.html` file.
 
 #### Example mix.exs file
 
@@ -87,9 +85,8 @@ defmodule Postgrex.MixProject do
     [
       app: :postgrex,
       version: "0.1.0",
-      elixir: "~> 1.0",
-      build_embedded: Mix.env == :prod,
-      start_permanent: Mix.env == :prod,
+      elixir: "~> 1.18",
+      start_permanent: Mix.env() == :prod,
       description: description(),
       package: package(),
       deps: deps(),
@@ -104,8 +101,8 @@ defmodule Postgrex.MixProject do
 
   defp deps() do
     [
-      {:decimal, "~> 1.0"},
-      {:ex_doc, "~> 0.14", only: :dev, runtime: false}
+      {:decimal, "~> 2.0"},
+      {:ex_doc, "~> 0.40", only: :dev, runtime: false}
     ]
   end
 
@@ -117,9 +114,6 @@ defmodule Postgrex.MixProject do
     [
       # This option is only needed when you don't want to use the OTP application name
       name: "postgrex",
-      # These are the default files included in the package
-      files: ~w(lib priv .formatter.exs mix.exs README* readme* LICENSE*
-                license* CHANGELOG* changelog* src),
       licenses: ["Apache-2.0"],
       links: %{"GitHub" => "https://github.com/elixir-ecto/postgrex"}
     ]
@@ -133,9 +127,9 @@ After the package metadata and dependencies have been added to `mix.exs`, we are
 
 ```nohighlight
 $ mix hex.publish
-Publishing postgrex v0.4.0
+Publishing postgrex v0.1.0
   Dependencies:
-    decimal ~> 0.1.0
+    decimal ~> 2.0
   Excluded dependencies (not part of the Hex package):
     ex_doc
   Included files:
@@ -147,25 +141,25 @@ Publishing postgrex v0.4.0
     lib/postgrex/types.ex
     mix.exs
 Proceed? [Yn] Y
-Published postgrex v0.4.0
+Published postgrex v0.1.0
 ```
 
 Congratulations, you've published your package! It will appear on the [hex.pm](https://hex.pm/) site and will be available to add as a dependency in other Mix projects.
 
-Please test your package after publishing by adding it as dependency to a Mix project and fetching and compiling it. If there are any issues, you can publish the package again for up to one hour after first publication. A publication can also be reverted with `mix hex.publish --revert VERSION`.
+Please test your package after publishing by adding it as dependency to a Mix project and fetching and compiling it. If there are any issues, you can publish the version again with `mix hex.publish --replace` within one hour of publishing it, or within 24 hours of the package's first release. A publication can also be reverted with `mix hex.publish --revert VERSION`.
 
 When running the command to publish a package, Hex will create a tar file of all the files and directories listed in the `:files` property. When the tarball has been pushed to the Hex servers, it will be uploaded to a CDN for fast and reliable access for users. Hex will also recompile the registry file that all clients will update automatically when fetching dependencies.
 
 ### Publishing from CI
 
-Prefer [Workload Identity](/docs/workload-identity), sometimes also known as "Trusted Publishing", when your CI runs on GitHub Actions. Hex exchanges a short-lived OIDC identity token for a token that can only publish the package, so you don't store a long-lived key in CI secrets. Workload identities can't create a package or publish its first release, so the package must already exist. That includes an organization's workload identities, which publish the public packages the organization already owns.
+Prefer [Workload Identity](/docs/workload-identity), sometimes also known as "Trusted Publishing", when your CI runs on GitHub Actions. Hex exchanges a short-lived OIDC identity token for a token that can only publish the package, so you don't store a long-lived key in CI secrets. Workload identities can't create a public package or publish its first release, so a public package must already exist. An organization's `write` workload identity can create packages in the organization's private repository.
 
 You can also automate publishing with a [personal key](/docs/keys#personal-keys) that has permissions to publish packages:
 
 1. On the [keys page](/dashboard/keys), select "Generate New Key".
 2. Enter a key name, such as `publish-ci`.
 3. Choose an expiration.
-4. Under "Key permissions", check "Read" beneath "API", and "Publish" under "Write permissions". To limit the key to one package, check "Publish" next to that package instead.
+4. Under "Key permissions", check "Read" beneath "API", and "Publish" under "Write permissions". To limit the key to one package, check "Publish" next to that package instead. A key that can publish requires two-factor authentication on your account.
 5. Select "Generate Key".
 
 The key is shown once, when you generate it.
@@ -174,7 +168,7 @@ If you are publishing a package for your organization it is recommended to use a
 
 ```nohighlight
 $ mix hex.organization key acme generate --key-name publish-ci --permission api:read --permission publish:acme/mypackage
-f48ac236bca15c3271e077c15c5320c4
+hex_161c0583d97d7ddcd3e617cc8acfda4d4587f6d3
 ```
 
 Pass `--permission publish` instead to publish every package in the organization. See [keys](/docs/keys) for the other permissions and which roles can grant them.
@@ -183,29 +177,29 @@ Only a person signed in to Hex.pm can create a key, and an account with 2FA need
 
 Staged publishing doesn't stop a key with `api:write`, `owners`, `package:name` or `members` from adding an owner or organization member. The new owner or member can then publish with OAuth and their own 2FA code, and those releases aren't staged. Staged publishing only holds releases from keys that can't change owners or members.
 
-We recommend publishing from CI with [Workload Identity](/docs/workload-identity) instead of an API key. If you have to use a key, give it only `publish:name` (`publish:acme/name` for an organization's package) and `api:read`, as in the example above.
+If you use a key, give it only `publish:name` (`publish:acme/name` for an organization's package) and `api:read`, as in the example above.
 
 Set the key in the `HEX_API_KEY` system environment variable. To publish the package without being prompted pass the `--yes` flag:
 
 ```nohighlight
-$ HEX_API_KEY=f48ac236bca15c3271e077c15c5320c4 mix hex.publish --yes
+$ HEX_API_KEY=hex_161c0583d97d7ddcd3e617cc8acfda4d4587f6d3 mix hex.publish --yes
 ```
 
-*Note that care should be used when automating publishing because Hex can output important warnings or even recommendations on how to improve your package that will easily be missed when the process is automated. Also note that Hex is still pre 1.0 so breaking changes can happen between any releases and CI will usually install the latest version.*
+*Note that care should be used when automating publishing because Hex can output important warnings or even recommendations on how to improve your package that will easily be missed when the process is automated.*
 
 ### Staged publishing
 
-Staged publishing holds releases and documentation published with an API key or a workload identity until a person approves them. It's a package setting, and an organization can also require it for every package in its private repository, whatever the package setting. Publishing with your own account, which uses an OAuth token and your 2FA code, isn't held.
+Staged publishing holds releases and documentation published with an API key or a workload identity until a person approves them. It's a package setting, and an organization can also require it for every package in its private repository, whatever the package setting, under Staged publishing in the organization dashboard. Publishing with your own account, which uses an OAuth token and your 2FA code, isn't held.
 
 New public packages require approval by default. New packages in an organization's private repository start with it off, so they're held only when the organization requires it. Full package owners and owning organization admins change it under Settings > Staged publishing, which requires enrolled 2FA and fresh verification. Turning it off emails the full owners and owning organization admins.
 
-While approval is required, Hex keeps each release and its documentation private as a staged release. A maintainer with 2FA opens it under Staged releases in the dashboard, checks the package and documentation checksums, and approves or rejects it. Staged releases expire after seven days. `mix hex.publish --wait` opens the approval page and waits for the result.
+While approval is required, Hex keeps each release and its documentation private as a staged release. A maintainer with 2FA opens it under Staged releases in the dashboard, checks the package and documentation checksums, and approves or rejects it. Approving and rejecting require fresh verification. Staged releases expire after seven days. `mix hex.publish --wait` opens the approval page and waits for the result.
 
 During an incident, [emergency publishing mode](#emergency-publishing-mode) can require approval for every public package publish from an API key or workload identity.
 
 ### Emergency publishing mode
 
-During an incident, registry operators can enable emergency publishing mode. All API keys, organization-key OAuth exchanges and workload identities then require human approval with fresh 2FA for releases and documentation of public packages, regardless of package settings or rollout lists. They can't revert public releases or documentation. Private repositories keep their package and organization settings. Human OAuth publishing with an OTP remains direct. A banner at the top of the website explains these requirements while the mode is active.
+During an incident, registry operators can enable emergency publishing mode. All API keys, organization-key OAuth exchanges and workload identities then require human approval with fresh 2FA for releases and documentation of public packages, regardless of package settings. They can't revert public releases or documentation. Private repositories keep their package and organization settings. Human OAuth publishing with an OTP remains direct. A banner at the top of the website explains these requirements while the mode is active.
 
 Staged releases are reviewed and approved as described under [staged publishing](#staged-publishing).
 
@@ -219,7 +213,7 @@ Published packages are scanned for leaked credentials such as cloud keys, API to
 
 A credential in a published package is exposed the moment it ships, because the release is downloadable and mirrored, so rotating the credential is the fix even after the package is corrected.
 
-If a package deliberately ships secret-like values, such as test fixtures, suppress those paths with the `:secret_scan` package option. Publishing this metadata requires Hex 2.5.2 or later:
+If a package deliberately ships secret-like values, such as test fixtures, suppress those paths with the `:secret_scan` package option. Publishing this metadata requires Hex 2.6.0 or later:
 
 ```elixir
 def project do

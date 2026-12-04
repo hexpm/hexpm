@@ -4,7 +4,7 @@ In this guide we'll learn how to serve Hex packages on your own package reposito
 
 ### Hex specifications
 
-A Hex deployment must follow the [Hex specifications](https://github.com/hexpm/specifications). <https://hex.pm> is powered by <https://github.com/hexpm/hexpm> and related services such as <https://github.com/hexpm/hexdocs>. While you can use these projects to run your own Hex infrastructure it is generally not recommended because they include many features and complexity not required by the average deployment. The Hex team also maintains a lower-level library, <https://github.com/hexpm/hex_core>, that you can use to build and interact with Hex services.
+A Hex deployment must follow the [Hex specifications](https://github.com/hexpm/specifications). <https://hex.pm> is powered by <https://github.com/hexpm/hexpm>. While you can use it to run your own Hex infrastructure it is generally not recommended because it includes many features and complexity not required by the average deployment. The Hex team also maintains a lower-level library, <https://github.com/hexpm/hex_core>, that you can use to build and interact with Hex services.
 
 The specifications describe two [endpoints](https://github.com/hexpm/specifications/blob/master/endpoints.md):
 
@@ -71,7 +71,7 @@ To use the package in your Mix project, add it as a dependency and set the `:rep
 
 ```elixir
 defp deps() do
-  {:decimal, "~> 2.0", repo: "acme"}
+  [{:decimal, "~> 2.0", repo: "acme"}]
 end
 ```
 
@@ -256,7 +256,7 @@ $ mix hex.package fetch decimal 2.0.0 --repo=acme
 We're ready to put our application into a Docker container, let's define the Dockerfile:
 
 ```
-FROM hexpm/elixir:1.11.2-erlang-23.1.2-alpine-3.12.1 as build
+FROM hexpm/elixir:1.20.5-erlang-29.1.3-alpine-3.24.4 AS build
 RUN apk add --no-cache git
 WORKDIR /app
 RUN mix local.hex --force && mix local.rebar --force
@@ -272,8 +272,8 @@ RUN mix release
 
 # Start a new build stage so that the final image will only contain
 # the compiled release and other runtime necessities
-FROM alpine:3.12.1 AS app
-RUN apk add --no-cache openssl ncurses-libs
+FROM alpine:3.24.4 AS app
+RUN apk add --no-cache libstdc++ openssl ncurses-libs
 WORKDIR /app
 RUN chown nobody:nobody /app
 USER nobody:nobody

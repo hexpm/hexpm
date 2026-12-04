@@ -1,6 +1,6 @@
 ## Mirrors
 
-Hex packages, the registry and other files are by distributed (mirrored) in various locations. The choice of mirror can be customized in Hex clients.
+Hex packages, the registry and other files are distributed (mirrored) in various locations. The choice of mirror can be customized in Hex clients.
 
 _Note_: By default, Fastly is used to deliver the files. Fastly distributes files geographically for low latency and fast downloads.
 
@@ -14,7 +14,7 @@ To permanently select a mirror, simply run the following command in a shell sess
 
 To temporarily select a mirror, Hex commands can be prefixed with an environment variable in the shell.
 
-**Mix Example**: `$ HEX_MIRROR=https://repo.hex.pm mix deps.get`
+**Mix Example**: `$ HEX_MIRROR_URL=https://repo.hex.pm mix deps.get`
 
 **Rebar3 Example**: `$ HEX_CDN=https://repo.hex.pm rebar3 update`
 
@@ -23,6 +23,6 @@ To temporarily select a mirror, Hex commands can be prefixed with an environment
 | Provider | Location | URL | Official? |
 | -------- | -------- | --- | --------- |
 | Fastly   | Geographically distributed [*](https://www.fastly.com/network-map) | [https://repo.hex.pm](https://repo.hex.pm) | Yes |
-| jsDelivr | Geographically distributed [*](http://www.jsdelivr.com/features/network-map) | [https://cdn.jsdelivr.net/hex](https://cdn.jsdelivr.net/hex) | No |
+| jsDelivr | Geographically distributed [*](https://www.jsdelivr.com/network) | [https://cdn.jsdelivr.net/hex](https://cdn.jsdelivr.net/hex) | No |
 | UPYUN    | China    | [https://hexpm.upyun.com](https://hexpm.upyun.com) | No |
 {: .table .table-striped}

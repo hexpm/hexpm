@@ -7,7 +7,7 @@
 To report an issue in Hex or its services open an issue on the appropriate repository in the [GitHub organization](https://github.com/hexpm) or on the [hexpm repository](https://github.com/hexpm/hexpm/issues).
 To get in direct contact with Hex core team email [support@hex.pm](mailto:support@hex.pm).
 
-### How do I report a security issue?
+#### How do I report a security issue?
 
 Security vulnerabilities should be disclosed to [security@hex.pm](mailto:security@hex.pm).
 
@@ -18,7 +18,7 @@ Security vulnerabilities should be disclosed to [security@hex.pm](mailto:securit
 For security reasons, your username cannot be changed. However, if you would like to adopt a new
 username we recommend [creating a new account](/signup).
 
-You can transfer ownership of your packages on each package's Owners tab or using the [`mix hex.owner`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Owner.html) task.
+You can transfer ownership of your packages under each package's Settings > Owners or using the [`mix hex.owner`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Owner.html) task.
 
 #### Password security
 
@@ -49,7 +49,7 @@ depended on packages can't suddenly disappear.
 There are exceptions to the immutability rule, a package can be changed or unpublished within 60
 minutes of the package version release or within 24 hours of initial release of the package.
 Packages are unpublished with [`mix hex.publish --revert VERSION`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Publish.html#module-reverting-a-package) and republished by running
-`mix hex.publish` for the same version again. If you revert the last version, the package is deleted.
+`mix hex.publish --replace` for the same version. If you revert the last version, the package is deleted.
 Private packages can be modified and deleted at any time since those changes only affect the user's
 own repository.
 
@@ -64,13 +64,13 @@ time, this decision is made at the sole discretion of the Hex team.
 
 Package checksums ensure that if a package was changed within the 60 minute window that end-users
 are informed if they get a changed version of a package that they have already fetched and locked
-in their lockfile. Packages or package versions that are removed by admins get automatically
-reserved and can never be reused by users.
+in their lockfile. Packages or package versions that are removed by admins can be
+reserved so that they can't be reused.
 
 #### Can I transfer ownership of a package?
 
 Yes, if you would like to reassign ownership of a package to a different user or to another
-username, add the new owner on the package's Owners tab with "Transfer ownership" checked, or use
+username, add the new owner under the package's Settings > Owners with "Transfer ownership" checked, or use
 the [`mix hex.owner transfer`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Owner.html) task. A transfer
 makes the new owner the package's only owner and removes the package's workload identities. It
 can't be undone.
@@ -80,13 +80,7 @@ organization can be added as its owners.
 
 #### How should I name my packages?
 
-Please follow these simple rules when choosing the name of the package you're publishing on Hex.
-
-1. **Prefix extension packages with the original package name**. If your package extends the
-functionality of the plug package, then its name should be something like `plug_extension`.
-2. **Never use another package's namespace**. For example, the namespace of the plug library is
-`Plug.`: if your project extends plug, then its modules should be called `PlugExtension` instead
-of `Plug.Extension`.
+See [naming your package](/docs/publish#naming-your-package) in the publishing guide.
 
 ### Organizations
 
