@@ -12,11 +12,10 @@ defmodule Hexpm.Repo.Migrations.AllowClientCredentialsTokensWithoutClient do
     execute """
     ALTER TABLE oauth_tokens
       ADD CONSTRAINT client_required_for_client_grants
-      CHECK (client_id IS NOT NULL OR grant_type IN ('workload_identity', 'client_credentials'))
-      NOT VALID
+        CHECK (client_id IS NOT NULL OR grant_type IN ('workload_identity', 'client_credentials'))
+        NOT VALID,
+      DROP CONSTRAINT client_required_unless_workload_identity
     """
-
-    execute "ALTER TABLE oauth_tokens DROP CONSTRAINT client_required_unless_workload_identity"
 
     execute "SET lock_timeout TO DEFAULT"
 
@@ -29,11 +28,10 @@ defmodule Hexpm.Repo.Migrations.AllowClientCredentialsTokensWithoutClient do
     execute """
     ALTER TABLE oauth_tokens
       ADD CONSTRAINT client_required_unless_workload_identity
-      CHECK (client_id IS NOT NULL OR grant_type = 'workload_identity')
-      NOT VALID
+        CHECK (client_id IS NOT NULL OR grant_type = 'workload_identity')
+        NOT VALID,
+      DROP CONSTRAINT client_required_for_client_grants
     """
-
-    execute "ALTER TABLE oauth_tokens DROP CONSTRAINT client_required_for_client_grants"
 
     execute "SET lock_timeout TO DEFAULT"
 
