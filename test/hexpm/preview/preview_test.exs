@@ -51,6 +51,19 @@ defmodule Hexpm.PreviewTest do
     assert Preview.readme("hexpm", "incomplete", "1.0.0") == :error
   end
 
+  test "doc reads files up to 1 MB and reports larger ones without reading them" do
+    put_release("hexpm", "large_readme", "1.0.0", [
+      {"README.md", String.duplicate("a", 1_000_000)},
+      {"CHANGELOG.md", String.duplicate("a", 1_000_001)}
+    ])
+
+    assert {:ok, "README.md", contents} = Preview.readme("hexpm", "large_readme", "1.0.0")
+    assert byte_size(contents) == 1_000_000
+
+    assert Preview.doc("hexpm", "large_readme", "1.0.0", :changelog) ==
+             {:too_large, "CHANGELOG.md", 1_000_001}
+  end
+
   test "readme uses the established filename priority" do
     put_release("hexpm", "readme_package", "1.0.0", [
       {"readme.txt", "lower"},

@@ -84,13 +84,34 @@ defmodule HexpmWeb.ReadmeController do
         |> put_resp_header("cache-control", cache_control)
         |> render(:show, readme_html: html, parent_origins: parent_origins())
 
+      {:too_large, filename, size} ->
+        message =
+          "#{filename} is too large to be displayed (#{Float.round(size / 1_000_000, 1)} MB)."
+
+        html = message |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+
+        conn
+        |> put_resp_header("cache-control", cache_control)
+        |> render(:show, readme_html: "<p>#{html}</p>", parent_origins: parent_origins())
+
       :error ->
         send_no_readme(conn, cache_control)
     end
   end
 
   defp send_no_readme(conn, cache_control \\ "public, max-age=3600") do
+    send_no_readme(conn, 200, cache_control)
+  end
+
+  @doc """
+  Renders the page that tells the package page there's no README to show.
+  """
+  def send_no_readme(conn, status, cache_control) do
     conn
+    |> put_status(status)
+    |> put_view(HexpmWeb.ReadmeView)
+    |> put_root_layout(false)
+    |> put_layout(false)
     |> put_resp_header("cache-control", cache_control)
     |> render(:no_readme, parent_origins: parent_origins())
   end

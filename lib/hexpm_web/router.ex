@@ -129,6 +129,7 @@ defmodule HexpmWeb.Router do
     plug :accepts, ["html"]
     plug :put_secure_browser_headers
     plug HexpmWeb.Plugs.ReadmeContentSecurityPolicy
+    plug HexpmWeb.Plugs.Attack
   end
 
   # The provisioning agent's surface, authenticated by the connection's SCIM

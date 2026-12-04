@@ -36,6 +36,11 @@ defmodule HexpmWeb.RateLimitPubSub do
     {:noreply, []}
   end
 
+  def handle_info({:throttle, {:readme_ip, ip}, time}, []) do
+    Attack.readme_ip_throttle(ip, time: time)
+    {:noreply, []}
+  end
+
   def handle_info({:throttle, {:authentication_failure_ip, ip}, time}, []) do
     Attack.authentication_failure_ip_throttle(ip, time: time)
     {:noreply, []}

@@ -7,6 +7,7 @@ defmodule Hexpm.Preview do
   alias Hexpm.Repository.Sitemaps, as: RepositorySitemaps
 
   @max_file_size 100 * 1000
+  @max_doc_size 1000 * 1000
 
   defmodule StaleTarballError do
     defexception [:key]
@@ -45,14 +46,36 @@ defmodule Hexpm.Preview do
     end
   end
 
+  @doc """
+  Reads the documentation file of `kind`.
+
+  Returns `{:too_large, filename, size}` without reading the file when it's
+  larger than #{@max_doc_size} bytes.
+  """
   def doc(repository, package, version, kind) do
     with files when is_list(files) <- Bucket.get_file_list(repository, package, version),
          filename when is_binary(filename) <- Files.resolve(kind, files),
-         contents when is_binary(contents) <-
-           Bucket.get_file(repository, package, version, filename) do
-      {:ok, filename, contents}
+         size when is_integer(size) <- Bucket.file_size(repository, package, version, filename) do
+      read_doc(repository, package, version, filename, size)
     else
       _ -> :error
+    end
+  end
+
+  defp read_doc(_repository, _package, _version, filename, size) when size > @max_doc_size do
+    {:too_large, filename, size}
+  end
+
+  defp read_doc(repository, package, version, filename, _size) do
+    case Bucket.get_file(repository, package, version, filename) do
+      contents when byte_size(contents) > @max_doc_size ->
+        {:too_large, filename, byte_size(contents)}
+
+      contents when is_binary(contents) ->
+        {:ok, filename, contents}
+
+      nil ->
+        :error
     end
   end
 
