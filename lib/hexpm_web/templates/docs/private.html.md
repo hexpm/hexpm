@@ -35,7 +35,7 @@ A private package can only depend on packages from its own repository and from t
 defp deps() do
   [
     # This package will be fetched from the global repository
-    {:ecto, "~> 2.0"},
+    {:ecto, "~> 3.15"},
     # This package will be fetched from the acme organization's repository
     {:secret, "~> 1.0", organization: "acme"},
   ]
