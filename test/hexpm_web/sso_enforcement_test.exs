@@ -1498,7 +1498,9 @@ defmodule HexpmWeb.SSOEnforcementTest do
       client = insert(:oauth_client, allowed_scopes: ["api:read", "docs"])
 
       token =
-        HexpmWeb.Plugs.Sudo.generate_form_token(context.member.id, "POST", "/oauth/authorize")
+        HexpmWeb.Plugs.Sudo.generate_form_token(context.member.id, "POST", "/oauth/authorize",
+          signed_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -1, :minute)
+        )
 
       conn =
         post(conn, "/oauth/authorize", %{

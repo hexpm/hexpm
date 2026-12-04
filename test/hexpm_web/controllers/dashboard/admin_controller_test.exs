@@ -162,12 +162,15 @@ defmodule HexpmWeb.Dashboard.AdminControllerTest do
         HexpmWeb.Plugs.Sudo.generate_form_token(
           c.moderator.id,
           "POST",
-          "/dashboard/admin/tasks/block_email_domain"
+          "/dashboard/admin/tasks/block_email_domain",
+          signed_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -59, :minute)
         )
 
       conn =
         build_conn()
-        |> test_login(c.moderator, sudo: false)
+        |> test_login(c.moderator,
+          sudo_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -61, :minute)
+        )
         |> post("/dashboard/admin/tasks/block_email_domain", %{
           "args" => %{"domain" => "x.com"},
           "_sudo_token" => token
@@ -719,17 +722,19 @@ defmodule HexpmWeb.Dashboard.AdminControllerTest do
       package = insert(:package)
       insert(:package_owner, package: package, user: user)
       args = %{"user" => user.username, "delete_packages" => "true", "reason" => "spam_account"}
+      sudo_at = NaiveDateTime.add(NaiveDateTime.utc_now(), -61, :minute)
 
       token =
         HexpmWeb.Plugs.Sudo.generate_form_token(
           c.moderator.id,
           "POST",
-          "/dashboard/admin/tasks/remove_user"
+          "/dashboard/admin/tasks/remove_user",
+          signed_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -59, :minute)
         )
 
       conn =
         build_conn()
-        |> test_login(c.moderator, sudo: false)
+        |> test_login(c.moderator, sudo_at: sudo_at)
         |> post("/dashboard/admin/tasks/remove_user", %{"args" => args, "_sudo_token" => token})
 
       html = response(conn, 200)
@@ -749,7 +754,7 @@ defmodule HexpmWeb.Dashboard.AdminControllerTest do
 
       conn =
         build_conn()
-        |> test_login(c.moderator, sudo: false)
+        |> test_login(c.moderator, sudo_at: sudo_at)
         |> post("/dashboard/admin/tasks/remove_user", %{
           "args" => args,
           "_sudo_token" => token,
@@ -762,7 +767,7 @@ defmodule HexpmWeb.Dashboard.AdminControllerTest do
 
       conn =
         build_conn()
-        |> test_login(c.moderator, sudo: false)
+        |> test_login(c.moderator, sudo_at: sudo_at)
         |> post("/dashboard/admin/tasks/remove_user", %{
           "args" => args,
           "_sudo_token" => token,

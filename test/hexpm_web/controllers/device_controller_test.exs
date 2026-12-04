@@ -62,7 +62,9 @@ defmodule HexpmWeb.DeviceControllerTest do
   defp login_with_verified_code(conn, user, user_code, opts \\ []) do
     alias Hexpm.UserSessions
 
-    sudo = Keyword.get(opts, :sudo, true)
+    sudo_at =
+      Keyword.get(opts, :sudo_at, Keyword.get(opts, :sudo, true) && NaiveDateTime.utc_now())
+
     expires_at = Keyword.get(opts, :expires_at, DateTime.add(DateTime.utc_now(), 900, :second))
 
     {:ok, _session, session_token} =
@@ -80,12 +82,8 @@ defmodule HexpmWeb.DeviceControllerTest do
     }
 
     session_data =
-      if sudo do
-        Map.put(
-          session_data,
-          "sudo_authenticated_at",
-          NaiveDateTime.utc_now() |> NaiveDateTime.to_iso8601()
-        )
+      if sudo_at do
+        Map.put(session_data, "sudo_authenticated_at", NaiveDateTime.to_iso8601(sudo_at))
       else
         session_data
       end
@@ -380,12 +378,17 @@ defmodule HexpmWeb.DeviceControllerTest do
       assert redirected_to(conn) == "/sudo"
     end
 
-    test "authorizes without a sudo session when the form carries its token", %{
+    test "authorizes after sudo expired when the form carries its token", %{
       user: user,
       device_code: device_code
     } do
-      conn = login_with_verified_code(build_conn(), user, device_code.user_code, sudo: false)
-      token = HexpmWeb.Plugs.Sudo.generate_form_token(user.id, "POST", "/oauth/device/authorize")
+      sudo_at = NaiveDateTime.add(NaiveDateTime.utc_now(), -61, :minute)
+      conn = login_with_verified_code(build_conn(), user, device_code.user_code, sudo_at: sudo_at)
+
+      token =
+        HexpmWeb.Plugs.Sudo.generate_form_token(user.id, "POST", "/oauth/device/authorize",
+          signed_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -59, :minute)
+        )
 
       conn =
         post(conn, ~p"/oauth/device/authorize", %{

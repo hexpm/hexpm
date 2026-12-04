@@ -149,19 +149,23 @@ defmodule HexpmWeb.Plugs.Sudo do
 
   @spec authenticated_within?(Plug.Conn.t(), Duration.t(), String.t()) :: boolean()
   defp authenticated_within?(conn, duration, key \\ "sudo_authenticated_at") do
-    case get_session(conn, key) do
+    case authenticated_at(conn, key) do
       nil ->
         false
 
-      timestamp_string ->
-        case NaiveDateTime.from_iso8601(timestamp_string) do
-          {:ok, authenticated_at} ->
-            expires_at = NaiveDateTime.shift(authenticated_at, duration)
-            NaiveDateTime.compare(NaiveDateTime.utc_now(), expires_at) == :lt
+      authenticated_at ->
+        expires_at = NaiveDateTime.shift(authenticated_at, duration)
+        NaiveDateTime.compare(NaiveDateTime.utc_now(), expires_at) == :lt
+    end
+  end
 
-          _ ->
-            false
-        end
+  @spec authenticated_at(Plug.Conn.t(), String.t()) :: NaiveDateTime.t() | nil
+  defp authenticated_at(conn, key) do
+    with timestamp_string when is_binary(timestamp_string) <- get_session(conn, key),
+         {:ok, authenticated_at} <- NaiveDateTime.from_iso8601(timestamp_string) do
+      authenticated_at
+    else
+      _ -> nil
     end
   end
 
@@ -171,8 +175,9 @@ defmodule HexpmWeb.Plugs.Sudo do
   end
 
   # The form token only has to survive the gap between rendering a sudo-gated
-  # page and submitting it, so it expires with the sudo window. Without a bound
-  # any old copy of that page's HTML carries a token that works forever.
+  # page and submitting it, so it's only accepted when it was signed inside the
+  # session's sudo window and it expires a sudo window after signing. Without a
+  # bound any old copy of that page's HTML carries a token that works forever.
   @spec sudo_timeout_seconds() :: non_neg_integer()
   defp sudo_timeout_seconds do
     now = NaiveDateTime.utc_now()
@@ -213,11 +218,27 @@ defmodule HexpmWeb.Plugs.Sudo do
   Generates a signed sudo form token for the given method and action.
 
   The token binds to the current user, the HTTP method, and the form action path,
-  so it can only be used for the specific endpoint the form targets.
+  so it can only be used for the specific endpoint the form targets. It also
+  carries the time it was signed, and the plug only accepts it when that time
+  falls inside the session's sudo window.
+
+  ## Options
+
+    * `:signed_at` - the signing time as a UTC `NaiveDateTime`, defaults to now
   """
-  @spec generate_form_token(integer(), String.t(), String.t()) :: String.t()
-  def generate_form_token(user_id, method, action) do
-    Phoenix.Token.sign(HexpmWeb.Endpoint, @token_salt, {user_id, method, action})
+  @spec generate_form_token(integer(), String.t(), String.t(), keyword()) :: String.t()
+  def generate_form_token(user_id, method, action, opts \\ []) do
+    signed_at =
+      opts
+      |> Keyword.get_lazy(:signed_at, &NaiveDateTime.utc_now/0)
+      |> DateTime.from_naive!("Etc/UTC")
+
+    Phoenix.Token.sign(
+      HexpmWeb.Endpoint,
+      @token_salt,
+      {user_id, method, action, DateTime.to_unix(signed_at, :microsecond)},
+      signed_at: DateTime.to_unix(signed_at)
+    )
   end
 
   @spec valid_form_token?(Plug.Conn.t()) :: boolean()
@@ -227,10 +248,11 @@ defmodule HexpmWeb.Plugs.Sudo do
         case Phoenix.Token.verify(HexpmWeb.Endpoint, @token_salt, token,
                max_age: sudo_timeout_seconds()
              ) do
-          {:ok, {user_id, method, action}} ->
+          {:ok, {user_id, method, action, signed_at}} ->
             user_id == conn.assigns.current_user.id and
               method == conn.method and
-              action == conn.request_path
+              action == conn.request_path and
+              signed_during_sudo?(conn, signed_at)
 
           _ ->
             false
@@ -238,6 +260,23 @@ defmodule HexpmWeb.Plugs.Sudo do
 
       _ ->
         false
+    end
+  end
+
+  @spec signed_during_sudo?(Plug.Conn.t(), integer()) :: boolean()
+  defp signed_during_sudo?(conn, signed_at) do
+    case authenticated_at(conn, "sudo_authenticated_at") do
+      nil ->
+        false
+
+      authenticated_at ->
+        signed_at =
+          signed_at |> DateTime.from_unix!(:microsecond) |> DateTime.to_naive()
+
+        expires_at = NaiveDateTime.shift(authenticated_at, sudo_timeout())
+
+        NaiveDateTime.compare(signed_at, authenticated_at) != :lt and
+          NaiveDateTime.compare(signed_at, expires_at) == :lt
     end
   end
 end

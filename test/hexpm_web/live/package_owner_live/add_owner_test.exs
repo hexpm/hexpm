@@ -584,6 +584,40 @@ defmodule HexpmWeb.PackageOwnerLive.AddOwnerTest do
     refute html =~ ~s(id="add-owner-form")
   end
 
+  test "a form rendered after sudo expired can't add an owner without sudo", %{
+    session: session,
+    package: package,
+    current_user: current_user
+  } do
+    target = insert(:user, username: "late_owner")
+    conn = test_login(build_conn(), current_user, sudo_at: hours_ago(3))
+
+    {:ok, view, _html} = live_isolated(conn, AddOwner, session: session)
+
+    html =
+      view
+      |> form("#add-owner-form", username: target.username, level: "full")
+      |> render_change()
+
+    [token] =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query(~s(#add-owner-form input[name="_sudo_token"]))
+      |> LazyHTML.attribute("value")
+
+    conn =
+      post(conn, "/packages/#{package.name}/owners", %{
+        "_sudo_token" => token,
+        "username" => target.username,
+        "level" => "full"
+      })
+
+    assert redirected_to(conn) == "/sudo"
+    refute Hexpm.Repository.Owners.get(package, target)
+  end
+
+  defp hours_ago(hours), do: NaiveDateTime.add(NaiveDateTime.utc_now(), -hours, :hour)
+
   defp transfer_items(document) do
     document
     |> LazyHTML.query("#add-owner-transfer li")

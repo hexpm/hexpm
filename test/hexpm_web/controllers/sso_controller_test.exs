@@ -347,18 +347,30 @@ defmodule HexpmWeb.SSOControllerTest do
       refute Repo.exists?(OrgSession)
     end
 
-    test "the consent form still submits after the sudo window lapses", context do
+    test "a consent token signed inside the sudo window submits after it lapses", context do
       conn = context.conn |> recycle() |> test_login(context.member) |> get("/sso/link")
 
-      [token] =
+      [page_token] =
         Regex.run(~r/name="_sudo_token" value="([^"]+)"/, html_response(conn, 200),
           capture: :all_but_first
+        )
+
+      assert {:ok, {user_id, "POST", "/sso/link", _signed_at}} =
+               Phoenix.Token.verify(HexpmWeb.Endpoint, "sudo_form_token", page_token)
+
+      assert user_id == context.member.id
+
+      token =
+        HexpmWeb.Plugs.Sudo.generate_form_token(context.member.id, "POST", "/sso/link",
+          signed_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -59, :minute)
         )
 
       conn =
         conn
         |> recycle()
-        |> test_login(context.member, sudo_at: context.lapsed)
+        |> test_login(context.member,
+          sudo_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -61, :minute)
+        )
         |> post("/sso/link", %{"_sudo_token" => token})
 
       assert redirected_to(conn) == "/dashboard/orgs/#{context.organization.name}"
