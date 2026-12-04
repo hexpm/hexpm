@@ -12,7 +12,7 @@ $ mix hex.user auth
 
 [Sign up](/signup) first if you do not have a user yet.
 
-> **Deprecated:** Authorizing a single organization with `mix hex.organization auth acme` (without `--key`) is deprecated and will be removed. Authenticate as a user with `mix hex.user auth` for development, or generate an organization key for CI as described below.
+Hex 2.6.0 and later require `--key` in `mix hex.organization auth`. Authenticate as a user with `mix hex.user auth` for development, or generate an organization key for CI as described below.
 
 ### Publishing a private package
 
@@ -55,11 +55,13 @@ $ mix hex.organization key acme generate
 
 You can also generate organizations keys on your organization's [dashboard](/dashboard). An API key, such as one in `HEX_API_KEY`, can't generate another key.
 
-Copy the returned hash and authenticate with it on your build server:
+Copy the returned key and authenticate with it on your build server, right before fetching dependencies:
 
 ```nohighlight
 $ mix hex.organization auth acme --key 126d49fb3014bd26457471ebae97c625
 ```
+
+Hex 2.6.0 and later exchange the key for a token and use that token for about 25 minutes without refreshing it, so run the command right before `mix deps.get`.
 
 An organization key authenticates as the organization rather than as a person, so it keeps working when the organization requires [single sign-on](/docs/organization-sso). A personal key does not, unless the organization chose to allow one. For automation, generate an organization key.
 
