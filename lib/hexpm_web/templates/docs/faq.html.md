@@ -7,7 +7,7 @@
 To report an issue in Hex or its services open an issue on the appropriate repository in the [GitHub organization](https://github.com/hexpm) or on the [hexpm repository](https://github.com/hexpm/hexpm/issues).
 To get in direct contact with Hex core team email [support@hex.pm](mailto:support@hex.pm).
 
-### How do I report a security issue?
+#### How do I report a security issue?
 
 Security vulnerabilities should be disclosed to [security@hex.pm](mailto:security@hex.pm).
 
@@ -64,8 +64,8 @@ time, this decision is made at the sole discretion of the Hex team.
 
 Package checksums ensure that if a package was changed within the 60 minute window that end-users
 are informed if they get a changed version of a package that they have already fetched and locked
-in their lockfile. Packages or package versions that are removed by admins get automatically
-reserved and can never be reused by users.
+in their lockfile. Packages or package versions that are removed by admins can be
+reserved so that they can't be reused.
 
 #### Can I transfer ownership of a package?
 
@@ -80,13 +80,7 @@ organization can be added as its owners.
 
 #### How should I name my packages?
 
-Please follow these simple rules when choosing the name of the package you're publishing on Hex.
-
-1. **Prefix extension packages with the original package name**. If your package extends the
-functionality of the plug package, then its name should be something like `plug_extension`.
-2. **Never use another package's namespace**. For example, the namespace of the plug library is
-`Plug.`: if your project extends plug, then its modules should be called `PlugExtension` instead
-of `Plug.Extension`.
+See [naming your package](/docs/publish#naming-your-package) in the publishing guide.
 
 ### Organizations
 
