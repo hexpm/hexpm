@@ -36,7 +36,8 @@ defmodule HexpmWeb.API.OAuthController do
     * `authorization_code`: exchanges an authorization code from the browser authorization
       flow. PKCE is required.
     * `client_credentials`: exchanges an API key, sent as `client_secret`, for a short-lived
-      access token limited to the key's permissions. No refresh token is issued.
+      access token limited to the key's permissions. `client_id` is optional. No refresh token
+      is issued.
     * `urn:ietf:params:oauth:grant-type:jwt-bearer`: exchanges an OIDC token from a CI
       provider with a workload identity configured on hex.pm for an access token scoped to one
       package or repository. No `client_id` is needed. The access token expires after 15
@@ -374,8 +375,7 @@ defmodule HexpmWeb.API.OAuthController do
   defp refresh_failure_description(:deactivated), do: "Account has been deactivated"
 
   defp handle_client_credentials_grant(conn, params) do
-    with {:ok, client} <- validate_client(safe_param(params, "client_id")),
-         :ok <- validate_client_supports_grant(client, "client_credentials"),
+    with {:ok, client_id} <- validate_client_credentials_client(safe_param(params, "client_id")),
          {:ok, api_key_secret} <- validate_api_key_secret(safe_param(params, "client_secret")),
          {:ok, auth_info} <- authenticate_api_key(api_key_secret, conn),
          {:ok, scopes} <- expand_and_validate_scopes(params["scope"], auth_info) do
@@ -387,7 +387,7 @@ defmodule HexpmWeb.API.OAuthController do
 
       case Tokens.create_session_and_token_for_api_key(
              user_or_org,
-             client.client_id,
+             client_id,
              scopes,
              "client_credentials",
              "key:#{auth_info.auth_credential.id}",
@@ -593,6 +593,15 @@ defmodule HexpmWeb.API.OAuthController do
       :ok
     else
       {:error, :unauthorized_client, "Client not authorized for this grant type"}
+    end
+  end
+
+  defp validate_client_credentials_client(nil), do: {:ok, nil}
+
+  defp validate_client_credentials_client(client_id) do
+    with {:ok, client} <- validate_client(client_id),
+         :ok <- validate_client_supports_grant(client, "client_credentials") do
+      {:ok, client.client_id}
     end
   end
 

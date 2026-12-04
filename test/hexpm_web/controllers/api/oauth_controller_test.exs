@@ -1103,6 +1103,60 @@ defmodule HexpmWeb.API.OAuthControllerTest do
       refute response["refresh_token"]
     end
 
+    test "returns access token without a client_id", %{api_key: api_key} do
+      response =
+        build_conn()
+        |> post(~p"/api/oauth/token", %{
+          "grant_type" => "client_credentials",
+          "client_secret" => api_key,
+          "scope" => "api"
+        })
+        |> json_response(200)
+
+      {:ok, token} =
+        Tokens.lookup(response["access_token"], :access, preload: [:user_session])
+
+      assert token.client_id == nil
+      assert token.user_session.client_id == nil
+
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{response["access_token"]}")
+      |> get(~p"/api/users/me")
+      |> json_response(200)
+    end
+
+    test "revokes a token issued without a client_id", %{api_key: api_key} do
+      response =
+        build_conn()
+        |> post(~p"/api/oauth/token", %{
+          "grant_type" => "client_credentials",
+          "client_secret" => api_key,
+          "scope" => "api"
+        })
+        |> json_response(200)
+
+      build_conn()
+      |> post(~p"/api/oauth/revoke", %{"token" => response["access_token"]})
+      |> response(200)
+
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{response["access_token"]}")
+      |> get(~p"/api/users/me")
+      |> json_response(401)
+    end
+
+    test "refuses an unknown client_id", %{api_key: api_key} do
+      conn =
+        post(build_conn(), ~p"/api/oauth/token", %{
+          "grant_type" => "client_credentials",
+          "client_id" => Clients.generate_client_id(),
+          "client_secret" => api_key,
+          "scope" => "api"
+        })
+
+      assert json_response(conn, 400)["error"] == "invalid_client"
+    end
+
     test "refuses a hex_ key with a wrong checksum as an invalid client", %{client: client} do
       conn =
         post(build_conn(), ~p"/api/oauth/token", %{

@@ -72,9 +72,7 @@ defmodule Hexpm.UserSession do
         |> validate_nil_field(:client_id, "must be nil for browser sessions")
 
       "oauth" ->
-        changeset
-        |> validate_required([:client_id])
-        |> validate_nil_field(:session_token, "must be nil for oauth sessions")
+        validate_nil_field(changeset, :session_token, "must be nil for oauth sessions")
 
       _ ->
         changeset

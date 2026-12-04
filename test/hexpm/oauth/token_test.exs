@@ -22,6 +22,12 @@ defmodule Hexpm.OAuth.TokenTest do
       refute Map.has_key?(errors_on(changeset), :client_id)
     end
 
+    test "does not require a client for client credentials tokens" do
+      changeset = Token.changeset(%Token{}, %{grant_type: "client_credentials"})
+
+      refute Map.has_key?(errors_on(changeset), :client_id)
+    end
+
     test "validates grant type inclusion" do
       user = insert(:user)
       expires_at = DateTime.add(DateTime.utc_now(), 3600, :second)

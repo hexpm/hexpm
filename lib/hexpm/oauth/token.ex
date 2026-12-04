@@ -93,7 +93,7 @@ defmodule Hexpm.OAuth.Token do
   def valid_grant_types, do: @valid_grant_types
 
   defp validate_client_present(changeset) do
-    if get_field(changeset, :grant_type) == "workload_identity" do
+    if get_field(changeset, :grant_type) in ["workload_identity", "client_credentials"] do
       changeset
     else
       validate_required(changeset, [:client_id])
