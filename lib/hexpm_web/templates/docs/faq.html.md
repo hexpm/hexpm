@@ -49,7 +49,7 @@ depended on packages can't suddenly disappear.
 There are exceptions to the immutability rule, a package can be changed or unpublished within 60
 minutes of the package version release or within 24 hours of initial release of the package.
 Packages are unpublished with [`mix hex.publish --revert VERSION`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Publish.html#module-reverting-a-package) and republished by running
-`mix hex.publish` for the same version again. If you revert the last version, the package is deleted.
+`mix hex.publish --replace` for the same version. If you revert the last version, the package is deleted.
 Private packages can be modified and deleted at any time since those changes only affect the user's
 own repository.
 
