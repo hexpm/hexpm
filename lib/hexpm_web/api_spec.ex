@@ -165,6 +165,16 @@ defmodule HexpmWeb.ApiSpec do
   The server doesn't accept Basic authentication. A request with Basic credentials returns
   `401 Unauthorized` with a message that Basic authentication is disabled.
 
+  ### Private repositories
+
+  The private repository of an organization is served from
+  `https://repo.hex.pm/repos/ORGANIZATION/`. Requests to it are sent with
+  `Authorization: Bearer <token>`, where the token has the `repository:ORGANIZATION` scope. Get
+  the token from `POST /api/oauth/token` with the client credentials grant, an API key with the
+  `repository` or `repositories` permission as `client_secret`, and the scope
+  `repository:ORGANIZATION`. In CI, a [workload identity](#section/Workload-identity) token with
+  that scope works too.
+
   ## Two-factor authentication
 
   Write requests made with a device authorization token, or with a client credentials token
