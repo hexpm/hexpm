@@ -705,9 +705,11 @@ defmodule Hexpm.Accounts.AuditLog do
     )
   end
 
+  # The package audit log is public, so staged release entries stay out of it.
   def all_by(%Hexpm.Repository.Package{} = package) do
     from(l in AuditLog,
-      where: fragment("(? -> 'package' ->> 'id')::integer", l.params) == ^package.id
+      where: fragment("(? -> 'package' ->> 'id')::integer", l.params) == ^package.id,
+      where: l.action not in ~w(release.stage release.approve release.reject release.stage_expire)
     )
   end
 
