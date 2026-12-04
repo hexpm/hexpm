@@ -61,7 +61,7 @@ You can also add any of the following to the list of application attributes:
 
 #### Dependencies
 
-A dependency defined with no SCM (`git` or `hg`) will be automatically treated as a Hex dependency. See the [Usage guide](/docs/rebar3_usage) for more details.
+A dependency defined with no SCM (`git` or `hg`) will be automatically treated as a Hex dependency. See the [Usage guide](/docs/rebar3-usage) for more details.
 
 Only Hex packages may be used as dependencies of the package. It is not possible to upload packages with Git dependencies. Additionally, only `default` dependencies will be included, just like how rebar3 will only fetch `default` dependencies when fetching the dependencies of your dependencies.
 
