@@ -216,7 +216,7 @@ defmodule HexpmWeb.Plugs do
     if get_req_header(conn, "authorization") == [] do
       {:error, :missing}
     else
-      with :ok <- HexpmWeb.Plugs.Attack.check_authentication(conn.remote_ip) do
+      with :ok <- HexpmWeb.Plugs.Attack.check_authentication(conn) do
         HexpmWeb.AuthHelpers.authenticate(conn)
       end
     end

@@ -3,6 +3,7 @@ defmodule HexpmWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :hexpm
 
   plug HexpmWeb.Plugs.Forwarded
+  plug HexpmWeb.Plugs.CDNRequest
 
   @session_options [
     signing_salt: "NOcCmerj",

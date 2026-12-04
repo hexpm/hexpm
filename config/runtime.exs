@@ -100,6 +100,7 @@ if config_env() == :prod do
     img_url: System.fetch_env!("HEXPM_IMG_URL"),
     img_proxy_secret: System.fetch_env!("HEXPM_IMG_PROXY_SECRET"),
     load_balancer_secret: System.fetch_env!("HEXPM_LOAD_BALANCER_SECRET"),
+    cdn_request_secret: System.get_env("HEXPM_CDN_REQUEST_SECRET"),
     readme_host: System.fetch_env!("HEXPM_README_HOST"),
     readme_url: System.fetch_env!("HEXPM_README_URL"),
     secret_scan_notify: System.get_env("HEXPM_SECRET_SCAN_NOTIFY") == "true"

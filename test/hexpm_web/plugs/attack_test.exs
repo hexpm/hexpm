@@ -10,12 +10,15 @@ defmodule HexpmWeb.Plugs.AttackTest do
     use Phoenix.Controller, formats: [json: "View"]
 
     plug :accepts, ~w(json)
+    plug HexpmWeb.Plugs.CDNRequest
     plug HexpmWeb.Plugs.Attack
 
     def index(conn, _params) do
       send_resp(conn, 200, "Hello, World!")
     end
   end
+
+  @cdn_secret "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
   setup do
     :ok = Ecto.Adapters.SQL.Sandbox.checkout(Hexpm.RepoBase)
@@ -381,6 +384,37 @@ defmodule HexpmWeb.Plugs.AttackTest do
       assert get_resp_header(conn, "x-ratelimit-remaining") == []
     end
 
+    test "limits and blocks CDN requests without the CDN request secret" do
+      put_cdn_secret()
+      insert(:block_address, ip: "127.0.0.254")
+      Hexpm.BlockAddress.reload()
+
+      for headers <- [[], [{"x-hexpm-cdn-secret", "wrong"}]] do
+        conn = request_ip({127, 0, 0, 255}, headers)
+        assert conn.status == 200
+        assert [_remaining] = get_resp_header(conn, "x-ratelimit-remaining")
+
+        conn = request_ip({127, 0, 0, 254}, headers)
+        assert conn.status == 403
+      end
+    end
+
+    test "doesn't limit requests from CDN with the CDN request secret" do
+      put_cdn_secret()
+      Hexpm.BlockAddress.reload()
+
+      conn = request_ip({127, 0, 0, 255}, [{"x-hexpm-cdn-secret", @cdn_secret}])
+      assert conn.status == 200
+      assert get_resp_header(conn, "x-ratelimit-remaining") == []
+    end
+
+    test "limits requests with the CDN request secret from other addresses" do
+      put_cdn_secret()
+
+      conn = request_ip({12, 0, 0, 1}, [{"x-hexpm-cdn-secret", @cdn_secret}])
+      assert get_resp_header(conn, "x-ratelimit-remaining") == ["99"]
+    end
+
     test "doesn't limit requests to the GitHub secret scanning endpoint" do
       Enum.each(1..150, fn _ ->
         conn = request_path("/api/github/secret-scanning", {8, 8, 8, 8})
@@ -470,20 +504,20 @@ defmodule HexpmWeb.Plugs.AttackTest do
       ip = {30, 3, 3, 3}
 
       for _ <- 1..100 do
-        assert :ok = Attack.check_authentication(ip)
+        assert :ok = Attack.check_authentication(auth_conn(ip))
         Attack.authentication_failure_ip_throttle(ip)
       end
 
-      assert :ok = Attack.check_authentication(ip)
+      assert :ok = Attack.check_authentication(auth_conn(ip))
       assert {:block, _data} = Attack.authentication_failure_ip_throttle(ip)
-      assert {:error, :authentication_rate_limited} = Attack.check_authentication(ip)
+      assert {:error, :authentication_rate_limited} = Attack.check_authentication(auth_conn(ip))
     end
 
     test "refuses blocked addresses" do
       insert(:block_address, ip: "30.4.4.4")
       Hexpm.BlockAddress.reload()
 
-      assert {:error, :blocked} = Attack.check_authentication({30, 4, 4, 4})
+      assert {:error, :blocked} = Attack.check_authentication(auth_conn({30, 4, 4, 4}))
     end
 
     test "doesn't refuse the CDN or 127.0.0.1" do
@@ -491,14 +525,32 @@ defmodule HexpmWeb.Plugs.AttackTest do
 
       for ip <- [{127, 0, 0, 255}, {127, 0, 0, 1}] do
         for _ <- 1..101, do: Attack.authentication_failure_ip_throttle(ip)
-        assert :ok = Attack.check_authentication(ip)
+        assert :ok = Attack.check_authentication(auth_conn(ip))
       end
+    end
+
+    test "refuses the CDN without the CDN request secret" do
+      put_cdn_secret()
+      align_to_throttle_bucket()
+      insert(:block_address, ip: "127.0.0.254")
+      Hexpm.BlockAddress.reload()
+
+      for _ <- 1..101, do: Attack.authentication_failure_ip_throttle({127, 0, 0, 255})
+
+      assert {:error, :authentication_rate_limited} =
+               Attack.check_authentication(auth_conn({127, 0, 0, 255}))
+
+      assert {:error, :blocked} = Attack.check_authentication(auth_conn({127, 0, 0, 254}))
+
+      headers = [{"x-hexpm-cdn-secret", @cdn_secret}]
+      assert :ok = Attack.check_authentication(auth_conn({127, 0, 0, 255}, headers))
+      assert :ok = Attack.check_authentication(auth_conn({127, 0, 0, 254}, headers))
     end
 
     test "broadcasts refused credentials and not checks" do
       Phoenix.PubSub.subscribe(Hexpm.PubSub, "ratelimit")
 
-      Attack.check_authentication({30, 6, 6, 6})
+      Attack.check_authentication(auth_conn({30, 6, 6, 6}))
       refute_receive {:throttle, {:authentication_failure_ip, _ip}, _time}
 
       Attack.authentication_failure_ip_throttle({30, 6, 6, 6})
@@ -753,12 +805,22 @@ defmodule HexpmWeb.Plugs.AttackTest do
     end
   end
 
-  defp request_ip(remote_ip) do
-    request_path("/api/", remote_ip)
+  defp put_cdn_secret() do
+    Application.put_env(:hexpm, :cdn_request_secret, @cdn_secret)
+    on_exit(fn -> Application.delete_env(:hexpm, :cdn_request_secret) end)
   end
 
-  defp request_path(path, remote_ip) do
-    conn(:get, path)
+  defp auth_conn(remote_ip, headers \\ []) do
+    %{conn(:get, "/api/") | remote_ip: remote_ip, req_headers: headers}
+    |> HexpmWeb.Plugs.CDNRequest.call([])
+  end
+
+  defp request_ip(remote_ip, headers \\ []) do
+    request_path("/api/", remote_ip, headers)
+  end
+
+  defp request_path(path, remote_ip, headers \\ []) do
+    %{conn(:get, path) | req_headers: headers}
     |> Map.put(:remote_ip, remote_ip)
     |> assign(:current_user, nil)
     |> assign(:current_organization, nil)
