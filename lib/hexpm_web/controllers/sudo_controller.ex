@@ -130,7 +130,7 @@ defmodule HexpmWeb.SudoController do
         |> render_show()
 
       {:allow, _data} ->
-        if TFA.token_valid?(user.tfa.secret, code) do
+        if TFA.token_valid?(user.tfa, code) do
           redirect_after_sudo(conn)
         else
           SecurityLog.auth_failure(conn, :tfa, :invalid_code, user_id: user.id)

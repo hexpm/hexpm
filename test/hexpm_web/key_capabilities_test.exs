@@ -312,7 +312,14 @@ defmodule HexpmWeb.KeyCapabilitiesTest do
     test "a token passes a package permission on only with API reads" do
       user =
         insert(:user,
-          tfa: %Hexpm.Accounts.TFA{secret: Hexpm.Accounts.TFA.generate_secret()}
+          tfa: %Hexpm.Accounts.TFA{
+            apps: [
+              %Hexpm.Accounts.TFAApp{
+                name: "Authenticator app",
+                secret: Hexpm.Accounts.TFA.generate_secret()
+              }
+            ]
+          }
         )
 
       package = insert(:package, package_owners: [build(:package_owner, user: user)])
@@ -333,7 +340,10 @@ defmodule HexpmWeb.KeyCapabilitiesTest do
 
         build_conn()
         |> put_req_header("authorization", "Bearer #{token.access_token}")
-        |> put_req_header("x-hex-otp", Hexpm.Accounts.TFA.time_based_token(user.tfa.secret))
+        |> put_req_header(
+          "x-hex-otp",
+          Hexpm.Accounts.TFA.time_based_token(hd(user.tfa.apps).secret)
+        )
         |> post("/api/keys", %{name: "laptop", permissions: permissions})
       end
 

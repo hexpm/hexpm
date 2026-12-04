@@ -604,11 +604,15 @@ defmodule HexpmWeb.EmailView do
     end
   end
 
-  defmodule TFAAppEnabled do
+  defmodule TFAAppAdded do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "A TFA app has been enabled on your account."
+      "An authenticator app was added to your account."
+    end
+
+    def body(app_name) do
+      "The authenticator app \"#{app_name}\" can now be used for two-factor authentication on your account."
     end
   end
 
@@ -620,11 +624,15 @@ defmodule HexpmWeb.EmailView do
     end
   end
 
-  defmodule TFAAppDisabled do
+  defmodule TFAAppRemoved do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "A TFA app has been disabled on your account."
+      "An authenticator app was removed from your account."
+    end
+
+    def body(app_name) do
+      "The authenticator app \"#{app_name}\" can no longer be used for two-factor authentication on your account."
     end
   end
 

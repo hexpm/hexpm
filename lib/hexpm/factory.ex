@@ -261,7 +261,14 @@ defmodule Hexpm.Factory do
 
   def tfa_factory() do
     %Hexpm.Accounts.TFA{
-      secret: "OZIH4PZP53MCYZ6Z",
+      apps: [
+        %Hexpm.Accounts.TFAApp{
+          id: Ecto.UUID.generate(),
+          name: "Authenticator app",
+          secret: "OZIH4PZP53MCYZ6Z",
+          inserted_at: ~U[2020-01-01 00:00:00.000000Z]
+        }
+      ],
       recovery_codes: [
         %{
           id: Ecto.UUID.generate(),

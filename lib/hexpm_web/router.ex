@@ -488,7 +488,8 @@ defmodule HexpmWeb.Router do
     post "/security/rotate-recovery-codes", SecurityController, :rotate_recovery_codes,
       as: :dashboard_security
 
-    post "/security/reset-auth-app", SecurityController, :reset_auth_app, as: :dashboard_security
+    post "/security/remove-tfa-app/:id", SecurityController, :remove_tfa_app,
+      as: :dashboard_security
 
     post "/security/verify-tfa-code", SecurityController, :verify_tfa_code,
       as: :dashboard_security

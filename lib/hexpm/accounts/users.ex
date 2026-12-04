@@ -1,7 +1,7 @@
 defmodule Hexpm.Accounts.Users do
   use Hexpm.Context
 
-  alias Hexpm.Accounts.{OptionalEmails, RecoveryCode, TFA, UserProvider}
+  alias Hexpm.Accounts.{OptionalEmails, RecoveryCode, TFA, TFAApp, UserProvider}
 
   def get(username_or_email, preload \\ [])
 
@@ -395,34 +395,70 @@ defmodule Hexpm.Accounts.Users do
     end
   end
 
-  def tfa_enable(user, secret, verification_code, audit: audit_data) do
-    if TFA.token_valid?(secret, verification_code) do
-      codes = Hexpm.Accounts.RecoveryCode.generate_set()
-
+  def tfa_add_app(user, name, secret, verification_code, audit: audit_data) do
+    with true <- TFA.token_valid?(secret, verification_code) || :error,
+         {:ok, app} <- TFAApp.build(name, secret) do
       multi =
         Multi.new()
-        |> Multi.update(
-          :user,
-          User.update_tfa(user, %{secret: secret, recovery_codes: codes})
-        )
+        |> Multi.run(:locked_user, fn _repo, _ ->
+          user = lock!(user)
+
+          if User.tfa_enabled?(user) and length(user.tfa.apps) >= TFA.max_apps(),
+            do: {:error, :too_many_apps},
+            else: {:ok, user}
+        end)
+        |> Multi.update(:user, fn %{locked_user: user} -> User.add_tfa_app(user, app) end)
         |> Multi.run(:tfa_notifications, fn _repo, %{user: user} ->
           {:ok, Hexpm.Accounts.OrganizationTFANotifications.cancel_obsolete!(user)}
         end)
-        |> audit(audit_data, "security.update", fn %{user: user} -> user end)
+        |> audit(audit_data, "security.tfa_app.add", fn %{user: user} -> {user, app} end)
 
       case Repo.transaction(multi) do
-        {:ok, %{user: user}} ->
-          user
-          |> Emails.tfa_enabled()
-          |> Mailer.deliver!()
+        {:ok, %{locked_user: previous, user: user}} ->
+          email =
+            if User.tfa_enabled?(previous),
+              do: Emails.tfa_app_added(user, app),
+              else: Emails.tfa_enabled(user)
 
+          Mailer.deliver!(email)
           {:ok, user}
 
-        {:error, _operation, changeset, _} ->
-          {:error, changeset}
+        {:error, _operation, reason, _} ->
+          {:error, reason}
       end
-    else
-      :error
+    end
+  end
+
+  def tfa_remove_app(user, app_id, audit: audit_data) do
+    multi =
+      Multi.new()
+      |> Multi.run(:locked_user, fn _repo, _ ->
+        user = lock!(user)
+        apps = if User.tfa_enabled?(user), do: user.tfa.apps, else: []
+
+        case Enum.find(apps, &(&1.id == app_id)) do
+          nil -> {:error, :not_found}
+          _app when length(apps) == 1 -> {:error, :last_app}
+          app -> {:ok, {user, app}}
+        end
+      end)
+      |> Multi.update(:user, fn %{locked_user: {user, app}} ->
+        User.remove_tfa_app(user, app.id)
+      end)
+      |> audit(audit_data, "security.tfa_app.remove", fn %{locked_user: {_, app}, user: user} ->
+        {user, app}
+      end)
+
+    case Repo.transaction(multi) do
+      {:ok, %{locked_user: {_, app}, user: user}} ->
+        user
+        |> Emails.tfa_app_removed(app)
+        |> Mailer.deliver!()
+
+        {:ok, user}
+
+      {:error, _operation, reason, _} ->
+        {:error, reason}
     end
   end
 

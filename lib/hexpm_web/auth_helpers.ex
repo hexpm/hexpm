@@ -190,7 +190,7 @@ defmodule HexpmWeb.AuthHelpers do
       check_totp_rate_limits(conn, user, increment: 0) != :ok ->
         {:error, :totp_rate_limited}
 
-      TFA.token_valid?(user.tfa.secret, otp_code) ->
+      TFA.token_valid?(user.tfa, otp_code) ->
         nil
 
       true ->

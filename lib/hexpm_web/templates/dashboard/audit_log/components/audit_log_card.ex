@@ -320,6 +320,20 @@ defmodule HexpmWeb.Dashboard.AuditLog.Components.AuditLogCard do
     "Rotated TFA recovery codes"
   end
 
+  defp humanize_action(%AuditLog{
+         action: "security.tfa_app.add",
+         params: %{"app" => %{"name" => name}}
+       }) do
+    "Added authenticator app #{name}"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "security.tfa_app.remove",
+         params: %{"app" => %{"name" => name}}
+       }) do
+    "Removed authenticator app #{name}"
+  end
+
   defp humanize_action(%AuditLog{action: "organization.create", params: %{"name" => name}}) do
     "Created organization #{name}"
   end
