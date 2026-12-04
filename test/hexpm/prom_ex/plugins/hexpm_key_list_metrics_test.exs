@@ -202,7 +202,7 @@ defmodule Hexpm.PromEx.Plugins.HexpmKeyListMetricsTest do
 
     listed = fn status ->
       %{
-        algorithm: :KEY_ALGORITHM_ECDSA_P256_SHA256,
+        algorithm: :KEY_ALGORITHM_ECDSA_P384_SHA384,
         public_key: Hexpm.Repository.SigningKey.public_key(configured),
         status: status
       }

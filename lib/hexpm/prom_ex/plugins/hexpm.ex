@@ -505,7 +505,7 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
       if key_list do
         active =
           for %{
-                algorithm: :KEY_ALGORITHM_ECDSA_P256_SHA256,
+                algorithm: :KEY_ALGORITHM_ECDSA_P384_SHA384,
                 status: :KEY_ACTIVE,
                 public_key: public_key
               } <- key_list.signing_keys,

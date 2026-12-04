@@ -7,7 +7,7 @@ defmodule Hexpm.Repository.SigningKey.Local do
 
   @impl true
   def sign(pem, bytes) do
-    :public_key.sign(bytes, :sha256, private_key(pem))
+    :public_key.sign(bytes, :sha384, private_key(pem))
   end
 
   @impl true

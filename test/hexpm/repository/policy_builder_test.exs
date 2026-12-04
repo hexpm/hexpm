@@ -93,7 +93,7 @@ defmodule Hexpm.Repository.PolicyBuilderTest do
       signing_keys =
         Enum.map(Hexpm.Repository.SigningKey.registry_keys(), fn key ->
           %{
-            algorithm: :KEY_ALGORITHM_ECDSA_P256_SHA256,
+            algorithm: :KEY_ALGORITHM_ECDSA_P384_SHA384,
             public_key: Hexpm.Repository.SigningKey.public_key(key),
             status: :KEY_ACTIVE
           }

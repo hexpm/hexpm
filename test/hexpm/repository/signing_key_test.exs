@@ -35,15 +35,15 @@ defmodule Hexpm.Repository.SigningKeyTest do
       assert pem == File.read!("test/fixtures/registry_signing_key.pem")
     end
 
-    test "signs with ECDSA P-256 SHA-256 and verifies against its public key" do
+    test "signs with ECDSA P-384 SHA-384 and verifies against its public key" do
       [signing_key] = SigningKey.registry_keys()
 
       signature = SigningKey.sign(signing_key, "registry bytes")
       public_key = decode_spki(SigningKey.public_key(signing_key))
 
-      assert {{:ECPoint, _point}, {:namedCurve, {1, 2, 840, 10045, 3, 1, 7}}} = public_key
-      assert :public_key.verify("registry bytes", :sha256, signature, public_key)
-      refute :public_key.verify("other bytes", :sha256, signature, public_key)
+      assert {{:ECPoint, _point}, {:namedCurve, {1, 3, 132, 0, 34}}} = public_key
+      assert :public_key.verify("registry bytes", :sha384, signature, public_key)
+      refute :public_key.verify("other bytes", :sha384, signature, public_key)
     end
 
     test "converts to a hex_core signing key" do
@@ -54,7 +54,7 @@ defmodule Hexpm.Repository.SigningKeyTest do
 
       assert :public_key.verify(
                "registry bytes",
-               :sha256,
+               :sha384,
                sign.("registry bytes"),
                decode_spki(der)
              )
@@ -67,9 +67,9 @@ defmodule Hexpm.Repository.SigningKeyTest do
       %{local: pem}
     end
 
-    test "signs the SHA-256 digest of the bytes", %{local: local} do
+    test "signs the SHA-384 digest of the bytes", %{local: local} do
       signature = SigningKey.Local.sign(local, "registry bytes")
-      digest = Base.encode64(:crypto.hash(:sha256, "registry bytes"))
+      digest = Base.encode64(:crypto.hash(:sha384, "registry bytes"))
 
       expect(Hexpm.HTTP.Mock, :post, fn url, headers, body, opts ->
         assert opts == [receive_timeout: 5_000]
@@ -80,7 +80,7 @@ defmodule Hexpm.Repository.SigningKeyTest do
                  {"authorization", "Bearer token"}
                ]
 
-        assert body == %{"digest" => %{"sha256" => digest}}
+        assert body == %{"digest" => %{"sha384" => digest}}
 
         {:ok, 200, [{"content-type", "application/json"}],
          %{"name" => @key_version, "signature" => Base.encode64(signature)}}
@@ -99,7 +99,7 @@ defmodule Hexpm.Repository.SigningKeyTest do
         assert headers == [{"authorization", "Bearer token"}]
 
         {:ok, 200, [{"content-type", "application/json"}],
-         %{"pem" => pem, "algorithm" => "EC_SIGN_P256_SHA256"}}
+         %{"pem" => pem, "algorithm" => "EC_SIGN_P384_SHA384"}}
       end)
 
       assert SigningKey.public_key({SigningKey.KMS, @key_version}) == der
@@ -111,7 +111,7 @@ defmodule Hexpm.Repository.SigningKeyTest do
       signature = SigningKey.Local.sign(local, "registry bytes")
 
       expect(Hexpm.HTTP.Mock, :get, fn _url, _headers, _opts ->
-        {:ok, 200, [], %{"pem" => pem, "algorithm" => "EC_SIGN_P256_SHA256"}}
+        {:ok, 200, [], %{"pem" => pem, "algorithm" => "EC_SIGN_P384_SHA384"}}
       end)
 
       expect(Hexpm.HTTP.Mock, :post, fn _url, _headers, _body, _opts ->
@@ -129,24 +129,24 @@ defmodule Hexpm.Repository.SigningKeyTest do
       pem = :public_key.pem_encode([{:SubjectPublicKeyInfo, der, :not_encrypted}])
 
       expect(Hexpm.HTTP.Mock, :get, 1, fn _url, _headers, _opts ->
-        {:ok, 200, [], %{"pem" => pem, "algorithm" => "EC_SIGN_P256_SHA256"}}
+        {:ok, 200, [], %{"pem" => pem, "algorithm" => "EC_SIGN_P384_SHA384"}}
       end)
 
       assert SigningKey.public_key({SigningKey.KMS, @key_version}) == der
       assert SigningKey.public_key({SigningKey.KMS, @key_version}) == der
     end
 
-    test "raises when the key isn't ECDSA P-256 with SHA-256", %{local: local} do
+    test "raises when the key isn't ECDSA P-384 with SHA-384", %{local: local} do
       der = SigningKey.Local.public_key(local)
       pem = :public_key.pem_encode([{:SubjectPublicKeyInfo, der, :not_encrypted}])
 
       expect(Hexpm.HTTP.Mock, :get, fn _url, _headers, _opts ->
-        {:ok, 200, [], %{"pem" => pem, "algorithm" => "RSA_SIGN_PKCS1_2048_SHA256"}}
+        {:ok, 200, [], %{"pem" => pem, "algorithm" => "EC_SIGN_P256_SHA256"}}
       end)
 
       message =
-        "KMS key #{@key_version} has algorithm RSA_SIGN_PKCS1_2048_SHA256, " <>
-          "expected EC_SIGN_P256_SHA256"
+        "KMS key #{@key_version} has algorithm EC_SIGN_P256_SHA256, " <>
+          "expected EC_SIGN_P384_SHA384"
 
       assert_raise RuntimeError, message, fn ->
         SigningKey.public_key({SigningKey.KMS, @key_version})
@@ -180,17 +180,17 @@ defmodule Hexpm.Repository.SigningKeyTest do
     test "a registry file isn't built with a signature that doesn't verify", %{local: local} do
       der = SigningKey.Local.public_key(local)
       pem = :public_key.pem_encode([{:SubjectPublicKeyInfo, der, :not_encrypted}])
-      other = :public_key.generate_key({:namedCurve, :secp256r1})
+      other = :public_key.generate_key({:namedCurve, :secp384r1})
       original = Application.get_env(:hexpm, :registry_signing_keys)
       Application.put_env(:hexpm, :registry_signing_keys, [{SigningKey.KMS, @key_version}])
       on_exit(fn -> Application.put_env(:hexpm, :registry_signing_keys, original) end)
 
       expect(Hexpm.HTTP.Mock, :get, fn _url, _headers, _opts ->
-        {:ok, 200, [], %{"pem" => pem, "algorithm" => "EC_SIGN_P256_SHA256"}}
+        {:ok, 200, [], %{"pem" => pem, "algorithm" => "EC_SIGN_P384_SHA384"}}
       end)
 
       expect(Hexpm.HTTP.Mock, :post, fn _url, _headers, %{"digest" => _digest}, _opts ->
-        signature = :public_key.sign("other bytes", :sha256, other)
+        signature = :public_key.sign("other bytes", :sha384, other)
         {:ok, 200, [], %{"signature" => Base.encode64(signature)}}
       end)
 
