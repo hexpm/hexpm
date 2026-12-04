@@ -29,6 +29,7 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
   @key_list_event [:hexpm, :registry, :key_list]
   @key_list_read_event [:hexpm, :registry, :key_list, :read]
   @signing_keys_event [:hexpm, :registry, :signing_keys]
+  @configured_signing_keys_event [:hexpm, :registry, :signing_keys, :configured]
   @key_lists [signing: "keys/signing", intermediate: "keys/intermediate"]
   @deletion_steps [:cleared, :scheduled, :reminded, :deleted, :skipped, :failed]
 
@@ -289,6 +290,14 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
                 "0 when the list wasn't there or wasn't a key list. The expiry keeps its " <>
                 "last value while this is 0."
           ),
+          last_value("hexpm.registry.signing_keys.configured",
+            event_name: @configured_signing_keys_event,
+            measurement: :count,
+            description:
+              "Signing keys this node signs registry files with, from " <>
+                "HEXPM_REGISTRY_SIGNING_KMS_KEYS. At 0 the node writes files that " <>
+                "clients verifying with the signing key list reject."
+          ),
           last_value("hexpm.registry.signing_keys.unlisted",
             event_name: @signing_keys_event,
             measurement: :unlisted,
@@ -424,12 +433,19 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
   # doesn't name a key this node signs with, and clients verify what they
   # fetch. A store that can't be reached gives no reading of that list, for
   # the same reason as the organization counts, and the gauges keep their
-  # last values. The first poll
+  # last values. The count of configured signing keys comes from the node's
+  # config and is emitted on the same poll. The first poll
   # runs while the application is starting, before the store's HTTP client is
   # up, so nothing is read until the application has started.
   @doc false
   def execute_key_list_metrics(started? \\ application_started?()) do
     if started? do
+      :telemetry.execute(
+        @configured_signing_keys_event,
+        %{count: length(Hexpm.Repository.SigningKey.registry_keys())},
+        %{}
+      )
+
       for {list, key} <- @key_lists do
         execute_key_list_metric(list, key)
       end

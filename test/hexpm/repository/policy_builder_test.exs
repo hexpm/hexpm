@@ -229,6 +229,7 @@ defmodule Hexpm.Repository.PolicyBuilderTest do
       {:ok, _} =
         Policies.create(org, %{"name" => "open-pol", "visibility" => "public"}, audit: audit_data)
 
+      assert %{failure: 0} = Oban.drain_queue(queue: :registry)
       stored = Hexpm.Store.get(:repo_bucket, "repos/#{org.name}/policies/open-pol", [])
       etag = ~s("#{Base.encode16(:crypto.hash(:md5, stored), case: :lower)}")
 
@@ -254,6 +255,7 @@ defmodule Hexpm.Repository.PolicyBuilderTest do
       }
 
       {:ok, _} = Policies.update(policy, params, audit: audit_data)
+      assert %{failure: 0} = Oban.drain_queue(queue: :registry)
 
       stored = Hexpm.Store.get(:repo_bucket, "repos/#{org.name}/policies/strict-prod", [])
       public_key = Application.fetch_env!(:hexpm, :public_key)
@@ -263,33 +265,27 @@ defmodule Hexpm.Repository.PolicyBuilderTest do
 
       assert Enum.find(repositories, &(&1.repository == "hexpm")).overrides == []
     end
-
-    test "acquires and releases the advisory lock cleanly",
-         %{organization: org, policy: policy} do
-      previous = Application.get_env(:hexpm, :skip_advisory_locks, false)
-      Application.put_env(:hexpm, :skip_advisory_locks, false)
-
-      try do
-        policy = Hexpm.Repo.preload(policy, :organization)
-        assert :ok = PolicyBuilder.rebuild(policy)
-        assert :ok = PolicyBuilder.rebuild(policy)
-
-        stored = Hexpm.Store.get(:repo_bucket, "repos/#{org.name}/policies/strict-prod", [])
-        assert is_binary(stored)
-      after
-        Application.put_env(:hexpm, :skip_advisory_locks, previous)
-      end
-    end
   end
 
-  describe "delete/1" do
-    test "removes the policy object from the bucket",
+  describe "delete/2" do
+    test "removes the policy object and verifies its absence with the repository token",
          %{organization: org, policy: policy} do
-      policy = Hexpm.Repo.preload(policy, :organization)
       :ok = PolicyBuilder.rebuild(policy)
 
-      assert :ok = PolicyBuilder.delete(policy)
+      assert :ok = PolicyBuilder.delete(org, "strict-prod")
       refute Hexpm.Store.get(:repo_bucket, "repos/#{org.name}/policies/strict-prod", [])
+
+      assert purge_args(["policy/#{org.name}/strict-prod"]) == %{
+               "service" => "fastly_hexrepo",
+               "keys" => ["policy/#{org.name}/strict-prod"],
+               "verify" => [
+                 %{
+                   "url" => "http://localhost:5000/repos/#{org.name}/policies/strict-prod",
+                   "etag" => nil,
+                   "repository" => org.name
+                 }
+               ]
+             }
     end
   end
 

@@ -20,7 +20,11 @@ defmodule Hexpm.PromEx.Plugins.HexpmKeyListMetricsTest do
 
     :telemetry.attach_many(
       {__MODULE__, ref, :status},
-      [[:hexpm, :registry, :key_list, :read], [:hexpm, :registry, :signing_keys]],
+      [
+        [:hexpm, :registry, :key_list, :read],
+        [:hexpm, :registry, :signing_keys],
+        [:hexpm, :registry, :signing_keys, :configured]
+      ],
       fn event, measurements, metadata, _config ->
         send(parent, {ref, List.last(event), measurements, metadata})
       end,
@@ -107,6 +111,7 @@ defmodule Hexpm.PromEx.Plugins.HexpmKeyListMetricsTest do
 
     assert log =~ "signing key list metric skipped: GCS GET returned status 503"
     assert log =~ "intermediate key list metric skipped"
+    assert_received {^ref, :configured, %{count: 1}, %{}}
     refute_received {^ref, _, _}
     refute_received {^ref, _, _, _}
   end
@@ -235,5 +240,33 @@ defmodule Hexpm.PromEx.Plugins.HexpmKeyListMetricsTest do
     Hexpm.Store.delete(:repo_bucket, "keys/signing")
     assert :ok = Plugin.execute_key_list_metrics()
     assert_received {^ref, :signing_keys, %{unlisted: 0}, _}
+  end
+
+  test "counts the configured signing keys", %{ref: ref} do
+    assert :ok = Plugin.execute_key_list_metrics()
+    assert_received {^ref, :configured, %{count: 1}, %{}}
+
+    put_env(:registry_signing_keys, [])
+    assert :ok = Plugin.execute_key_list_metrics()
+    assert_received {^ref, :configured, %{count: 0}, %{}}
+  end
+
+  test "exports the configured signing key count to Prometheus" do
+    [polling] =
+      Enum.filter(
+        Plugin.polling_metrics(otp_app: :hexpm),
+        &(&1.group_name == :hexpm_registry_key_list_polling_metrics)
+      )
+
+    start_supervised!(PromEx.Storage.Core.child_spec(__MODULE__.Metrics, polling.metrics))
+    put_env(:registry_signing_keys, [])
+    assert :ok = Plugin.execute_key_list_metrics()
+
+    samples =
+      __MODULE__.Metrics
+      |> PromEx.Storage.Core.scrape()
+      |> String.split("\n", trim: true)
+
+    assert "hexpm_registry_signing_keys_configured 0" in samples
   end
 end

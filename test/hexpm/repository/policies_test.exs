@@ -1,5 +1,6 @@
 defmodule Hexpm.Repository.PoliciesTest do
   use Hexpm.DataCase, async: false
+  use Oban.Testing, repo: Hexpm.RepoBase
 
   alias Hexpm.Repository.{Policies, Policy}
 
@@ -278,6 +279,34 @@ defmodule Hexpm.Repository.PoliciesTest do
       assert [log] = logs
       assert log.params["name"] == "doomed"
       assert log.organization_id == org.id
+    end
+  end
+
+  describe "publishing" do
+    test "create, update and delete enqueue the policy's job in their transaction",
+         %{organization: org, audit_data: audit_data} do
+      args = %{"organization_id" => org.id, "name" => "strict-prod"}
+
+      {:ok, %{policy: policy, publish: %Oban.Job{args: ^args, queue: "registry"}}} =
+        Policies.create(org, %{"name" => "strict-prod", "visibility" => "public"},
+          audit: audit_data
+        )
+
+      {:ok, %{policy: policy, publish: %Oban.Job{args: ^args}}} =
+        Policies.update(policy, %{"description" => "new"}, audit: audit_data)
+
+      {:ok, %{publish: %Oban.Job{args: ^args}}} = Policies.delete(policy, audit: audit_data)
+
+      assert length(all_enqueued(worker: Hexpm.Repository.PolicyWorker, args: args)) == 3
+      refute Hexpm.Store.get(:repo_bucket, "repos/#{org.name}/policies/strict-prod", [])
+    end
+
+    test "a change that fails validation enqueues nothing",
+         %{organization: org, audit_data: audit_data} do
+      {:error, :policy, _changeset, _} =
+        Policies.create(org, %{"name" => "ab", "visibility" => "public"}, audit: audit_data)
+
+      refute_enqueued(worker: Hexpm.Repository.PolicyWorker)
     end
   end
 

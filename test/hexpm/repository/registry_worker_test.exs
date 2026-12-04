@@ -356,4 +356,15 @@ defmodule Hexpm.Repository.RegistryWorkerTest do
     assert_receive {[:hexpm, :registry_builder, :build, :done], ^ref, %{count: 1},
                     %{type: :package, result: :ok}}
   end
+
+  test "retries through hours of failures before it discards the job" do
+    %Ecto.Changeset{changes: %{max_attempts: max_attempts}} = RegistryWorker.new(%{})
+
+    backoff =
+      Enum.sum_by(1..(max_attempts - 1), fn attempt ->
+        RegistryWorker.backoff(%Oban.Job{attempt: attempt, max_attempts: max_attempts})
+      end)
+
+    assert backoff >= :timer.hours(9) |> div(1000)
+  end
 end

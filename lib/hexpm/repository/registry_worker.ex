@@ -34,7 +34,11 @@ defmodule Hexpm.Repository.RegistryWorker do
   packages from building them one job at a time.
   """
 
-  use Oban.Worker, queue: :registry, max_attempts: 5
+  # Oban's default backoff waits 15 + 2^attempt seconds, plus up to 10%
+  # jitter, after a failed attempt, so 15 attempts keep a build retrying
+  # through about 9.2 to 10.1 hours of a storage or KMS outage before it is
+  # discarded.
+  use Oban.Worker, queue: :registry, max_attempts: 15
 
   import Ecto.Query, only: [dynamic: 2, from: 2]
 
@@ -45,6 +49,7 @@ defmodule Hexpm.Repository.RegistryWorker do
 
   @lock_snooze 30
   @batch 100
+  @insert_batch 1000
 
   @impl Oban.Worker
   def timeout(%Oban.Job{args: %{"type" => "full"}}), do: :timer.minutes(30)
@@ -85,9 +90,37 @@ defmodule Hexpm.Repository.RegistryWorker do
   end
 
   @doc "Enqueues a rebuild of every registry object of the repository."
-  def enqueue_full(%Repository{id: id}) do
-    insert(%{"type" => "full", "repository_id" => id}, 2)
+  def enqueue_full(%Repository{id: id}), do: id |> full_job() |> Oban.insert()
+
+  @doc """
+  Enqueues a rebuild of every registry object of every repository, inserting
+  the jobs in batches. Returns how many it enqueued.
+  """
+  def enqueue_full_all(), do: enqueue_full_all(0, 0)
+
+  defp enqueue_full_all(after_id, count) do
+    ids =
+      Repo.all(
+        from(r in Repository,
+          where: r.id > ^after_id,
+          order_by: r.id,
+          limit: @insert_batch,
+          select: r.id
+        )
+      )
+
+    case ids do
+      [] ->
+        count
+
+      ids ->
+        ids |> Enum.map(&full_job/1) |> Oban.insert_all()
+        enqueue_full_all(List.last(ids), count + length(ids))
+    end
   end
+
+  defp full_job(repository_id),
+    do: new(%{"type" => "full", "repository_id" => repository_id}, priority: 2)
 
   defp package_args(%Package{id: id}), do: %{"type" => "package", "package_id" => id}
 

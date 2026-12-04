@@ -2,7 +2,7 @@ defmodule Hexpm.Repository.Policies do
   use Hexpm.Context
   import Ecto.Query
 
-  alias Hexpm.Repository.Policy
+  alias Hexpm.Repository.{Policy, PolicyWorker}
 
   def all(organization) do
     Policy
@@ -32,8 +32,8 @@ defmodule Hexpm.Repository.Policies do
     Multi.new()
     |> Multi.insert(:policy, changeset)
     |> audit(audit_data, "policy.create", fn %{policy: policy} -> policy end)
+    |> Multi.run(:publish, &publish/2)
     |> Repo.transaction()
-    |> tap(&maybe_rebuild/1)
   end
 
   def update(%Policy{} = policy, params, audit: audit_data) do
@@ -44,8 +44,8 @@ defmodule Hexpm.Repository.Policies do
     Multi.new()
     |> Multi.update(:policy, changeset)
     |> audit(audit_data, "policy.update", fn %{policy: updated} -> updated end)
+    |> Multi.run(:publish, &publish/2)
     |> Repo.transaction()
-    |> tap(&maybe_rebuild/1)
   end
 
   # Every policy carries a tab for `hexpm` and one for the organization's own
@@ -156,13 +156,9 @@ defmodule Hexpm.Repository.Policies do
     Multi.new()
     |> Multi.delete(:policy, policy)
     |> audit(audit_data, "policy.delete", policy)
+    |> Multi.run(:publish, &publish/2)
     |> Repo.transaction()
-    |> tap(&maybe_delete/1)
   end
 
-  defp maybe_rebuild({:ok, %{policy: policy}}), do: Hexpm.Repository.PolicyBuilder.rebuild(policy)
-  defp maybe_rebuild(_), do: :ok
-
-  defp maybe_delete({:ok, %{policy: policy}}), do: Hexpm.Repository.PolicyBuilder.delete(policy)
-  defp maybe_delete(_), do: :ok
+  defp publish(_repo, %{policy: policy}), do: PolicyWorker.enqueue(policy)
 end
