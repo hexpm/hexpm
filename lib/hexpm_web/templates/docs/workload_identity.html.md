@@ -95,14 +95,13 @@ jobs:
           otp-version: '27'
           elixir-version: '1.17'
 
-      - name: Publish with Mix
+      - name: Publish
         run: |
           mix deps.get
           mix hex.publish --yes
-
-      - name: Publish with Rebar3
-        run: rebar3 hex publish --yes
 ```
+
+A Rebar3 project sets `rebar3-version` in the `setup-beam` step, adds `{project_plugins, [rebar3_hex]}` to its `rebar.config`, and runs `rebar3 hex publish --yes` in the publish step instead.
 
 A job that publishes another way exchanges the token itself, against the [token exchange API](#token-exchange-api). [Fetch token in a workflow](#fetch-token-in-a-workflow) shows that as a workflow step.
 
