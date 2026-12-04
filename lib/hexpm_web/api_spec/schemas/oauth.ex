@@ -126,7 +126,10 @@ defmodule HexpmWeb.ApiSpec.Schemas.TokenRequestClientCredentials do
     type: :object,
     properties: %{
       grant_type: %Schema{type: :string, enum: ["client_credentials"]},
-      client_id: %Schema{type: :string, description: "OAuth client identifier"},
+      client_id: %Schema{
+        type: :string,
+        description: "OAuth client identifier, shown with the session in the dashboard"
+      },
       client_secret: %Schema{
         type: :string,
         description: "Secret of a user or organization API key"
@@ -146,7 +149,7 @@ defmodule HexpmWeb.ApiSpec.Schemas.TokenRequestClientCredentials do
         description: "Name of the session shown in the dashboard"
       }
     },
-    required: [:grant_type, :client_id, :client_secret]
+    required: [:grant_type, :client_secret]
   })
 end
 
