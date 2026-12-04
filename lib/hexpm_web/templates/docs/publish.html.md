@@ -168,7 +168,7 @@ If you are publishing a package for your organization it is recommended to use a
 
 ```nohighlight
 $ mix hex.organization key acme generate --key-name publish-ci --permission api:read --permission publish:acme/mypackage
-f48ac236bca15c3271e077c15c5320c4
+hex_161c0583d97d7ddcd3e617cc8acfda4d4587f6d3
 ```
 
 Pass `--permission publish` instead to publish every package in the organization. See [keys](/docs/keys) for the other permissions and which roles can grant them.
@@ -182,7 +182,7 @@ If you use a key, give it only `publish:name` (`publish:acme/name` for an organi
 Set the key in the `HEX_API_KEY` system environment variable. To publish the package without being prompted pass the `--yes` flag:
 
 ```nohighlight
-$ HEX_API_KEY=f48ac236bca15c3271e077c15c5320c4 mix hex.publish --yes
+$ HEX_API_KEY=hex_161c0583d97d7ddcd3e617cc8acfda4d4587f6d3 mix hex.publish --yes
 ```
 
 *Note that care should be used when automating publishing because Hex can output important warnings or even recommendations on how to improve your package that will easily be missed when the process is automated.*

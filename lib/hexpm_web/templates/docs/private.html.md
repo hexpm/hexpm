@@ -50,7 +50,7 @@ Run the following command on your local machine after signing in with `mix hex.u
 
 ```nohighlight
 $ mix hex.organization key acme generate
-126d49fb3014bd26457471ebae97c625
+hex_6af82b560397892fbd50c55444f0f9d4206885fb
 ```
 
 You can also generate organizations keys on your organization's [dashboard](/dashboard). An API key, such as one in `HEX_API_KEY`, can't generate another key.
@@ -58,7 +58,7 @@ You can also generate organizations keys on your organization's [dashboard](/das
 Copy the returned key and authenticate with it on your build server, right before fetching dependencies:
 
 ```nohighlight
-$ mix hex.organization auth acme --key 126d49fb3014bd26457471ebae97c625
+$ mix hex.organization auth acme --key hex_6af82b560397892fbd50c55444f0f9d4206885fb
 ```
 
 Hex 2.6.0 and later exchange the key for a token and use that token for about 25 minutes without refreshing it, so run the command right before `mix deps.get`.
