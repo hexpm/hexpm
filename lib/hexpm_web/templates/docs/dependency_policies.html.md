@@ -183,12 +183,11 @@ If resolution fails because the policy excluded compatible versions, the solver 
 #### Inspecting the active policy
 
 ```nohighlight
-$ mix hex.policy
 $ mix hex.policy show
 $ mix hex.policy why PACKAGE
 ```
 
-`show`, which is the default, prints the policy visibility, restrictions, overrides, and effective cooldown. Hex v2.6 and later also print override comments. `why PACKAGE` or `why REPO/PACKAGE` evaluates every known version of the package and explains each policy decision.
+`show` prints the policy visibility, restrictions, overrides, and effective cooldown. Hex v2.6 and later also print override comments. `why PACKAGE` or `why REPO/PACKAGE` evaluates every known version of the package and explains each policy decision.
 
 #### Checking the lockfile
 
