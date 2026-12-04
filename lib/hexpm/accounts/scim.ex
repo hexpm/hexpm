@@ -3,9 +3,10 @@ defmodule Hexpm.Accounts.SCIM do
   The SCIM Users resource: what the provider's provisioning agent reads and
   writes through `/scim/v2/Users`.
 
-  Assignment creates membership when a verified email names an existing
-  account, and a pending invitation otherwise; deactivation removes the
-  membership or revokes the invitation. The resource rows are handles, not
+  Assignment creates membership when a verified email on one of the
+  organization's verified domains names an existing account, and a pending
+  invitation otherwise; deactivation removes the membership or revokes the
+  invitation. The resource rows are handles, not
   state: whether a person is a member is derived from `organization_users` on
   every read, so membership changed by hand shows up on the provider's next
   request. SCIM writes membership but never owns it.
@@ -17,6 +18,8 @@ defmodule Hexpm.Accounts.SCIM do
 
   use Hexpm.Context
 
+  alias Hexpm.Accounts.OrganizationDomain
+  alias Hexpm.Accounts.OrganizationDomains
   alias Hexpm.Accounts.OrganizationTFA
   alias Hexpm.Accounts.SCIM.Resource
   alias Hexpm.Accounts.SSO
@@ -78,9 +81,10 @@ defmodule Hexpm.Accounts.SCIM do
   end
 
   @doc """
-  The provider's match key. A row wins; otherwise a current member whose
-  verified email this is gets a row materialized, which is how people who
-  joined before provisioning was turned on are matched by an import.
+  The provider's match key. A row wins; otherwise a row is materialized for a
+  current member who holds this address as a verified email on one of the
+  organization's verified domains, which is how people who joined before
+  provisioning was turned on are matched by an import.
   """
   def find_by_user_name(%Connection{} = connection, user_name, audit: audit_data)
       when is_binary(user_name) do
@@ -600,9 +604,11 @@ defmodule Hexpm.Accounts.SCIM do
           {:ok, invitation} ->
             {:ok, invitation}
 
-          # `invite/4` matched a member through a username or an unverified
-          # address. A verified email never reached this branch, so binding
-          # the account here would trust exactly what the design refuses to.
+          # `invite/4` matched a member through a username, an unverified
+          # address or an address on a domain the organization hasn't
+          # verified. A verified email on a verified domain never reached this
+          # branch, so binding the account here would trust exactly what the
+          # design refuses to.
           {:error, :already_member} ->
             {:error, :unverified_member}
 
@@ -832,10 +838,15 @@ defmodule Hexpm.Accounts.SCIM do
       |> Repo.all()
       |> Map.new()
 
+    domains =
+      connection.organization
+      |> OrganizationDomains.all_verified()
+      |> MapSet.new(& &1.domain)
+
     for organization_user <- Organizations.all_members(connection.organization, user: :emails),
         organization_user.user_id not in represented do
       user = organization_user.user
-      user_name = provider_emails[user.id] || primary_email(user)
+      user_name = provider_emails[user.id] || domain_email(user, domains)
 
       if user_name do
         materialize_member(connection, user, user_name, audit_data)
@@ -847,8 +858,9 @@ defmodule Hexpm.Accounts.SCIM do
 
   # The unbound handles repair/1 can bind: one whose invitation was accepted,
   # and one whose userName is a member's address through this connection or a
-  # member's verified email. Repairing any other handle finds no member, so a
-  # listing doesn't pay for handles that name nobody in the organization.
+  # member's verified email, which repair/1 binds when its domain is verified.
+  # Repairing any other handle finds no member, so a listing doesn't pay for
+  # handles that name nobody in the organization.
   defp repairable_query(connection) do
     organization_id = connection.organization_id
 
@@ -935,11 +947,17 @@ defmodule Hexpm.Accounts.SCIM do
     resolved
   end
 
-  # Verified as well as primary: presenting an unverified address as the
-  # match key would let the handle bind to whoever typed the address first
-  # rather than whoever owns it.
-  defp primary_email(user) do
-    Enum.find_value(user.emails, fn email -> email.verified && email.primary && email.email end)
+  # A member is listed under an address the organization already knows: one on
+  # a domain it verified. Any other address is the member's own, and whether
+  # the provider sees it is the member's choice. Verified, because an
+  # unverified address as the match key would let the handle bind to whoever
+  # typed the address first rather than whoever owns it.
+  defp domain_email(user, domains) do
+    user.emails
+    |> Enum.sort_by(&(not &1.primary))
+    |> Enum.find_value(fn email ->
+      email.verified && OrganizationDomain.from_email(email.email) in domains && email.email
+    end)
   end
 
   defp insert_resource(connection, attrs, audit_data) do
@@ -989,13 +1007,16 @@ defmodule Hexpm.Accounts.SCIM do
   end
 
   # The provider's userName names an account two ways: the address the person
-  # authenticated with through this connection, and any verified email on a
-  # Hex account. The first is what reaches a member whose Hex account holds no
-  # verified copy of the work address, which is the common case for someone who
-  # signed up before the organization did and never added it.
+  # authenticated with through this connection, and a verified email on a Hex
+  # account when the organization verified the address's domain. The first is
+  # what reaches a member whose Hex account holds no verified copy of the work
+  # address, which is the common case for someone who signed up before the
+  # organization did and never added it. An address on any other domain goes
+  # through an invitation, which the account's owner can decline or block and
+  # which never tells the organization whose address it is.
   defp resolve_account(connection_id, organization_id, user_name) do
     member_by_provider_email(connection_id, organization_id, user_name) ||
-      verified_email_owner(user_name)
+      verified_email_owner(organization_id, user_name)
   end
 
   defp member_by_provider_email(connection_id, organization_id, user_name) do
@@ -1014,10 +1035,12 @@ defmodule Hexpm.Accounts.SCIM do
     )
   end
 
-  defp verified_email_owner(user_name) do
-    case Users.get_email(user_name, [:user]) do
-      %{user: %User{} = user} -> unless User.organization?(user), do: user
-      _missing -> nil
+  defp verified_email_owner(organization_id, user_name) do
+    if OrganizationDomains.verified_for_email?(%Organization{id: organization_id}, user_name) do
+      case Users.get_email(user_name, [:user]) do
+        %{user: %User{} = user} -> unless User.organization?(user), do: user
+        _missing -> nil
+      end
     end
   end
 
