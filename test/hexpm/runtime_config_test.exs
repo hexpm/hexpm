@@ -4,7 +4,6 @@ defmodule Hexpm.RuntimeConfigTest do
 
   @shared_env %{
     "HEXPM_SECRET" => "app-secret",
-    "HEXPM_SIGNING_KEY" => "signing-key",
     "HEXPM_REPO_BUCKET" => "s3,us-east-1,repo",
     "HEXPM_LOGS_BUCKET" => "gcs,logs",
     "HEXPM_AUDIT_BUCKET" => "gcs,audit",
@@ -57,6 +56,7 @@ defmodule Hexpm.RuntimeConfigTest do
 
   @worker_env Map.merge(@shared_env, %{
                 "HEXPM_MODE" => "worker",
+                "HEXPM_SIGNING_KEY" => "signing-key",
                 "HEXPM_OBAN_PERIODIC_CONCURRENCY" => "5",
                 "HEXPM_OBAN_HEAVY_CONCURRENCY" => "10",
                 "HEXPM_OBAN_REGISTRY_CONCURRENCY" => "2",
@@ -86,6 +86,17 @@ defmodule Hexpm.RuntimeConfigTest do
     config = read_runtime(Map.put(@worker_env, "HEXPM_SECRET_SCAN_NOTIFY", "true"))
 
     assert config[:hexpm][:secret_scan_notify] == true
+  end
+
+  # The registry and policy builds are jobs, so only worker pods sign.
+  test "only worker mode reads the registry signing key" do
+    assert read_runtime(@worker_env)[:hexpm][:private_key] == "signing-key"
+    web = read_runtime(Map.put(@web_env, "HEXPM_SIGNING_KEY", nil))
+    refute Keyword.has_key?(web[:hexpm], :private_key)
+
+    assert_raise System.EnvError, ~r/HEXPM_SIGNING_KEY/, fn ->
+      read_runtime(Map.put(@worker_env, "HEXPM_SIGNING_KEY", nil))
+    end
   end
 
   test "worker mode sizes each queue from its own variable" do

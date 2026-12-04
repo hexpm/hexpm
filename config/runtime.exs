@@ -62,7 +62,6 @@ if config_env() == :prod do
 
   config :hexpm,
     secret: System.fetch_env!("HEXPM_SECRET"),
-    private_key: System.fetch_env!("HEXPM_SIGNING_KEY"),
     registry_signing_keys:
       Enum.map(
         env_list.("HEXPM_REGISTRY_SIGNING_KMS_KEYS"),
@@ -230,6 +229,7 @@ if config_env() == :prod do
       ]
 
     config :hexpm,
+      private_key: System.fetch_env!("HEXPM_SIGNING_KEY"),
       docs_private_bucket: "gcs," <> System.fetch_env!("HEXPM_DOCS_PRIVATE_BUCKET"),
       preview_queue_id: System.fetch_env!("HEXPM_PREVIEW_QUEUE_ID"),
       hexdocs_queue_id: System.fetch_env!("HEXPM_DOCS_QUEUE_ID"),
