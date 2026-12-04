@@ -18,7 +18,7 @@ Security vulnerabilities should be disclosed to [security@hex.pm](mailto:securit
 For security reasons, your username cannot be changed. However, if you would like to adopt a new
 username we recommend [creating a new account](/signup).
 
-You can transfer ownership of your packages on each package's Owners tab or using the [`mix hex.owner`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Owner.html) task.
+You can transfer ownership of your packages under each package's Settings > Owners or using the [`mix hex.owner`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Owner.html) task.
 
 #### Password security
 
@@ -70,7 +70,7 @@ reserved and can never be reused by users.
 #### Can I transfer ownership of a package?
 
 Yes, if you would like to reassign ownership of a package to a different user or to another
-username, add the new owner on the package's Owners tab with "Transfer ownership" checked, or use
+username, add the new owner under the package's Settings > Owners with "Transfer ownership" checked, or use
 the [`mix hex.owner transfer`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Owner.html) task. A transfer
 makes the new owner the package's only owner and removes the package's workload identities. It
 can't be undone.
