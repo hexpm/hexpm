@@ -16,7 +16,7 @@ GitHub Actions is the only supported CI provider.
 
 `mix hex.publish` and `rebar3 hex publish` perform steps 2, 3 and 5. They exchange a token when the job runs on a supported CI provider and no Hex credential is configured, so a workflow with the `id-token: write` permission needs no further steps. Without one of these build tools, a job can run steps 2 and 3 itself against the [token exchange API](#token-exchange-api).
 
-The package must already exist. Workload identities can't create a public package or publish its first release, so do that once with a normal Hex account or key. This is the same for an organization's workload identities, which only publish public packages the organization already owns.
+A public package must already exist. Workload identities can't create a public package or publish its first release, so do that once with a normal Hex account or key. This is the same for an organization's workload identities, which can't create a public package either.
 
 Transferring a package (`mix hex.owner transfer`, or "Transfer ownership" under the package's Settings > Owners) removes its workload identities, so one that a previous owner set up can't keep publishing it. The new owners add their own. Adding or removing an owner without a transfer keeps them, and a removed owner who can still run one of their workflows on GitHub can still publish the package. Hex points this out when an owner is removed, in the confirmation under Settings > Owners and in the email to the package's owners. Removing an organization member works the same way for organization workload identities.
 

@@ -158,7 +158,7 @@ When running the command to publish a package, Hex will create a tar file of all
 
 ### Publishing from CI
 
-Prefer [Workload Identity](/docs/workload-identity), sometimes also known as "Trusted Publishing", when your CI runs on GitHub Actions. Hex exchanges a short-lived OIDC identity token for a token that can only publish the package, so you don't store a long-lived key in CI secrets. Workload identities can't create a package or publish its first release, so the package must already exist. That includes an organization's workload identities, which publish the public packages the organization already owns.
+Prefer [Workload Identity](/docs/workload-identity), sometimes also known as "Trusted Publishing", when your CI runs on GitHub Actions. Hex exchanges a short-lived OIDC identity token for a token that can only publish the package, so you don't store a long-lived key in CI secrets. Workload identities can't create a public package or publish its first release, so a public package must already exist. An organization's `write` workload identity can create packages in the organization's private repository.
 
 You can also automate publishing with a [personal key](/docs/keys#personal-keys) that has permissions to publish packages:
 
