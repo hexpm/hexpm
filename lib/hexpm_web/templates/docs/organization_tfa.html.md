@@ -1,20 +1,22 @@
 ## Organization two-factor authentication
 
-Administrators can see each member's 2FA enrollment status on the Members page and in authenticated member API responses. Other members can't see this information. The statuses are enrollment pending, enrollment overdue, and 2FA enabled.
+An organization can require every member to enable two-factor authentication (2FA) on their account.
 
 ### Scheduling enforcement
 
-An administrator with 2FA enabled on their own account can configure the policy on the Members page. Choose immediate enforcement or a transition of 1 to 30 days. The transition defaults to 14 days. The page displays the deadline in UTC. Existing organizations have enforcement disabled.
+An administrator with 2FA enabled on their own account can configure the policy on the Members page. Choose immediate enforcement or a transition of 1 to 30 days. The transition defaults to 14 days. The page displays the deadline in UTC. Enforcement is off until an administrator schedules it.
 
 Existing members retain access during the transition. After the deadline, a member without 2FA loses access to the organization. Their membership, role, package ownership, and billed seat remain. Enabling 2FA restores access immediately.
 
 You can edit the deadline during the transition. After enforcement starts, disable the policy before scheduling another transition.
 
+Administrators can see each member's 2FA enrollment status on the Members page and in authenticated member API responses. Other members can't see this information. The statuses are enrollment pending, enrollment overdue, and 2FA enabled.
+
 ### Credentials and automation
 
 The requirement applies to the account. Once 2FA is enabled, browser sessions, Hex client sessions, and personal keys reach the organization again without further steps. Credentials the organization owns aren't affected by the policy. Access to other organizations follows their own policies.
 
-API write operations continue to require a one-time code from members with 2FA enabled, as they do for every account.
+API writes made with a `mix hex.user auth` session continue to require a one-time code, as they do for every account.
 
 ### Invitations and admission
 
