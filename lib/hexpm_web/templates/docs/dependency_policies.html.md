@@ -85,7 +85,7 @@ defp project() do
 end
 ```
 
-`ignore_advisories` matches an advisory's primary ID or any alias without regard to case. `ignore_retirements` accepts a package name or a package and exact version. An unused entry produces a warning during `mix hex.audit` so stale acknowledgements can be removed.
+`ignore_advisories` matches an advisory's primary ID or any alias without regard to case. `ignore_retirements` accepts a package name or a package and exact version. An unused entry produces a warning during `mix hex.audit` so stale acknowledgements can be removed. In Hex v2.7 and later, `mix hex.audit --check-unused-ignores` fails instead.
 
 The same settings can be supplied as comma-separated environment variables. Retirement entries use `NAME` or `NAME@VERSION`.
 
@@ -96,7 +96,7 @@ $ HEX_IGNORE_RETIREMENTS=decimal,phoenix@1.0.0 mix hex.audit
 
 ### Dependency policies
 
-A dependency policy is a signed payload published by an organization admin from the organization's `Policies` dashboard. Hex applies the active policy during dependency resolution. Each policy has a tab for public `hexpm` packages and a tab for the organization's repository, so they can use different rules.
+A dependency policy is a signed payload published by an organization admin from the organization's `Policies` dashboard. Hex applies the active policy during dependency resolution. Each policy has a tab for public `hexpm` packages and a tab for the organization's repository, so they can use different rules. A public policy only has the tab for `hexpm` packages.
 
 Public policies are free on hex.pm and can be selected by any project. Private policies require a paid organization and are available only to organization members.
 
@@ -173,9 +173,13 @@ After dependency resolution, Hex prints the active policy, its cooldown contribu
 Active policy: hexpm:myorg/strict-prod
 Effective cooldown: 14d (hexpm:myorg/strict-prod)
 Policy hid 7 candidate versions:
-  phoenix 1.8.1 - cooldown 14d; eligible 2026-06-18
-  plug 1.18.0 - advisory >= high
-  ...and 5 more - run `mix hex.policy why plug`
+  phoenix 1.8.1 — cooldown 14d; eligible 2026-06-18
+  plug 1.18.0 — advisory ≥ high
+  plug 1.17.0 — advisory ≥ high
+  plug 1.16.1 — advisory ≥ high
+  plug 1.16.0 — advisory ≥ high
+  plug 1.15.3 — advisory ≥ high
+  ...and 1 more — run `mix hex.policy why plug`
 ```
 
 If resolution fails because the policy excluded compatible versions, the solver error includes the relevant policy reasons.
@@ -216,4 +220,4 @@ An empty `HEX_POLICY_ENFORCE_LOCK` disables the check for one invocation. The se
 
 #### Caching and failures
 
-Hex fails the command when the `policy` or `policy_enforce_lock` configuration is malformed or the active policy can't be loaded. In Hex v2.6 and later, every error the policy causes ends with how to run a single command without it, by setting `HEX_POLICY` to an empty value. If refreshing a policy fails and a previously fetched copy is cached, Hex reports the refresh failure and uses the cached copy. Without a cached copy, resolution aborts. Offline mode uses the cached copy.
+Hex fails the command when the `policy` or `policy_enforce_lock` configuration is malformed or the active policy can't be loaded. In Hex v2.6 and later, every error the policy causes ends with how to run a single command without it, by setting `HEX_POLICY` to an empty value. If refreshing a policy fails and a previously fetched copy is cached, Hex reports the refresh failure and uses the cached copy. Without a cached copy, resolution aborts. Offline mode uses the cached copy. `mix hex.audit --policy` and `--policy-overrides` don't fall back to the cached copy and fail instead; set `HEX_OFFLINE=1` to audit against it.
