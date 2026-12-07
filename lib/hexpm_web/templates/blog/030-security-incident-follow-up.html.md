@@ -45,7 +45,13 @@ The old design had one long-lived key, stored where the web servers could read i
 * **Clients learn the signing keys from a signed list.** We can add or revoke a signing key by publishing a new list, without a client release. The list expires 30 days after it's signed and is signed again every week.
 * **The list is signed by a second key, and that one by root keys kept offline** on hardware tokens. Only the root keys are built into clients.
 
-To use it, update to Hex 2.8.0 with `mix local.hex --force`. rebar3 and Gleam don't have a release with the new design yet. Until they do, the registry is also signed with the old key, which they and older versions of Hex verify with. We expect those releases shortly, and the old key stops signing one month after they are out. We will update this post when they are.
+To use it, update your client:
+
+* **Hex.** Update to 2.8.0 with `mix local.hex --force`.
+* **rebar3.** Update to 3.28.1. If you installed rebar3 with `rebar3 local install`, run `rebar3 local upgrade`. Otherwise replace your `rebar3` file with the one from [the 3.28.1 release](https://github.com/erlang/rebar3/releases/tag/3.28.1), or update it through your package manager.
+* **Gleam.** There is no release with the new design yet. We expect one shortly and will update this post when it is out.
+
+Until then the registry is also signed with the old key, which Gleam and older versions of Hex and rebar3 verify with. The old key stops signing one month after the Gleam release.
 
 ### What else we have improved
 
