@@ -43,17 +43,6 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
       assert result =~ "Add Authenticator App"
     end
 
-    test "shows an incorrect code under the code field", c do
-      result =
-        build_conn()
-        |> test_login(c.user)
-        |> put_session(:tfa_setup_secret, Hexpm.Accounts.TFA.generate_secret())
-        |> get("/dashboard/security?tfa_error=invalid_code")
-        |> response(200)
-
-      assert result =~ "Incorrect code, enter the current code from your app"
-    end
-
     test "titles the setup modal for adding an app when 2FA is enabled", c do
       result =
         build_conn()
@@ -570,14 +559,15 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
         |> test_login(user)
         |> put_session(:tfa_setup_secret, secret)
         |> post("/dashboard/security/verify-tfa-code", %{
-          "name" => "Phone",
+          "name" => "Backup phone",
           "verification_code" => "000000"
         })
 
-      assert redirected_to(conn) == "/dashboard/security?tfa_error=invalid_code"
-
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
-               "Your verification code was incorrect. Please try again."
+      result = html_response(conn, 400)
+      assert result =~ "Incorrect code, enter the current code from your app"
+      assert result =~ ~s(value="Backup phone")
+      assert result =~ secret
+      assert get_session(conn, :tfa_setup_secret) == secret
 
       updated_user = Hexpm.Repo.get(Hexpm.Accounts.User, user.id)
       refute Hexpm.Accounts.User.tfa_enabled?(updated_user)

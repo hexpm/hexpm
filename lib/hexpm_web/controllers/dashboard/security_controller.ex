@@ -9,19 +9,10 @@ defmodule HexpmWeb.Dashboard.SecurityController do
   def index(conn, params) do
     user = conn.assigns.current_user
     conn = put_tfa_return(conn, user, params["return"])
-    tfa_error = params["tfa_error"]
     show_modal = params["show_tfa_modal"]
     tfa_secret = get_session(conn, :tfa_setup_secret)
 
     cond do
-      # TFA error - reopen modal with error
-      tfa_error == "invalid_code" and tfa_secret ->
-        conn
-        |> assign(:show_tfa_modal, true)
-        |> assign(:tfa_error, "invalid_code")
-        |> assign(:tfa_secret, tfa_secret)
-        |> render_index(User.update_password(user, %{}))
-
       # User clicked "Enable" OR "Add authenticator app" - show modal for setup
       show_modal == "true" and tfa_secret ->
         conn
@@ -130,8 +121,12 @@ defmodule HexpmWeb.Dashboard.SecurityController do
 
         :error ->
           conn
-          |> put_flash(:error, "Your verification code was incorrect. Please try again.")
-          |> redirect(to: ~p"/dashboard/security?tfa_error=invalid_code")
+          |> put_status(400)
+          |> assign(:show_tfa_modal, true)
+          |> assign(:tfa_error, "invalid_code")
+          |> assign(:tfa_name, params["name"])
+          |> assign(:tfa_secret, secret)
+          |> render_index(User.update_password(user, %{}))
 
         {:error, :too_many_apps} ->
           conn
