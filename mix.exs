@@ -61,7 +61,7 @@ defmodule Hexpm.MixProject do
       {:geolix, "~> 2.0"},
       {:geolix_adapter_mmdb2, "~> 0.6"},
       {:goth, "~> 1.4"},
-      {:hex_core, "~> 0.18", hex_core_opts()},
+      {:hex_core, "~> 0.22.0", hex_core_opts()},
       {:secret_scan, "~> 0.1"},
       {:joken, "~> 2.6"},
       {:lasso, "~> 0.1.4", only: :test},
@@ -69,7 +69,7 @@ defmodule Hexpm.MixProject do
       {:logger_json, "~> 7.0"},
       {:git_diff,
        github: "ericmj/git_diff", ref: "d47473d661ff0073ce4080ae04db1a439d78a62b", depth: 1},
-      {:mdex, "~> 0.14"},
+      {:mdex, "~> 0.15"},
       {:mdex_gfm, "~> 0.1"},
       {:lumis, "~> 0.10"},
       {:lumis_wasm_bash, "~> 0.26.0"},
@@ -168,9 +168,7 @@ defmodule Hexpm.MixProject do
     if path = System.get_env("HEX_CORE_PATH") do
       [path: path]
     else
-      # TODO: revert to the published `{:hex_core, "~> 0.19"}` dependency once a
-      # hex_core release ships the per-repository policy model
-      [github: "hexpm/hex_core", depth: 1]
+      []
     end
   end
 
