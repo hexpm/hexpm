@@ -10,7 +10,7 @@ In short: the requests came from a security researcher's AI agent, which was mea
 
 On November 23 at 19:07 UTC, 51 minutes after the first exploit request, we received a vulnerability report from a security researcher describing the same bug. The report said no payload had been sent to hex.pm. We asked whether the attacking address was theirs. The next day they confirmed that it was: an AI agent they were running to prepare the proof of concept for the report had run it against hex.pm, from a server they rent. They later confirmed that the second address in our logs was their own internet connection.
 
-They have cooperated since then. They sent us the command journal and shell history of the server the agent used, its login records for the hour of the incident, the log of the agent's tool calls, and the script it used to download packages. We aren't naming them.
+They have cooperated since then. They sent us the command journal and shell history of the server the agent used, its login records for the hour of the incident, the log of the agent's tool calls, and the script it used to download packages.
 
 ### What the agent did
 
