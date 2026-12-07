@@ -113,7 +113,7 @@ defmodule HexpmWeb.ConnCase do
     |> Plug.Conn.put_req_header("authorization", "Bearer #{token.access_token}")
     |> Plug.Conn.put_req_header(
       "x-hex-otp",
-      Hexpm.Accounts.TFA.time_based_token(user.tfa.secret)
+      Hexpm.Accounts.TFA.time_based_token(hd(user.tfa.apps).secret)
     )
   end
 

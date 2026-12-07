@@ -482,12 +482,46 @@ defmodule HexpmWeb.API.KeyControllerTest do
       conn =
         build_conn()
         |> put_req_header("authorization", "Bearer #{token.access_token}")
-        |> put_req_header("x-hex-otp", TFA.time_based_token(user.tfa.secret))
+        |> put_req_header("x-hex-otp", TFA.time_based_token(hd(user.tfa.apps).secret))
         |> delete("/api/keys")
 
       assert json_response(conn, 200) == nil
       assert Key.revoked?(Repo.get!(Key, own_key.id))
       refute Key.revoked?(Repo.get!(Key, other_key.id))
+    end
+
+    test "with an OAuth token accepts a code from any authenticator app" do
+      user = insert(:user_with_tfa)
+      [first_app] = user.tfa.apps
+      secret = TFA.generate_secret()
+      code = TFA.time_based_token(secret)
+      audit = test_audit_data(user)
+
+      {:ok, user} =
+        Hexpm.Accounts.Users.tfa_add_app(user, "Backup phone", secret, code, audit: audit)
+
+      token = oauth_token(user, ["api:write"])
+
+      for app_secret <- [first_app.secret, secret] do
+        conn =
+          build_conn()
+          |> put_req_header("authorization", "Bearer #{token.access_token}")
+          |> put_req_header("x-hex-otp", TFA.time_based_token(app_secret))
+          |> delete("/api/keys")
+
+        assert json_response(conn, 200) == nil
+      end
+
+      {:ok, _user} =
+        Hexpm.Accounts.Users.tfa_remove_app(user, first_app.id, audit: audit)
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token.access_token}")
+        |> put_req_header("x-hex-otp", TFA.time_based_token(first_app.secret))
+        |> delete("/api/keys")
+
+      assert json_response(conn, 401)["message"] == "Invalid two-factor authentication code"
     end
 
     test "revoking all keys sends a single consolidated notification", c do

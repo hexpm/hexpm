@@ -2300,7 +2300,12 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
         user
         |> Ecto.Changeset.change()
         |> Ecto.Changeset.put_embed(:tfa, %Hexpm.Accounts.TFA{
-          secret: Hexpm.Accounts.TFA.generate_secret()
+          apps: [
+            %Hexpm.Accounts.TFAApp{
+              name: "Authenticator app",
+              secret: Hexpm.Accounts.TFA.generate_secret()
+            }
+          ]
         })
         |> Hexpm.Repo.update!()
 
@@ -2324,7 +2329,7 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
       user_with_tfa: user,
       meta: meta
     } do
-      totp_code = Hexpm.Accounts.TFA.time_based_token(user.tfa.secret)
+      totp_code = Hexpm.Accounts.TFA.time_based_token(hd(user.tfa.apps).secret)
 
       conn =
         build_conn()
@@ -2400,7 +2405,7 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
       for _ <- 1..5, do: json_response(publish.("000000"), 401)
       json_response(publish.("000000"), 429)
 
-      conn = publish.(Hexpm.Accounts.TFA.time_based_token(user.tfa.secret))
+      conn = publish.(Hexpm.Accounts.TFA.time_based_token(hd(user.tfa.apps).secret))
 
       assert json_response(conn, 429)["message"] =~
                "Too many failed two-factor authentication attempts"
@@ -2465,7 +2470,12 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
         user
         |> Ecto.Changeset.change()
         |> Ecto.Changeset.put_embed(:tfa, %Hexpm.Accounts.TFA{
-          secret: Hexpm.Accounts.TFA.generate_secret()
+          apps: [
+            %Hexpm.Accounts.TFAApp{
+              name: "Authenticator app",
+              secret: Hexpm.Accounts.TFA.generate_secret()
+            }
+          ]
         })
         |> Hexpm.Repo.update!()
 

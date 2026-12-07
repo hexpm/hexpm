@@ -317,6 +317,24 @@ defmodule Hexpm.Emails do
     |> render_body(:tfa_enabled)
   end
 
+  def tfa_app_added(user, app) do
+    base_email(:tfa_app_added)
+    |> email_to(user)
+    |> subject("Hex.pm - An authenticator app was added to your account")
+    |> assign(:username, user.username)
+    |> assign(:app_name, app.name)
+    |> render_body(:tfa_app_added)
+  end
+
+  def tfa_app_removed(user, app) do
+    base_email(:tfa_app_removed)
+    |> email_to(user)
+    |> subject("Hex.pm - An authenticator app was removed from your account")
+    |> assign(:username, user.username)
+    |> assign(:app_name, app.name)
+    |> render_body(:tfa_app_removed)
+  end
+
   def tfa_disabled(user) do
     base_email(:tfa_disabled)
     |> email_to(user)

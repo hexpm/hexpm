@@ -282,12 +282,22 @@ defmodule Hexpm.Accounts.User do
 
   def organization?(user), do: user.organization_id != nil
 
-  def tfa_enabled?(%{tfa: %{secret: secret}}) when is_binary(secret), do: true
+  def tfa_enabled?(%{tfa: %{apps: [_ | _]}}), do: true
   def tfa_enabled?(_), do: false
 
   def update_tfa(user, changes) do
-    current_tfa = user.tfa || %{}
+    current_tfa = user.tfa || %TFA{}
     put_embed(change(user, %{}), :tfa, Map.merge(current_tfa, changes))
+  end
+
+  def add_tfa_app(%User{} = user, app) do
+    if tfa_enabled?(user),
+      do: update_tfa(user, %{apps: user.tfa.apps ++ [app]}),
+      else: update_tfa(user, %{apps: [app], recovery_codes: RecoveryCode.generate_set()})
+  end
+
+  def remove_tfa_app(%User{tfa: tfa} = user, app_id) do
+    update_tfa(user, %{apps: Enum.reject(tfa.apps, &(&1.id == app_id))})
   end
 
   def clear_tfa(user) do
@@ -300,7 +310,7 @@ defmodule Hexpm.Accounts.User do
   end
 
   def rotate_recovery_codes(user) do
-    codes = Hexpm.Accounts.RecoveryCode.generate_set()
+    codes = RecoveryCode.generate_set()
     update_tfa(user, %{recovery_codes: codes})
   end
 

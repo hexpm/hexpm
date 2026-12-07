@@ -182,7 +182,7 @@ defmodule HexpmWeb.SudoControllerTest do
   describe "POST /sudo with 2FA code" do
     test "verifies correct 2FA code and sets sudo" do
       user = insert(:user_with_tfa)
-      code = Hexpm.Accounts.TFA.time_based_token(user.tfa.secret)
+      code = Hexpm.Accounts.TFA.time_based_token(hd(user.tfa.apps).secret)
 
       conn =
         build_conn()

@@ -18,7 +18,7 @@ defmodule HexpmWeb.TFAAuthController do
   end
 
   defp verify_code(conn, user, session_data, code) do
-    if Hexpm.Accounts.TFA.token_valid?(user.tfa.secret, code) do
+    if Hexpm.Accounts.TFA.token_valid?(user.tfa, code) do
       conn
       |> delete_session("tfa_user_id")
       |> start_session_internal(user)

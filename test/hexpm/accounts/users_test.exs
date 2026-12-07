@@ -237,6 +237,49 @@ defmodule Hexpm.Accounts.UsersTest do
     assert %{optional_emails: _} = errors_on(changeset)
   end
 
+  describe "tfa_add_app/5" do
+    test "creates recovery codes when the user has no authenticator apps" do
+      user = insert(:user, tfa: %Hexpm.Accounts.TFA{apps: [], recovery_codes: []})
+      secret = Hexpm.Accounts.TFA.generate_secret()
+      code = Hexpm.Accounts.TFA.time_based_token(secret)
+
+      audit = %{user: user, user_agent: "TEST", remote_ip: "127.0.0.1", auth_credential: nil}
+      assert {:ok, user} = Users.tfa_add_app(user, "Phone", secret, code, audit: audit)
+
+      assert [%{name: "Phone", secret: ^secret}] = user.tfa.apps
+      assert length(user.tfa.recovery_codes) == 10
+    end
+
+    test "refuses a secret that is already one of the user's apps" do
+      user = insert(:user_with_tfa)
+      secret = Hexpm.Accounts.TFA.generate_secret()
+      code = Hexpm.Accounts.TFA.time_based_token(secret)
+      audit = %{user: user, user_agent: "TEST", remote_ip: "127.0.0.1", auth_credential: nil}
+
+      assert {:ok, added} = Users.tfa_add_app(user, "Phone", secret, code, audit: audit)
+
+      assert {:error, :already_added} =
+               Users.tfa_add_app(user, "Phone", secret, code, audit: audit)
+
+      assert Repo.get!(User, user.id).tfa.apps == added.tfa.apps
+      assert length(added.tfa.apps) == 2
+    end
+  end
+
+  test "signup ignores authenticator apps in the params" do
+    params = %{
+      "username" => Hexpm.Fake.sequence(:username),
+      "password" => "hunter42hunter42",
+      "emails" => [%{"email" => Hexpm.Fake.sequence(:email)}],
+      "tfa" => %{"apps" => [%{"name" => "Phone", "secret" => "OZIH4PZP53MCYZ6Z"}]}
+    }
+
+    audit = %{user: nil, user_agent: "TEST", remote_ip: "127.0.0.1", auth_credential: nil}
+
+    assert {:ok, user} = Users.add(params, audit: audit)
+    refute User.tfa_enabled?(Repo.get!(User, user.id))
+  end
+
   describe "add/2 with reserved username" do
     test "rejects a username in reserved_usernames" do
       Repo.insert!(%Hexpm.Accounts.ReservedUsername{name: "graveyard"})

@@ -65,7 +65,7 @@ defmodule HexpmWeb.TFAAuthControllerTest do
     end
 
     test "with valid token", c do
-      token = Hexpm.Accounts.TFA.time_based_token(c.user.tfa.secret)
+      token = Hexpm.Accounts.TFA.time_based_token(hd(c.user.tfa.apps).secret)
 
       conn =
         build_conn()
@@ -76,6 +76,31 @@ defmodule HexpmWeb.TFAAuthControllerTest do
           "at" => NaiveDateTime.to_iso8601(NaiveDateTime.utc_now())
         })
         |> post("/tfa", %{"code" => token})
+
+      assert redirected_to(conn) == "/"
+    end
+
+    test "with a valid token from any authenticator app", c do
+      secret = Hexpm.Accounts.TFA.generate_secret()
+
+      {:ok, user} =
+        Hexpm.Accounts.Users.tfa_add_app(
+          c.user,
+          "Backup phone",
+          secret,
+          Hexpm.Accounts.TFA.time_based_token(secret),
+          audit: test_audit_data(c.user)
+        )
+
+      conn =
+        build_conn()
+        |> init_test_session(%{})
+        |> put_session("tfa_user_id", %{
+          "uid" => user.id,
+          "return" => "/",
+          "at" => NaiveDateTime.to_iso8601(NaiveDateTime.utc_now())
+        })
+        |> post("/tfa", %{"code" => Hexpm.Accounts.TFA.time_based_token(secret)})
 
       assert redirected_to(conn) == "/"
     end
@@ -95,7 +120,7 @@ defmodule HexpmWeb.TFAAuthControllerTest do
           {"delete", "/dashboard\d"}
         ] do
       test "with valid token and #{label} return falls back to user profile", c do
-        token = Hexpm.Accounts.TFA.time_based_token(c.user.tfa.secret)
+        token = Hexpm.Accounts.TFA.time_based_token(hd(c.user.tfa.apps).secret)
 
         conn =
           build_conn()
@@ -143,7 +168,7 @@ defmodule HexpmWeb.TFAAuthControllerTest do
         HexpmWeb.Plugs.Attack.tfa_user_throttle(c.user.id)
       end)
 
-      token = Hexpm.Accounts.TFA.time_based_token(c.user.tfa.secret)
+      token = Hexpm.Accounts.TFA.time_based_token(hd(c.user.tfa.apps).secret)
 
       conn =
         build_conn()
