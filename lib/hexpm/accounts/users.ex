@@ -402,10 +402,13 @@ defmodule Hexpm.Accounts.Users do
         Multi.new()
         |> Multi.run(:locked_user, fn _repo, _ ->
           user = lock!(user)
+          apps = if User.tfa_enabled?(user), do: user.tfa.apps, else: []
 
-          if User.tfa_enabled?(user) and length(user.tfa.apps) >= TFA.max_apps(),
-            do: {:error, :too_many_apps},
-            else: {:ok, user}
+          cond do
+            Enum.any?(apps, &(&1.secret == secret)) -> {:error, :already_added}
+            length(apps) >= TFA.max_apps() -> {:error, :too_many_apps}
+            true -> {:ok, user}
+          end
         end)
         |> Multi.update(:user, fn %{locked_user: user} -> User.add_tfa_app(user, app) end)
         |> Multi.run(:tfa_notifications, fn _repo, %{user: user} ->

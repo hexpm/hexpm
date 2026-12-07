@@ -632,6 +632,28 @@ defmodule HexpmWeb.Dashboard.SecurityControllerTest do
                )
     end
 
+    test "a repeated submit adds the app once", c do
+      secret = Hexpm.Accounts.TFA.generate_secret()
+
+      params = %{
+        "name" => "Backup phone",
+        "verification_code" => Hexpm.Accounts.TFA.time_based_token(secret)
+      }
+
+      for _ <- 1..2 do
+        conn =
+          build_conn()
+          |> test_login(c.user)
+          |> put_session(:tfa_setup_secret, secret)
+          |> post("/dashboard/security/verify-tfa-code", params)
+
+        assert redirected_to(conn) == "/dashboard/security"
+        assert Phoenix.Flash.get(conn.assigns.flash, :info) == "Authenticator app has been added."
+      end
+
+      assert [_, %{secret: ^secret}] = Hexpm.Repo.get(Hexpm.Accounts.User, c.user.id).tfa.apps
+    end
+
     test "fails with a blank app name", c do
       secret = Hexpm.Accounts.TFA.generate_secret()
       token = Hexpm.Accounts.TFA.time_based_token(secret)

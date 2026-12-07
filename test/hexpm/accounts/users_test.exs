@@ -249,6 +249,21 @@ defmodule Hexpm.Accounts.UsersTest do
       assert [%{name: "Phone", secret: ^secret}] = user.tfa.apps
       assert length(user.tfa.recovery_codes) == 10
     end
+
+    test "refuses a secret that is already one of the user's apps" do
+      user = insert(:user_with_tfa)
+      secret = Hexpm.Accounts.TFA.generate_secret()
+      code = Hexpm.Accounts.TFA.time_based_token(secret)
+      audit = %{user: user, user_agent: "TEST", remote_ip: "127.0.0.1", auth_credential: nil}
+
+      assert {:ok, added} = Users.tfa_add_app(user, "Phone", secret, code, audit: audit)
+
+      assert {:error, :already_added} =
+               Users.tfa_add_app(user, "Phone", secret, code, audit: audit)
+
+      assert Repo.get!(User, user.id).tfa.apps == added.tfa.apps
+      assert length(added.tfa.apps) == 2
+    end
   end
 
   test "signup ignores authenticator apps in the params" do

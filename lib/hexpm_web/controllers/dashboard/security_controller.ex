@@ -106,18 +106,10 @@ defmodule HexpmWeb.Dashboard.SecurityController do
              audit: audit_data(conn)
            ) do
         {:ok, _user} ->
-          return_to = get_session(conn, :tfa_return_to) || ~p"/dashboard/security"
+          tfa_app_added(conn, user)
 
-          message =
-            if User.tfa_enabled?(user),
-              do: "Authenticator app has been added.",
-              else: "Two-factor authentication has been enabled."
-
-          conn
-          |> delete_session(:tfa_return_to)
-          |> delete_session(:tfa_setup_secret)
-          |> put_flash(:info, message)
-          |> redirect(to: return_to)
+        {:error, :already_added} ->
+          tfa_app_added(conn, user)
 
         :error ->
           conn
@@ -154,6 +146,21 @@ defmodule HexpmWeb.Dashboard.SecurityController do
       |> put_flash(:error, "Two-factor authentication setup has not been started.")
       |> redirect(to: ~p"/dashboard/security")
     end
+  end
+
+  defp tfa_app_added(conn, user) do
+    return_to = get_session(conn, :tfa_return_to) || ~p"/dashboard/security"
+
+    message =
+      if User.tfa_enabled?(user),
+        do: "Authenticator app has been added.",
+        else: "Two-factor authentication has been enabled."
+
+    conn
+    |> delete_session(:tfa_return_to)
+    |> delete_session(:tfa_setup_secret)
+    |> put_flash(:info, message)
+    |> redirect(to: return_to)
   end
 
   def remove_tfa_app(conn, %{"id" => id}) do
