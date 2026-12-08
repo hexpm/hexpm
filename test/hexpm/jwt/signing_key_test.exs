@@ -29,10 +29,10 @@ defmodule Hexpm.JWT.SigningKeyTest do
   def auth_headers, do: [{"authorization", "Bearer token"}]
 
   describe "sign_token/3" do
-    test "signs with ES256 so the public key verifies the token" do
+    test "signs with ES384 so the public key verifies the token" do
       token = SigningKey.sign_token(SigningKey.jwt_key(), @claims)
 
-      assert header(token) == %{"alg" => "ES256", "typ" => "JWT"}
+      assert header(token) == %{"alg" => "ES384", "typ" => "JWT"}
       assert {:ok, @claims} = Joken.Signer.verify(token, public_key_signer())
     end
 
@@ -40,7 +40,7 @@ defmodule Hexpm.JWT.SigningKeyTest do
       token =
         SigningKey.sign_token(SigningKey.jwt_key(), @claims, %{"typ" => "at+jwt", "kid" => "a"})
 
-      assert header(token) == %{"alg" => "ES256", "typ" => "at+jwt", "kid" => "a"}
+      assert header(token) == %{"alg" => "ES384", "typ" => "at+jwt", "kid" => "a"}
       assert {:ok, @claims} = Joken.Signer.verify(token, public_key_signer())
     end
 
@@ -57,12 +57,12 @@ defmodule Hexpm.JWT.SigningKeyTest do
                  {"authorization", "Bearer token"}
                ]
 
-        assert %{"digest" => %{"sha256" => digest}} = body
+        assert %{"digest" => %{"sha384" => digest}} = body
         send(test, {:digest, Base.decode64!(digest)})
 
         # KMS signs the digest it's given, so the local key signs the same
         # digest here.
-        signature = :public_key.sign({:digest, Base.decode64!(digest)}, :sha256, private_key(pem))
+        signature = :public_key.sign({:digest, Base.decode64!(digest)}, :sha384, private_key(pem))
         {:ok, 200, [], %{"name" => @key_version, "signature" => Base.encode64(signature)}}
       end)
 
@@ -70,7 +70,7 @@ defmodule Hexpm.JWT.SigningKeyTest do
 
       [header, payload, _signature] = String.split(token, ".")
       assert_received {:digest, digest}
-      assert digest == :crypto.hash(:sha256, header <> "." <> payload)
+      assert digest == :crypto.hash(:sha384, header <> "." <> payload)
       assert {:ok, @claims} = Joken.Signer.verify(token, public_key_signer())
     end
 
@@ -86,38 +86,37 @@ defmodule Hexpm.JWT.SigningKeyTest do
   end
 
   describe "der_to_raw/1" do
-    test "pads r and s to 32 bytes each" do
+    test "pads r and s to 48 bytes each" do
       r = 1
       s = 0xFF
 
       der = :public_key.der_encode(:"ECDSA-Sig-Value", {:"ECDSA-Sig-Value", r, s})
 
       assert SigningKey.der_to_raw(der) ==
-               <<0::size(31)-unit(8), 1, 0::size(31)-unit(8), 0xFF>>
+               <<0::size(47)-unit(8), 1, 0::size(47)-unit(8), 0xFF>>
     end
 
     test "drops the sign byte DER puts before an integer with its high bit set" do
-      r = 0x80 * Integer.pow(256, 31)
-      s = Integer.pow(256, 32) - 1
+      r = 0x80 * Integer.pow(256, 47)
+      s = Integer.pow(256, 48) - 1
 
       der = :public_key.der_encode(:"ECDSA-Sig-Value", {:"ECDSA-Sig-Value", r, s})
-      # Both integers take 33 bytes in DER: 0x00 and then the 32 bytes.
-      assert byte_size(der) == 2 + 2 * (2 + 33)
+      # Both integers take 49 bytes in DER: 0x00 and then the 48 bytes.
+      assert byte_size(der) == 2 + 2 * (2 + 49)
 
       assert SigningKey.der_to_raw(der) ==
-               <<0x80, 0::size(31)-unit(8)>> <> :binary.copy(<<0xFF>>, 32)
+               <<0x80, 0::size(47)-unit(8)>> <> :binary.copy(<<0xFF>>, 48)
     end
   end
 
   describe "OAuth JWT verification" do
     test "accepts a token signed by any of the public keys" do
-      other = :public_key.generate_key({:namedCurve, :secp256r1})
-      other_pem = :public_key.pem_encode([:public_key.pem_entry_encode(:ECPrivateKey, other)])
+      other = :public_key.generate_key({:namedCurve, :secp384r1})
       test_public_keys = Application.fetch_env!(:hexpm, :jwt_public_keys)
 
       {:ok, token, _jti} = JWT.generate_access_token("testuser", "user", ["api"])
 
-      Application.put_env(:hexpm, :jwt_signing_key, {SigningKey.Local, other_pem})
+      Application.put_env(:hexpm, :jwt_signing_key, {SigningKey.Local, private_key_pem(other)})
       {:ok, other_token, _jti} = JWT.generate_access_token("testuser", "user", ["api"])
 
       assert {:error, :signature_error} = JWT.verify_and_decode(other_token)
@@ -128,6 +127,39 @@ defmodule Hexpm.JWT.SigningKeyTest do
       assert {:ok, %{"sub" => "user:testuser"}} = JWT.verify_and_decode(token)
       assert {:ok, %{"sub" => "user:testuser"}} = JWT.verify_and_decode(other_token)
       assert {:ok, %{"sub" => "user:testuser"}} = JWT.verify_signature(other_token)
+    end
+
+    test "accepts an ES256 token signed by a P-256 key in the public keys" do
+      p256 = :public_key.generate_key({:namedCurve, :secp256r1})
+      signer = Joken.Signer.create("ES256", %{"pem" => private_key_pem(p256)})
+      {:ok, token, _claims} = JWT.generate_and_sign(%{"sub" => "user:testuser"}, signer)
+      test_public_keys = Application.fetch_env!(:hexpm, :jwt_public_keys)
+
+      assert {:error, :signature_error} = JWT.verify_and_decode(token)
+
+      Application.put_env(:hexpm, :jwt_public_keys, test_public_keys <> public_key_pem(p256))
+
+      assert header(token)["alg"] == "ES256"
+      assert {:ok, %{"sub" => "user:testuser"}} = JWT.verify_and_decode(token)
+      assert {:ok, %{"sub" => "user:testuser"}} = JWT.verify_signature(token)
+    end
+
+    test "refuses a token labelled ES256 signed by a P-384 key in the public keys" do
+      {SigningKey.Local, pem} = SigningKey.jwt_key()
+      token = sign_as("ES256", private_key(pem), :sha384, 48)
+
+      assert {:error, :signature_error} = JWT.verify_and_decode(token)
+      assert {:error, :signature_error} = JWT.verify_signature(token)
+    end
+
+    test "refuses a token labelled ES384 signed by a P-256 key in the public keys" do
+      p256 = :public_key.generate_key({:namedCurve, :secp256r1})
+      test_public_keys = Application.fetch_env!(:hexpm, :jwt_public_keys)
+      Application.put_env(:hexpm, :jwt_public_keys, test_public_keys <> public_key_pem(p256))
+      token = sign_as("ES384", p256, :sha256, 32)
+
+      assert {:error, :signature_error} = JWT.verify_and_decode(token)
+      assert {:error, :signature_error} = JWT.verify_signature(token)
     end
 
     test "reports a failed claim of a token a public key verifies" do
@@ -144,7 +176,25 @@ defmodule Hexpm.JWT.SigningKeyTest do
   end
 
   defp public_key_signer() do
-    Joken.Signer.create("ES256", %{"pem" => Application.fetch_env!(:hexpm, :jwt_public_keys)})
+    Joken.Signer.create("ES384", %{"pem" => Application.fetch_env!(:hexpm, :jwt_public_keys)})
+  end
+
+  # A token whose header names `alg`, signed with the key's own digest and
+  # signature size, so only the algorithm in the header is wrong for the key.
+  defp sign_as(alg, key, digest, size) do
+    {:ok, claims} = JWT.generate_claims(%{"sub" => "user:testuser"})
+    header = %{"alg" => alg, "typ" => "JWT"}
+    signing_input = encode(JSON.encode!(header)) <> "." <> encode(JSON.encode!(claims))
+    der = :public_key.sign(signing_input, digest, key)
+    {:"ECDSA-Sig-Value", r, s} = :public_key.der_decode(:"ECDSA-Sig-Value", der)
+    signature = <<r::unsigned-big-size(size)-unit(8), s::unsigned-big-size(size)-unit(8)>>
+    signing_input <> "." <> encode(signature)
+  end
+
+  defp encode(data), do: Base.url_encode64(data, padding: false)
+
+  defp private_key_pem(key) do
+    :public_key.pem_encode([:public_key.pem_entry_encode(:ECPrivateKey, key)])
   end
 
   defp public_key_pem({:ECPrivateKey, _version, _private, parameters, public, _attributes}) do

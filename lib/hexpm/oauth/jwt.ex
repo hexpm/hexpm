@@ -124,7 +124,9 @@ defmodule Hexpm.OAuth.JWT do
 
   # A token is accepted when any of the configured public keys verifies its
   # signature, so tokens signed with a key that is being replaced stay valid
-  # until they expire.
+  # until they expire. A key verifies with the algorithm of its curve, ES256
+  # for P-256 and ES384 for P-384, and only tokens whose header names that
+  # algorithm.
   defp verify_with_public_keys(token, verify) do
     Enum.reduce_while(public_key_signers(), {:error, :signature_error}, fn signer, error ->
       case verify.(token, signer) do
@@ -138,8 +140,15 @@ defmodule Hexpm.OAuth.JWT do
     :hexpm
     |> Application.fetch_env!(:jwt_public_keys)
     |> :public_key.pem_decode()
-    |> Enum.map(&Joken.Signer.create("ES256", %{"pem" => :public_key.pem_encode([&1])}))
+    |> Enum.map(fn entry ->
+      jwk = JOSE.JWK.from_pem(:public_key.pem_encode([entry]))
+      {_fields, %{"crv" => curve}} = JOSE.JWK.to_map(jwk)
+      Joken.Signer.create(curve_algorithm(curve), jwk)
+    end)
   end
+
+  defp curve_algorithm("P-256"), do: "ES256"
+  defp curve_algorithm("P-384"), do: "ES384"
 
   defp unix_now do
     System.system_time(:second)

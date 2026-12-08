@@ -27,7 +27,7 @@ defmodule Hexpm.PackageReports.Varsel.ClientTest do
     on_exit(fn -> Application.put_env(:hexpm, :varsel, original) end)
   end
 
-  test "posts the issue 94 JSON contract with a short-lived ES256 JWT" do
+  test "posts the issue 94 JSON contract with a short-lived ES384 JWT" do
     report = report()
     report_url = "https://cna.erlef.org/reports/019a"
     sign_in_url = "https://cna.erlef.org/sign-in/hex?return-url=/reports/019a"
@@ -51,7 +51,7 @@ defmodule Hexpm.PackageReports.Varsel.ClientTest do
 
       signer =
         Joken.Signer.create(
-          "ES256",
+          "ES384",
           %{"pem" => Application.fetch_env!(:hexpm, :jwt_public_keys)}
         )
 
@@ -64,7 +64,7 @@ defmodule Hexpm.PackageReports.Varsel.ClientTest do
         |> Base.url_decode64!(padding: false)
         |> JSON.decode!()
 
-      assert header["alg"] == "ES256"
+      assert header["alg"] == "ES384"
       assert header["kid"] == "hexpm-test"
 
       assert opts == [
@@ -118,7 +118,7 @@ defmodule Hexpm.PackageReports.Varsel.ClientTest do
 
         signer =
           Joken.Signer.create(
-            "ES256",
+            "ES384",
             %{"pem" => Application.fetch_env!(:hexpm, :jwt_public_keys)}
           )
 
