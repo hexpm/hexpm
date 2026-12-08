@@ -15,6 +15,7 @@ defmodule Hexpm.Application do
     if web_mode?(mode), do: Hexpm.BlockAddress.start()
     if web_mode?(mode) and Application.fetch_env!(:hexpm, :cache_enabled), do: Hexpm.Cache.start()
     configure_httpc_proxy()
+    configure_req_proxy()
     Hexpm.WorkloadIdentities.OIDC.start()
     children = children(mode, Hexpm.Repo.write_mode?())
 
@@ -40,6 +41,14 @@ defmodule Hexpm.Application do
       {:http, host, port, []} ->
         :httpc.set_options(https_proxy: {{String.to_charlist(host), port}, [~c"*.cluster.local"]})
     end
+  end
+
+  # BroadwaySQS builds its Req requests without naming a Finch, so with a
+  # proxy Req's default options name Hexpm.Finch, whose pools go through it.
+  @doc false
+  def configure_req_proxy() do
+    if Hexpm.HTTP.proxy(), do: Req.default_options(finch: [name: Hexpm.Finch])
+    :ok
   end
 
   def config_change(changed, _new, removed) do

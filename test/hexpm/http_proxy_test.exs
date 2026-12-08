@@ -86,6 +86,19 @@ defmodule Hexpm.HTTPProxyTest do
     refute Keyword.has_key?(Hexpm.SentryClient.pool(), :conn_opts)
   end
 
+  test "Req's own requests use Hexpm.Finch's pools with a proxy" do
+    previous = Req.default_options()
+    on_exit(fn -> Application.put_env(:req, :default_options, previous) end)
+
+    Application.put_env(:hexpm, :https_proxy, nil)
+    assert :ok = Hexpm.Application.configure_req_proxy()
+    assert Req.default_options() == previous
+
+    Application.put_env(:hexpm, :https_proxy, {"egress-proxy", 4750})
+    assert :ok = Hexpm.Application.configure_req_proxy()
+    assert Req.default_options() == [finch: [name: Hexpm.Finch]]
+  end
+
   test "httpc goes through the proxy except to the cluster" do
     {:ok, _} = Application.ensure_all_started(:inets)
     {:ok, [https_proxy: previous]} = :httpc.get_options([:https_proxy])
