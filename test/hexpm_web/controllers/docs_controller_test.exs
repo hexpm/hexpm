@@ -49,6 +49,23 @@ defmodule HexpmWeb.DocsControllerTest do
     assert LazyHTML.attribute(link, "class") |> List.first() =~ "bg-blue-50"
   end
 
+  test "the organization SSO guide sends custom-domain issuers to support" do
+    enable_sso_docs()
+
+    document =
+      build_conn()
+      |> get("/docs/organization-sso")
+      |> html_response(200)
+      |> LazyHTML.from_document()
+
+    assert LazyHTML.text(document) =~
+             "If your issuer is on a custom domain, contact support@hex.pm before configuring it."
+
+    assert [_link] =
+             LazyHTML.query(document, ~s(.docs-content a[href="mailto:support@hex.pm"]))
+             |> Enum.to_list()
+  end
+
   test "every in-page link in the organization SSO guide points at a heading on it" do
     enable_sso_docs()
 
