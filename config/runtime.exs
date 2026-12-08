@@ -123,8 +123,8 @@ if config_env() == :prod do
     report_url: System.fetch_env!("HEXPM_VARSEL_REPORT_URL"),
     audience: System.fetch_env!("HEXPM_VARSEL_JWT_AUDIENCE"),
     erasure_url: System.fetch_env!("HEXPM_VARSEL_ERASURE_URL"),
-    signing_key: {Hexpm.JWT.SigningKey.Local, System.fetch_env!("HEXPM_VARSEL_SIGNING_KEY")},
-    key_id: System.fetch_env!("HEXPM_VARSEL_KEY_ID"),
+    signing_key: {Hexpm.JWT.SigningKey.KMS, System.fetch_env!("HEXPM_VARSEL_SIGNING_KMS_KEY")},
+    key_id: System.fetch_env!("HEXPM_VARSEL_SIGNING_KEY_ID"),
     jwks: System.fetch_env!("HEXPM_VARSEL_JWKS")
 
   config :hexpm, :workload_identity,

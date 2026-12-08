@@ -32,8 +32,9 @@ defmodule Hexpm.RuntimeConfigTest do
     "HEXPM_VARSEL_JWT_AUDIENCE" => "https://cna.example.com/reports",
     "HEXPM_ACCESS_LOGS_PRIVATE_BUCKET" => "access-logs-private",
     "HEXPM_VARSEL_ERASURE_URL" => "https://cna.example.com/erasures",
-    "HEXPM_VARSEL_SIGNING_KEY" => "varsel-signing-key",
-    "HEXPM_VARSEL_KEY_ID" => "varsel-key-id",
+    "HEXPM_VARSEL_SIGNING_KMS_KEY" =>
+      "projects/p/locations/l/keyRings/r/cryptoKeys/varsel/cryptoKeyVersions/1",
+    "HEXPM_VARSEL_SIGNING_KEY_ID" => "varsel-key-id",
     "HEXPM_VARSEL_JWKS" => ~S({"keys":[]}),
     "HEXPM_WORKLOAD_IDENTITY_AUDIENCE" => "hexpm-staging",
     "HEXPM_HCAPTCHA_SITEKEY" => "hcaptcha-sitekey",
@@ -363,7 +364,7 @@ defmodule Hexpm.RuntimeConfigTest do
     end
   end
 
-  test "JWTs are signed with a KMS key version and verified with the public keys" do
+  test "JWTs are signed with KMS key versions and verified with the public keys" do
     for env <- [@web_env, @worker_env] do
       config = read_runtime(env)
 
@@ -374,7 +375,10 @@ defmodule Hexpm.RuntimeConfigTest do
       assert config[:hexpm][:jwt_public_keys] == "jwt-public-keys"
 
       assert config[:hexpm][:varsel][:signing_key] ==
-               {Hexpm.JWT.SigningKey.Local, "varsel-signing-key"}
+               {Hexpm.JWT.SigningKey.KMS,
+                "projects/p/locations/l/keyRings/r/cryptoKeys/varsel/cryptoKeyVersions/1"}
+
+      assert config[:hexpm][:varsel][:key_id] == "varsel-key-id"
     end
   end
 
