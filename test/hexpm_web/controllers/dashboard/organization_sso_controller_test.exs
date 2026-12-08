@@ -39,6 +39,8 @@ defmodule HexpmWeb.Dashboard.OrganizationSSOControllerTest do
     assert html =~ "Single sign-on"
     assert html =~ "Redirect URI"
     assert html =~ "Okta and Microsoft Entra are the documented"
+    assert html =~ "If your issuer is on a custom domain, contact"
+    assert html =~ "mailto:support@hex.pm"
     assert html =~ "Required scopes"
     assert html =~ "openid email"
     refute html =~ "stored-client-secret"
