@@ -37,7 +37,7 @@ In the Okta Admin Console, follow Okta's [OIDC app-integration instructions](htt
 
 The application must allow the `openid` and `email` scopes. Hexpm uses the provider subject as the stable identity. The email claim never proves ownership of a Hexpm account and never selects which account a login links to. Hexpm shows it on the link confirmation screen, emails a member when a later login reports an address that isn't verified on their account, lets [provisioning](#provisioning-scim) match a current member by it, and, when [just-in-time membership](#just-in-time-membership) is on, admits a person only if it's on a verified domain and the provider marks it as verified.
 
-The issuer to enter in Hexpm is the Okta organization URL, `https://{yourOktaDomain}`. Use the organization issuer rather than a custom authorization server such as `/oauth2/default`; Hexpm is tested and documented against the organization issuer.
+The issuer to enter in Hexpm is the Okta organization URL, `https://{yourOktaDomain}`. Use the organization issuer rather than a custom authorization server such as `/oauth2/default`; Hexpm is tested and documented against the organization issuer. If your issuer is on a custom domain, contact [support@hex.pm](mailto:support@hex.pm) before configuring it.
 
 ### Register the Entra application
 
