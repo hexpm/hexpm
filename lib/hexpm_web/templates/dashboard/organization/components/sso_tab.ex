@@ -60,8 +60,12 @@ defmodule HexpmWeb.Dashboard.Organization.Components.SSOTab do
         </div>
         <p class="mt-4 text-sm text-grey-600 dark:text-grey-300">
           For Okta, use the organization issuer such as <code>https://example.okta.com</code>,
-          not the <code>/oauth2/default</code> authorization-server issuer. For Microsoft Entra,
+          not the <code>/oauth2/default</code>
+          authorization-server issuer. For Microsoft Entra,
           use the tenant-specific v2 issuer ending in <code>/&lt;tenant-id&gt;/v2.0</code>.
+          If your issuer is on a custom domain, contact
+          <a href="mailto:support@hex.pm" class="text-blue-500 dark:text-blue-300 underline">support@hex.pm</a>
+          before configuring it.
         </p>
 
         <.form
