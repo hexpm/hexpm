@@ -34,6 +34,7 @@ defmodule Hexpm.AwsWebIdentity do
   end
 
   defp request_sts(body) do
+    :ok = Hexpm.Application.configure_httpc_proxy()
     request = {@endpoint, [], ~c"application/x-www-form-urlencoded", body}
 
     options = [

@@ -101,10 +101,8 @@ if config_env() == :prod do
            nil
 
          url ->
-           case URI.parse(url) do
-             %URI{scheme: "http", host: host, port: port} when is_binary(host) -> {host, port}
-             _ -> raise "HEXPM_HTTPS_PROXY must be an http:// URL, got: #{url}"
-           end
+           %URI{host: host, port: port} = URI.parse(url)
+           {host, port}
        end),
     host: System.fetch_env!("HEXPM_HOST"),
     img_url: System.fetch_env!("HEXPM_IMG_URL"),

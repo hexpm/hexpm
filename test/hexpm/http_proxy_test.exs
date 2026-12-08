@@ -34,6 +34,32 @@ defmodule Hexpm.HTTPProxyTest do
     assert :ok = Task.await(server, @timeout)
   end
 
+  test "a pinned request's timeout covers a proxy that doesn't answer the CONNECT" do
+    {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
+    {:ok, port} = :inet.port(listener)
+    on_exit(fn -> :gen_tcp.close(listener) end)
+    # Holds the accepted connection open without answering.
+    Task.start(fn ->
+      {:ok, _socket} = :gen_tcp.accept(listener, @timeout)
+      Process.sleep(@timeout)
+    end)
+
+    Application.put_env(:hexpm, :https_proxy, {"127.0.0.1", port})
+
+    {time, result} =
+      :timer.tc(fn ->
+        HTTP.get("https://idp.example.com/", [],
+          connect_address: {192, 0, 2, 1},
+          connect_hostname: "idp.example.com",
+          receive_timeout: 500,
+          request_timeout: 500
+        )
+      end)
+
+    assert {:error, _reason} = result
+    assert time < 5_000_000
+  end
+
   test "every Finch pool but billing's connects through the proxy" do
     Application.put_env(:hexpm, :https_proxy, {"egress-proxy", 4750})
     proxy = {:http, "egress-proxy", 4750, []}

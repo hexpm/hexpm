@@ -102,6 +102,11 @@ config :hexpm, Hexpm.PromEx,
   metrics_server: :disabled,
   grafana: :disabled
 
+# BroadwaySQS builds its Req requests without naming a Finch, so they take
+# Req's defaults; this keeps them on Hexpm.Finch's pools, which go through
+# the proxy when there is one.
+config :req, :default_options, finch: [name: Hexpm.Finch]
+
 config :ex_aws,
   json_codec: JSON,
   http_client: ExAws.Request.Req,

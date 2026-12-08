@@ -29,6 +29,8 @@ defmodule Hexpm.Application do
   # httpc's default profile carries the AWS web identity exchange, GitHub
   # sign-in (oauth2's default Tesla adapter) and libcluster's requests to the
   # Kubernetes API. The API is in the cluster, so it stays off the proxy.
+  # aws_credentials makes its first exchange while it starts, before this
+  # application does, so Hexpm.AwsWebIdentity calls this too.
   @doc false
   def configure_httpc_proxy() do
     case Hexpm.HTTP.proxy() do
@@ -36,9 +38,7 @@ defmodule Hexpm.Application do
         :ok
 
       {:http, host, port, []} ->
-        :httpc.set_options(
-          https_proxy: {{String.to_charlist(host), port}, [~c"localhost", ~c"*.cluster.local"]}
-        )
+        :httpc.set_options(https_proxy: {{String.to_charlist(host), port}, [~c"*.cluster.local"]})
     end
   end
 

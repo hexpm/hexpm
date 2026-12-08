@@ -158,8 +158,12 @@ defmodule Hexpm.HTTP do
     # resolves, and it refuses private and link-local addresses itself.
     {address, connect_opts} =
       case proxy() do
-        nil -> {address, connect_opts}
-        proxy -> {hostname, Keyword.put(connect_opts, :proxy, proxy)}
+        nil ->
+          {address, connect_opts}
+
+        {scheme, host, port, []} ->
+          proxy_opts = [transport_opts: [timeout: timeout], tunnel_timeout: timeout]
+          {hostname, Keyword.put(connect_opts, :proxy, {scheme, host, port, proxy_opts})}
       end
 
     with {:ok, scheme} <- mint_scheme(uri.scheme),
