@@ -3,10 +3,15 @@ defmodule Hexpm.SentryClient do
 
   @impl true
   def child_spec do
-    Supervisor.child_spec(
-      {Finch, name: __MODULE__, pools: %{default: [conn_max_idle_time: 5_000]}},
-      id: __MODULE__
-    )
+    Supervisor.child_spec({Finch, name: __MODULE__, pools: %{default: pool()}}, id: __MODULE__)
+  end
+
+  @doc false
+  def pool() do
+    case Hexpm.HTTP.proxy() do
+      nil -> [conn_max_idle_time: 5_000]
+      proxy -> [conn_max_idle_time: 5_000, conn_opts: [proxy: proxy]]
+    end
   end
 
   @impl true
