@@ -39,6 +39,17 @@ defmodule Hexpm.HTTP do
     Application.get_env(:hexpm, :http_impl, __MODULE__)
   end
 
+  @doc """
+  The proxy that requests outside the cluster go through, as Mint's `:proxy`
+  option, or nil when there is none (`HEXPM_HTTPS_PROXY`).
+  """
+  def proxy() do
+    case Application.get_env(:hexpm, :https_proxy) do
+      {host, port} -> {:http, host, port, []}
+      nil -> nil
+    end
+  end
+
   @impl Hexpm.HTTP.Interface
   def get(url, headers, opts \\ []), do: do_request(:get, url, headers, nil, opts)
 
@@ -140,7 +151,20 @@ defmodule Hexpm.HTTP do
       [timeout: timeout]
       |> maybe_put_cacerts(cacerts)
 
-    connect_opts = [hostname: hostname || uri.host, mode: :active, transport_opts: transport_opts]
+    hostname = hostname || uri.host
+    connect_opts = [hostname: hostname, mode: :active, transport_opts: transport_opts]
+
+    # Through the proxy the connection is to the hostname, which the proxy
+    # resolves, and it refuses private and link-local addresses itself.
+    {address, connect_opts} =
+      case proxy() do
+        nil ->
+          {address, connect_opts}
+
+        {scheme, host, port, []} ->
+          proxy_opts = [transport_opts: [timeout: timeout], tunnel_timeout: timeout]
+          {hostname, Keyword.put(connect_opts, :proxy, {scheme, host, port, proxy_opts})}
+      end
 
     with {:ok, scheme} <- mint_scheme(uri.scheme),
          {:ok, connection} <-

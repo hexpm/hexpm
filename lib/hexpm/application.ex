@@ -14,6 +14,8 @@ defmodule Hexpm.Application do
     mode = mode()
     if web_mode?(mode), do: Hexpm.BlockAddress.start()
     if web_mode?(mode) and Application.fetch_env!(:hexpm, :cache_enabled), do: Hexpm.Cache.start()
+    configure_httpc_proxy()
+    configure_req_proxy()
     Hexpm.WorkloadIdentities.OIDC.start()
     children = children(mode, Hexpm.Repo.write_mode?())
 
@@ -23,6 +25,30 @@ defmodule Hexpm.Application do
 
     opts = [strategy: :one_for_one, name: Hexpm.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  # httpc's default profile carries the AWS web identity exchange, GitHub
+  # sign-in (oauth2's default Tesla adapter) and libcluster's requests to the
+  # Kubernetes API. The API is in the cluster, so it stays off the proxy.
+  # aws_credentials makes its first exchange while it starts, before this
+  # application does, so Hexpm.AwsWebIdentity calls this too.
+  @doc false
+  def configure_httpc_proxy() do
+    case Hexpm.HTTP.proxy() do
+      nil ->
+        :ok
+
+      {:http, host, port, []} ->
+        :httpc.set_options(https_proxy: {{String.to_charlist(host), port}, [~c"*.cluster.local"]})
+    end
+  end
+
+  # BroadwaySQS builds its Req requests without naming a Finch, so with a
+  # proxy Req's default options name Hexpm.Finch, whose pools go through it.
+  @doc false
+  def configure_req_proxy() do
+    if Hexpm.HTTP.proxy(), do: Req.default_options(finch: [name: Hexpm.Finch])
+    :ok
   end
 
   def config_change(changed, _new, removed) do
@@ -241,15 +267,28 @@ defmodule Hexpm.Application do
 
   defp oban_child, do: {Oban, Application.fetch_env!(:hexpm, Oban)}
 
-  defp finch_pools() do
+  # With a proxy (Hexpm.HTTP.proxy/0) every pool connects through it, except
+  # billing's, which is in the cluster.
+  @doc false
+  def finch_pools() do
     cdn_url = Application.fetch_env!(:hexpm, :cdn_url)
     gcs_url = Application.get_env(:hexpm, :gcs_url, "https://storage.googleapis.com")
 
-    %{
+    pools = %{
       :default => [conn_max_idle_time: 5_000],
       cdn_url => [conn_max_idle_time: 5_000],
       gcs_url => [size: 50, count: 8, conn_max_idle_time: 5_000]
     }
+
+    case Hexpm.HTTP.proxy() do
+      nil ->
+        pools
+
+      proxy ->
+        pools
+        |> Map.new(fn {key, opts} -> {key, Keyword.put(opts, :conn_opts, proxy: proxy)} end)
+        |> Map.put(Application.fetch_env!(:hexpm, :billing_url), conn_max_idle_time: 5_000)
+    end
   end
 
   defp web_children do

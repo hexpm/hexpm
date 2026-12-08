@@ -95,6 +95,15 @@ if config_env() == :prod do
     jwt_signing_key: System.fetch_env!("HEXPM_JWT_SIGNING_KEY"),
     billing_token_path: System.fetch_env!("HEXPM_BILLING_TOKEN_PATH"),
     billing_url: System.fetch_env!("HEXPM_BILLING_URL"),
+    https_proxy:
+      (case System.get_env("HEXPM_HTTPS_PROXY") do
+         nil ->
+           nil
+
+         url ->
+           %URI{host: host, port: port} = URI.parse(url)
+           {host, port}
+       end),
     host: System.fetch_env!("HEXPM_HOST"),
     img_url: System.fetch_env!("HEXPM_IMG_URL"),
     img_proxy_secret: System.fetch_env!("HEXPM_IMG_PROXY_SECRET"),
