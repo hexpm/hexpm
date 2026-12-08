@@ -229,7 +229,7 @@ defmodule Hexpm.OAuth.Tokens do
     # Enforce session limit outside transaction
     UserSessions.enforce_api_key_session_limit(user_or_org)
 
-    # Pre-compute JWT outside the transaction (CPU-intensive ES256 signing)
+    # Sign the JWT outside the transaction: signing is a Cloud KMS request
     token_opts =
       Keyword.merge(opts, expires_in: expires_in, with_refresh_token: false)
 
@@ -350,7 +350,7 @@ defmodule Hexpm.OAuth.Tokens do
         grant_reference \\ nil,
         opts \\ []
       ) do
-    # Pre-compute JWT outside the transaction (CPU-intensive ES256 signing)
+    # Sign the JWT outside the transaction: signing is a Cloud KMS request
     token_opts =
       Keyword.put(opts, :refresh_token_expires_at, old_token.refresh_token_expires_at)
 
