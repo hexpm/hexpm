@@ -97,7 +97,8 @@ if config_env() == :prod do
     private_docs_url: System.fetch_env!("HEXPM_PRIVATE_DOCS_URL"),
     fastly_key: System.fetch_env!("HEXPM_FASTLY_KEY"),
     fastly_hexrepo: System.fetch_env!("HEXPM_FASTLY_HEXREPO"),
-    jwt_signing_key: System.fetch_env!("HEXPM_JWT_SIGNING_KEY"),
+    jwt_signing_key: {Hexpm.JWT.SigningKey.KMS, System.fetch_env!("HEXPM_JWT_SIGNING_KMS_KEY")},
+    jwt_public_keys: System.fetch_env!("HEXPM_JWT_PUBLIC_KEYS"),
     billing_token_path: System.fetch_env!("HEXPM_BILLING_TOKEN_PATH"),
     billing_url: System.fetch_env!("HEXPM_BILLING_URL"),
     https_proxy:
@@ -122,7 +123,7 @@ if config_env() == :prod do
     report_url: System.fetch_env!("HEXPM_VARSEL_REPORT_URL"),
     audience: System.fetch_env!("HEXPM_VARSEL_JWT_AUDIENCE"),
     erasure_url: System.fetch_env!("HEXPM_VARSEL_ERASURE_URL"),
-    signing_key: System.fetch_env!("HEXPM_VARSEL_SIGNING_KEY"),
+    signing_key: {Hexpm.JWT.SigningKey.Local, System.fetch_env!("HEXPM_VARSEL_SIGNING_KEY")},
     key_id: System.fetch_env!("HEXPM_VARSEL_KEY_ID"),
     jwks: System.fetch_env!("HEXPM_VARSEL_JWKS")
 

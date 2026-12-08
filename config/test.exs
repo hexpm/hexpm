@@ -15,12 +15,20 @@ config :hexpm,
   diff_cache_version: 1,
   email_base_url: "http://localhost:5000",
   secret: "796f75666f756e64746865686578",
-  jwt_signing_key: """
-  -----BEGIN EC PRIVATE KEY-----
-  MHcCAQEEIHUgIrJNc1hyxptBqaIXJhiJLC+sNx1e9PtWtybMMDjKoAoGCCqGSM49
-  AwEHoUQDQgAENEaVGMojo1bTG/IR6W+grIx/hY97Mxp4OalFU3x/KxXX4ud/mtJL
-  oCBc51fzxeYF1CYg2Ch+d3BgrKLFHHEJfw==
-  -----END EC PRIVATE KEY-----
+  jwt_signing_key:
+    {Hexpm.JWT.SigningKey.Local,
+     """
+     -----BEGIN EC PRIVATE KEY-----
+     MHcCAQEEIHUgIrJNc1hyxptBqaIXJhiJLC+sNx1e9PtWtybMMDjKoAoGCCqGSM49
+     AwEHoUQDQgAENEaVGMojo1bTG/IR6W+grIx/hY97Mxp4OalFU3x/KxXX4ud/mtJL
+     oCBc51fzxeYF1CYg2Ch+d3BgrKLFHHEJfw==
+     -----END EC PRIVATE KEY-----
+     """},
+  jwt_public_keys: """
+  -----BEGIN PUBLIC KEY-----
+  MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENEaVGMojo1bTG/IR6W+grIx/hY97
+  Mxp4OalFU3x/KxXX4ud/mtJLoCBc51fzxeYF1CYg2Ch+d3BgrKLFHHEJfw==
+  -----END PUBLIC KEY-----
   """,
   user_agent_req: false,
   tmp_dir: Path.expand("tmp/test"),

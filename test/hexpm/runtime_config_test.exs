@@ -17,7 +17,9 @@ defmodule Hexpm.RuntimeConfigTest do
     "HEXPM_PRIVATE_DOCS_URL" => "https://private-docs.example.com",
     "HEXPM_FASTLY_KEY" => "fastly-key",
     "HEXPM_FASTLY_HEXREPO" => "fastly-hexrepo",
-    "HEXPM_JWT_SIGNING_KEY" => "jwt-signing-key",
+    "HEXPM_JWT_SIGNING_KMS_KEY" =>
+      "projects/p/locations/l/keyRings/r/cryptoKeys/jwt/cryptoKeyVersions/1",
+    "HEXPM_JWT_PUBLIC_KEYS" => "jwt-public-keys",
     "HEXPM_BILLING_TOKEN_PATH" => "/var/run/secrets/billing/token",
     "HEXPM_BILLING_URL" => "https://billing.example.com",
     "HEXPM_HOST" => "hex.example.com",
@@ -358,6 +360,21 @@ defmodule Hexpm.RuntimeConfigTest do
       config = read_runtime(Map.put(env, "HEXPM_REGISTRY_ROOT_KEYS", first <> second))
       assert config[:hexpm][:registry_root_keys] == [String.trim(first), String.trim(second)]
       assert config[:hexpm][:public_key] == "registry-public-key"
+    end
+  end
+
+  test "JWTs are signed with a KMS key version and verified with the public keys" do
+    for env <- [@web_env, @worker_env] do
+      config = read_runtime(env)
+
+      assert config[:hexpm][:jwt_signing_key] ==
+               {Hexpm.JWT.SigningKey.KMS,
+                "projects/p/locations/l/keyRings/r/cryptoKeys/jwt/cryptoKeyVersions/1"}
+
+      assert config[:hexpm][:jwt_public_keys] == "jwt-public-keys"
+
+      assert config[:hexpm][:varsel][:signing_key] ==
+               {Hexpm.JWT.SigningKey.Local, "varsel-signing-key"}
     end
   end
 

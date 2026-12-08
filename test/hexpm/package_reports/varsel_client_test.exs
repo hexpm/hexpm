@@ -52,7 +52,7 @@ defmodule Hexpm.PackageReports.Varsel.ClientTest do
       signer =
         Joken.Signer.create(
           "ES256",
-          %{"pem" => Application.fetch_env!(:hexpm, :jwt_signing_key)}
+          %{"pem" => Application.fetch_env!(:hexpm, :jwt_public_keys)}
         )
 
       assert {:ok, ^claims} = Joken.Signer.verify(token, signer)
@@ -119,7 +119,7 @@ defmodule Hexpm.PackageReports.Varsel.ClientTest do
         signer =
           Joken.Signer.create(
             "ES256",
-            %{"pem" => Application.fetch_env!(:hexpm, :jwt_signing_key)}
+            %{"pem" => Application.fetch_env!(:hexpm, :jwt_public_keys)}
           )
 
         assert {:ok, claims} = Joken.Signer.verify(token, signer)

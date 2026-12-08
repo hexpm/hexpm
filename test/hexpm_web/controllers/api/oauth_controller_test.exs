@@ -2318,9 +2318,6 @@ defmodule HexpmWeb.API.OAuthControllerTest do
   # A token carrying the row's jti but an expiry in the past, signed with
   # hexpm's key, as a stored token becomes over time.
   defp expired_token(token, jti) do
-    signer =
-      Joken.Signer.create("ES256", %{"pem" => Application.get_env(:hexpm, :jwt_signing_key)})
-
     now = System.system_time(:second)
 
     claims = %{
@@ -2334,8 +2331,7 @@ defmodule HexpmWeb.API.OAuthControllerTest do
       "scope" => "api:read api:write repositories"
     }
 
-    {:ok, jwt, _} = Joken.generate_and_sign(%{}, claims, signer)
-    jwt
+    Hexpm.JWT.SigningKey.sign_token(Hexpm.JWT.SigningKey.jwt_key(), claims)
   end
 
   defp deactivate(user) do
