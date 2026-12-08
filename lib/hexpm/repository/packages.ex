@@ -123,7 +123,7 @@ defmodule Hexpm.Repository.Packages do
       where: req.dependency_id == ^dependency.id,
       where: rel.package_id in ^package_ids,
       where: is_nil(rel.retirement),
-      order_by: [asc: rel.package_id, desc: rel.version],
+      order_by: [asc: rel.package_id, desc: rel.semver_sort_key],
       distinct: rel.package_id,
       select: {rel.package_id, req.requirement}
     )

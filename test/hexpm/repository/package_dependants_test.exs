@@ -171,6 +171,22 @@ defmodule Hexpm.Repository.PackageDependantsTest do
       assert requirements[dependant.id] == "~> 2.0"
     end
 
+    test "compares versions by semver precedence", %{repository: repository} do
+      dep = insert(:package, name: "dep", repository_id: repository.id)
+      dependant = insert(:package, name: "dependant", repository_id: repository.id)
+
+      old_rel = insert(:release, package: dependant, version: "0.1.9")
+      insert(:requirement, release: old_rel, dependency: dep, requirement: "~> 0.1.0")
+
+      new_rel = insert(:release, package: dependant, version: "0.1.16")
+      insert(:requirement, release: new_rel, dependency: dep, requirement: "~> 0.2.0")
+
+      {:ok, _} = PackageDependants.recompute_for_package(Repo, dependant)
+
+      requirements = Packages.dependant_requirements([dependant], dep)
+      assert requirements[dependant.id] == "~> 0.2.0"
+    end
+
     test "skips retired releases", %{repository: repository} do
       dep = insert(:package, name: "dep", repository_id: repository.id)
       dependant = insert(:package, name: "dependant", repository_id: repository.id)
