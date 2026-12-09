@@ -82,4 +82,12 @@ defmodule HexpmWeb.DocsView do
   defp docs_link_class(false),
     do:
       "block px-3 py-1.5 text-sm rounded transition-colors text-grey-700 dark:text-grey-200 hover:bg-grey-50 dark:hover:bg-grey-700"
+
+  defp public_keys_page(assigns) do
+    DocsView
+    |> render_to_string("public_keys.md", assigns)
+    |> HexpmWeb.MarkdownEngine.render_docs()
+  end
+
+  defp root_key_fingerprint(pem), do: pem |> :hex_repo.fingerprint() |> List.to_string()
 end

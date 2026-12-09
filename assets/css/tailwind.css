@@ -276,9 +276,19 @@ html[data-theme="dark"] .blog-card-excerpt a:hover {
   padding: 0;
 }
 
-/* Room for the copy control on the top-right of highlighted blocks */
-.markdown-code-block .lumis {
-  padding-right: 3rem;
+/* The lumis class on .markdown-code-block gives the block its background and
+   padding, so the code scrolls in its own column and the copy control sits
+   next to it */
+.markdown-code-block {
+  margin-bottom: 1rem;
+}
+.markdown-code-block pre.lumis {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
 }
 
 /* Theme toggle icon state — controlled by data-theme-preference on <html> */
