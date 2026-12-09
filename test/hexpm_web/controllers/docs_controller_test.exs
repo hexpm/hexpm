@@ -5,10 +5,31 @@ defmodule HexpmWeb.DocsControllerTest do
     for path <- ["/docs/public-keys", "/docs/public_keys"] do
       html = build_conn() |> get(path) |> html_response(200)
 
-      assert html =~ "SHA256:LItKI0m9M7l66RE0m7OqI6tbfe2WgDSatLLa0/mKiaw"
-      assert html =~ "SHA256:g/SC5k7tzkr+wOevYZrgQ5H+tGz4ffEYrHWFVtkI/og"
-      assert html =~ "SHA256:wQdXHbOsNW3tykbl/cuIrMe5YDuWMN66zQ+Mdk7bBuI"
+      assert public_keys(html) == {
+               [
+                 "SHA256:LItKI0m9M7l66RE0m7OqI6tbfe2WgDSatLLa0/mKiaw",
+                 "SHA256:g/SC5k7tzkr+wOevYZrgQ5H+tGz4ffEYrHWFVtkI/og",
+                 "SHA256:wQdXHbOsNW3tykbl/cuIrMe5YDuWMN66zQ+Mdk7bBuI"
+               ],
+               "8TepzfBmXMNVz+MwATdg5V++BUQHK21O8pFp/UFB2nM"
+             }
     end
+  end
+
+  test "the public keys page lists the staging keys on staging" do
+    Application.put_env(:hexpm, :registry_public_keys, :staging)
+    on_exit(fn -> Application.put_env(:hexpm, :registry_public_keys, :prod) end)
+
+    html = build_conn() |> get("/docs/public-keys") |> html_response(200)
+
+    assert public_keys(html) == {
+             [
+               "SHA256:XzmBWqWGqoj1KiCgm9OtmqdTaGHXX+mN+hFu102RnDM",
+               "SHA256:6Bzo4IxjSnMudRETwBWh/7q8Uv6WQtfYdTVN7dapuX8",
+               "SHA256:BuiKGhNBhV0l++5cgCseLV2zx81ElkdJS0wO7g1/fiU"
+             ],
+             "gA4GhjH3SAn3w42bEInIvjtq6Z0RjloDIz2mPwLXtTU"
+           }
   end
 
   test "every in-page link in the dependency policies guide points at a heading on it" do
@@ -292,5 +313,26 @@ defmodule HexpmWeb.DocsControllerTest do
 
   defp enable_workload_identity_docs do
     put_feature_flag(:workload_identity, mode: :enabled)
+  end
+
+  # Returns the printed root key fingerprints after checking each one against
+  # the key under it, and the SHA-256 of the DER of the RSA key
+  defp public_keys(html) do
+    fingerprints =
+      Regex.scan(~r/Fingerprint: <code>(SHA256:[^<]+)<\/code>/, html, capture: :all_but_first)
+      |> List.flatten()
+
+    {root_pems, [rsa_pem]} =
+      html
+      |> LazyHTML.from_document()
+      |> LazyHTML.query(".markdown-code-block")
+      |> LazyHTML.attribute("data-value")
+      |> Enum.split(-1)
+
+    Application.ensure_all_started(:ssh)
+    assert Enum.map(root_pems, &to_string(:hex_repo.fingerprint(&1))) == fingerprints
+
+    [{:SubjectPublicKeyInfo, rsa_der, _}] = :public_key.pem_decode(rsa_pem)
+    {fingerprints, Base.encode64(:crypto.hash(:sha256, rsa_der), padding: false)}
   end
 end

@@ -72,6 +72,11 @@ if config_env() == :prod do
     # Staging serves no package downloads, so an empty day is not a broken
     # log pipeline there
     stats_expect_downloads: System.fetch_env!("HEXPM_ENV") == "prod",
+    registry_public_keys:
+      (case System.fetch_env!("HEXPM_ENV") do
+         "prod" -> :prod
+         "staging" -> :staging
+       end),
     audit_bucket: System.fetch_env!("HEXPM_AUDIT_BUCKET"),
     docs_bucket: System.fetch_env!("HEXPM_DOCS_BUCKET"),
     preview_bucket: System.fetch_env!("HEXPM_PREVIEW_BUCKET"),
