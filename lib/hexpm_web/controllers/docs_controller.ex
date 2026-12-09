@@ -199,7 +199,8 @@ defmodule HexpmWeb.DocsController do
       view: "public_keys.html",
       view_name: :public_keys,
       title: "Public keys",
-      registry_public_keys: Application.fetch_env!(:hexpm, :registry_public_keys),
+      root_keys: Application.fetch_env!(:hexpm, :registry_root_keys),
+      public_key: Application.fetch_env!(:hexpm, :public_key),
       container: "flex-1 flex flex-col"
     )
   end

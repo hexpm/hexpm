@@ -17,19 +17,7 @@ defmodule HexpmWeb.MarkdownEngine do
   def syntax_highlight_opts, do: @syntax_highlight
 
   def compile(path, _name) do
-    html =
-      path
-      |> File.read!()
-      |> then(&MDEx.new(markdown: &1, syntax_highlight: syntax_highlight_opts()))
-      |> MDExGFM.attach()
-      |> MDEx.Document.run()
-      |> MDEx.traverse_and_update(&InlineAttributeLists.transform/1)
-      |> MDEx.traverse_and_update(HeadingAnchors.transform(levels: @header_tags))
-      |> maybe_add_copy_controls(path)
-      |> MDEx.traverse_and_update(&transform_node/1)
-      |> MDEx.to_html!()
-      |> InlineAttributeLists.apply_classes()
-      |> HeadingAnchors.anchor()
+    html = path |> File.read!() |> to_html(docs_template?(path))
 
     # Generate code that replaces placeholder with actual nonce at runtime
     quote do
@@ -41,10 +29,30 @@ defmodule HexpmWeb.MarkdownEngine do
     end
   end
 
+  @doc """
+  Renders a docs page's Markdown when the request runs, for pages whose
+  Markdown comes from an EEx template.
+  """
+  def render_docs(markdown), do: markdown |> to_html(true) |> Phoenix.HTML.raw()
+
+  defp to_html(markdown, copy_controls?) do
+    markdown
+    |> then(&MDEx.new(markdown: &1, syntax_highlight: syntax_highlight_opts()))
+    |> MDExGFM.attach()
+    |> MDEx.Document.run()
+    |> MDEx.traverse_and_update(&InlineAttributeLists.transform/1)
+    |> MDEx.traverse_and_update(HeadingAnchors.transform(levels: @header_tags))
+    |> maybe_add_copy_controls(copy_controls?)
+    |> MDEx.traverse_and_update(&transform_node/1)
+    |> MDEx.to_html!()
+    |> InlineAttributeLists.apply_classes()
+    |> HeadingAnchors.anchor()
+  end
+
   # Copy controls are docs-only. Blog and policy templates share this engine;
   # drop maybe_add_copy_controls/2 if those pages should get the same control.
-  defp maybe_add_copy_controls(document, path) do
-    if docs_template?(path) do
+  defp maybe_add_copy_controls(document, copy_controls?) do
+    if copy_controls? do
       {document, _index} = MDEx.traverse_and_update(document, 1, &CodeCopy.transform/2)
       document
     else

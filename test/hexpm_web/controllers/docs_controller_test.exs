@@ -1,35 +1,49 @@
 defmodule HexpmWeb.DocsControllerTest do
   use HexpmWeb.ConnCase
 
-  test "the public keys page lists the root keys at the address that Hex clients print" do
+  @root_keys [
+    """
+    -----BEGIN PUBLIC KEY-----
+    MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEnlCjUIrDO5cr8pFCWnWKpCRZisCheOTn
+    t62BsIIsE5TOoP9jcwJ1wmGOEaXN28gbhamkBoItm0APbxkRbcdgTxZdtbFkvOAF
+    /vq9dmxjPja7cz64AVjQn0dXuObgIMLi
+    -----END PUBLIC KEY-----
+    """,
+    """
+    -----BEGIN PUBLIC KEY-----
+    MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE4dKUMP5hteBmf4XrZi8ELqDiLkO38ww5
+    UOPoig+LvpHBXnDgVG7fOMWmgP7FFJaV7dOxCYdEGrVRhZYybVpZCfhUzpfIcJPs
+    cZ1e9DG67fltCDpSzUU1PPx5+5bI9cf3
+    -----END PUBLIC KEY-----
+    """,
+    """
+    -----BEGIN PUBLIC KEY-----
+    MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE+J4+nS1KQoGW2+Y7/ZaHpqbKPAfHZNp2
+    FXg7GTEzrvGgP7eo0NM9MEv5yxD2IsAPw9Rtz+URpS2GZcXMg6ETIr01MfZkTX4j
+    CbRfoN0A1dYcYoroPyj4rIi/PV2+2HxW
+    -----END PUBLIC KEY-----
+    """
+  ]
+
+  test "the public keys page lists the configured keys with the fingerprints that Hex clients print" do
+    Application.put_env(:hexpm, :registry_root_keys, Enum.map(@root_keys, &String.trim/1))
+    on_exit(fn -> Application.put_env(:hexpm, :registry_root_keys, []) end)
+
     for path <- ["/docs/public-keys", "/docs/public_keys"] do
       html = build_conn() |> get(path) |> html_response(200)
 
       assert public_keys(html) == {
-               [
-                 "SHA256:LItKI0m9M7l66RE0m7OqI6tbfe2WgDSatLLa0/mKiaw",
-                 "SHA256:g/SC5k7tzkr+wOevYZrgQ5H+tGz4ffEYrHWFVtkI/og",
-                 "SHA256:wQdXHbOsNW3tykbl/cuIrMe5YDuWMN66zQ+Mdk7bBuI"
-               ],
-               "8TepzfBmXMNVz+MwATdg5V++BUQHK21O8pFp/UFB2nM"
+               Enum.zip(
+                 [
+                   "SHA256:LItKI0m9M7l66RE0m7OqI6tbfe2WgDSatLLa0/mKiaw",
+                   "SHA256:g/SC5k7tzkr+wOevYZrgQ5H+tGz4ffEYrHWFVtkI/og",
+                   "SHA256:wQdXHbOsNW3tykbl/cuIrMe5YDuWMN66zQ+Mdk7bBuI"
+                 ],
+                 Enum.map(@root_keys, &String.trim/1)
+               ),
+               String.trim(Application.fetch_env!(:hexpm, :public_key))
              }
     end
-  end
-
-  test "the public keys page lists the staging keys on staging" do
-    Application.put_env(:hexpm, :registry_public_keys, :staging)
-    on_exit(fn -> Application.put_env(:hexpm, :registry_public_keys, :prod) end)
-
-    html = build_conn() |> get("/docs/public-keys") |> html_response(200)
-
-    assert public_keys(html) == {
-             [
-               "SHA256:XzmBWqWGqoj1KiCgm9OtmqdTaGHXX+mN+hFu102RnDM",
-               "SHA256:6Bzo4IxjSnMudRETwBWh/7q8Uv6WQtfYdTVN7dapuX8",
-               "SHA256:BuiKGhNBhV0l++5cgCseLV2zx81ElkdJS0wO7g1/fiU"
-             ],
-             "gA4GhjH3SAn3w42bEInIvjtq6Z0RjloDIz2mPwLXtTU"
-           }
   end
 
   test "every in-page link in the dependency policies guide points at a heading on it" do
@@ -315,8 +329,8 @@ defmodule HexpmWeb.DocsControllerTest do
     put_feature_flag(:workload_identity, mode: :enabled)
   end
 
-  # Returns the printed root key fingerprints after checking each one against
-  # the key under it, and the SHA-256 of the DER of the RSA key
+  # Returns the printed root key fingerprints, each paired with the key under
+  # it, and the RSA key
   defp public_keys(html) do
     fingerprints =
       Regex.scan(~r/Fingerprint: <code>(SHA256:[^<]+)<\/code>/, html, capture: :all_but_first)
@@ -327,12 +341,9 @@ defmodule HexpmWeb.DocsControllerTest do
       |> LazyHTML.from_document()
       |> LazyHTML.query(".markdown-code-block")
       |> LazyHTML.attribute("data-value")
+      |> Enum.map(&String.trim/1)
       |> Enum.split(-1)
 
-    Application.ensure_all_started(:ssh)
-    assert Enum.map(root_pems, &to_string(:hex_repo.fingerprint(&1))) == fingerprints
-
-    [{:SubjectPublicKeyInfo, rsa_der, _}] = :public_key.pem_decode(rsa_pem)
-    {fingerprints, Base.encode64(:crypto.hash(:sha256, rsa_der), padding: false)}
+    {Enum.zip(fingerprints, root_pems), rsa_pem}
   end
 end

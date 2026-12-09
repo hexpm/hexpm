@@ -44,7 +44,9 @@ defmodule Hexpm.RuntimeConfigTest do
     "HEXPM_ENV" => "prod",
     "HEXPM_EMAIL_HOST" => "hex.example.com",
     "HEXPM_LEVENSHTEIN_THRESHOLD" => "2",
-    "HEXPM_SENDGRID_API_KEY" => "sendgrid-key"
+    "HEXPM_SENDGRID_API_KEY" => "sendgrid-key",
+    "HEXPM_REGISTRY_ROOT_KEYS" => "",
+    "HEXPM_REGISTRY_PUBLIC_KEY" => "registry-public-key"
   }
 
   @web_env Map.merge(@shared_env, %{
@@ -333,6 +335,30 @@ defmodule Hexpm.RuntimeConfigTest do
              {Hexpm.Repository.SigningKey.KMS, first},
              {Hexpm.Repository.SigningKey.KMS, second}
            ]
+  end
+
+  test "registry root keys are the PEM entries of the environment" do
+    first = """
+    -----BEGIN PUBLIC KEY-----
+    MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEnlCjUIrDO5cr8pFCWnWKpCRZisCheOTn
+    t62BsIIsE5TOoP9jcwJ1wmGOEaXN28gbhamkBoItm0APbxkRbcdgTxZdtbFkvOAF
+    /vq9dmxjPja7cz64AVjQn0dXuObgIMLi
+    -----END PUBLIC KEY-----
+    """
+
+    second = """
+    -----BEGIN PUBLIC KEY-----
+    MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE4dKUMP5hteBmf4XrZi8ELqDiLkO38ww5
+    UOPoig+LvpHBXnDgVG7fOMWmgP7FFJaV7dOxCYdEGrVRhZYybVpZCfhUzpfIcJPs
+    cZ1e9DG67fltCDpSzUU1PPx5+5bI9cf3
+    -----END PUBLIC KEY-----
+    """
+
+    for env <- [@web_env, @worker_env] do
+      config = read_runtime(Map.put(env, "HEXPM_REGISTRY_ROOT_KEYS", first <> second))
+      assert config[:hexpm][:registry_root_keys] == [String.trim(first), String.trim(second)]
+      assert config[:hexpm][:public_key] == "registry-public-key"
+    end
   end
 
   test "registry signing keys are not read from the environment in dev and test" do

@@ -37,6 +37,7 @@ config :hexpm,
   local_store_dir:
     System.get_env("HEXPM_LOCAL_STORE_DIR") || Path.join(System.tmp_dir!(), "hexpm-dev/store"),
   private_key: Path.expand("../test/fixtures/private.pem", __DIR__) |> File.read!(),
+  public_key: Path.expand("../test/fixtures/public.pem", __DIR__) |> File.read!(),
   registry_signing_keys: [
     {Hexpm.Repository.SigningKey.Local,
      Path.expand("../test/fixtures/registry_signing_key.pem", __DIR__) |> File.read!()}

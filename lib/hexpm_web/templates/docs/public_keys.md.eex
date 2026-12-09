@@ -1,0 +1,41 @@
+## Public keys
+
+This page lists the public keys used by Hex.pm. Hex uses those public keys to guarantee developers can safely fetch the registry hosted by Hex.pm.
+
+If you have been linked to this page from an error message, your Hex client couldn't verify the registry with the keys it has. Below you can find the up to date keys and instructions on how to install them for your client.
+
+**Remember to only install public keys from sources you trust!**
+
+### Hex.pm public keys
+
+#### Root keys
+
+Hex 2.8.0 and later verify the registry with three root keys. Each one was generated on its own hardware security key and can't be copied off it. The root keys sign a list of intermediate keys, an intermediate key signs a list of signing keys, and a signing key signs the registry files. Hex fetches both lists from the repository and requires two of the root keys to have signed the first one.
+
+In Hex 2.8.0 and later, `mix hex.repo list` shows the fingerprints of the root keys of the `hexpm` repository.
+<%= for pem <- @root_keys do %>
+Fingerprint: `<%= root_key_fingerprint(pem) %>`
+
+```nohighlight
+<%= pem %>
+```
+<% end %>
+#### Registry key of earlier clients
+
+Hex 2.7 and earlier, and other clients without root key support, verify the registry with this RSA key. The registry files carry its signature next to the signature of a signing key.
+
+```nohighlight
+<%= String.trim(@public_key) %>
+```
+
+#### Revoked keys
+
+No public keys have been revoked yet.
+
+### Installation instructions
+
+#### Mix
+
+Upgrade Hex with `mix local.hex`. A new Hex release has the current keys.
+
+Run [`mix help hex.repo`](https://hexdocs.pm/hex/Mix.Tasks.Hex.Repo.html) in your terminal for instructions on setting keys by hand.
