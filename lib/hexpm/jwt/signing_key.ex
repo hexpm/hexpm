@@ -2,13 +2,12 @@ defmodule Hexpm.JWT.SigningKey do
   @moduledoc """
   ECDSA P-384 keys that sign JWTs with ES384. A key is `{module, key}`, where
   `module` implements this behaviour and `key` is what it needs to reach the
-  private key. `c:sign/2` returns a DER-encoded ECDSA signature over the
-  SHA-384 of the bytes.
+  private key. jose signs the token with the JWK that `c:jwk/1` returns.
   """
 
   @type t() :: {module(), term()}
 
-  @callback sign(key :: term(), bytes :: binary()) :: binary()
+  @callback jwk(key :: term()) :: JOSE.JWK.t()
 
   @doc """
   The key that signs OAuth tokens.
@@ -24,22 +23,13 @@ defmodule Hexpm.JWT.SigningKey do
   """
   @spec sign_token(t(), map(), map()) :: String.t()
   def sign_token({module, key}, claims, headers \\ %{}) do
-    header = Map.merge(%{"alg" => "ES384", "typ" => "JWT"}, headers)
-    signing_input = encode(JSON.encode!(header)) <> "." <> encode(JSON.encode!(claims))
-    signature = der_to_raw(module.sign(key, signing_input))
-    signing_input <> "." <> encode(signature)
-  end
+    jws = Map.merge(%{"alg" => "ES384", "typ" => "JWT"}, headers)
 
-  @doc """
-  Converts a DER-encoded ECDSA P-384 signature to the 96 bytes of `r` and `s`,
-  each big-endian and padded to 48 bytes, that a JWS carries (RFC 7518,
-  section 3.4).
-  """
-  @spec der_to_raw(binary()) :: binary()
-  def der_to_raw(der) do
-    {:"ECDSA-Sig-Value", r, s} = :public_key.der_decode(:"ECDSA-Sig-Value", der)
-    <<r::unsigned-big-384, s::unsigned-big-384>>
-  end
+    {_modules, token} =
+      module.jwk(key)
+      |> JOSE.JWS.sign(JSON.encode!(claims), jws)
+      |> JOSE.JWS.compact()
 
-  defp encode(data), do: Base.url_encode64(data, padding: false)
+    token
+  end
 end

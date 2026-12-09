@@ -7,8 +7,7 @@ defmodule Hexpm.JWT.SigningKey.Local do
   @behaviour Hexpm.JWT.SigningKey
 
   @impl true
-  def sign(pem, bytes) do
-    [entry] = :public_key.pem_decode(pem)
-    :public_key.sign(bytes, :sha384, :public_key.pem_entry_decode(entry))
+  def jwk(pem) do
+    JOSE.JWK.from_pem(pem)
   end
 end

@@ -85,14 +85,14 @@ defmodule Hexpm.JWT.SigningKeyTest do
     end
   end
 
-  describe "der_to_raw/1" do
+  describe "KMS.der_to_raw/1" do
     test "pads r and s to 48 bytes each" do
       r = 1
       s = 0xFF
 
       der = :public_key.der_encode(:"ECDSA-Sig-Value", {:"ECDSA-Sig-Value", r, s})
 
-      assert SigningKey.der_to_raw(der) ==
+      assert SigningKey.KMS.der_to_raw(der) ==
                <<0::size(47)-unit(8), 1, 0::size(47)-unit(8), 0xFF>>
     end
 
@@ -104,7 +104,7 @@ defmodule Hexpm.JWT.SigningKeyTest do
       # Both integers take 49 bytes in DER: 0x00 and then the 48 bytes.
       assert byte_size(der) == 2 + 2 * (2 + 49)
 
-      assert SigningKey.der_to_raw(der) ==
+      assert SigningKey.KMS.der_to_raw(der) ==
                <<0x80, 0::size(47)-unit(8)>> <> :binary.copy(<<0xFF>>, 48)
     end
   end
