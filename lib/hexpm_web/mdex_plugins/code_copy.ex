@@ -39,7 +39,7 @@ defmodule HexpmWeb.MDExPlugins.CodeCopy do
     %MDEx.HtmlBlock{
       literal: """
       <div id="#{id}" class="markdown-code-block relative" data-value="#{escaped_source}">
-      <button type="button" id="#{id}-copy" phx-hook="CopyButton" data-copy-target="#{id}" class="absolute top-2 right-2 z-10 size-8 flex items-center justify-center rounded bg-grey-800 text-grey-200 hover:bg-grey-700 dark:bg-grey-900 dark:hover:bg-grey-600" aria-label="Copy" title="Copy">
+      <button type="button" id="#{id}-copy" phx-hook="CopyButton" data-copy-target="#{id}" class="absolute top-2 right-2 z-10 size-8 flex items-center justify-center rounded text-grey-600 dark:text-grey-300 hover:text-grey-900 dark:hover:text-white hover:bg-grey-100 dark:hover:bg-grey-700 transition-colors" aria-label="Copy" title="Copy">
       #{icon_html}
       </button>
       #{highlighted}
