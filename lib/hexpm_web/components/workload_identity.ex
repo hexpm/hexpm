@@ -31,17 +31,17 @@ defmodule HexpmWeb.Components.WorkloadIdentity do
         has on GitHub
       </p>
       <div :if={@shown != [] and @folded == []} class="flex flex-wrap items-center gap-1.5">
-        <.repository_chip :for={repository <- @shown} repository={repository} />
+        <.name_chip :for={repository <- @shown} name={repository.name} />
       </div>
       <details :if={@folded != []} class="group/repositories">
         <summary class="flex flex-wrap items-center gap-1.5 list-none cursor-default [&::-webkit-details-marker]:hidden">
-          <.repository_chip :for={repository <- @shown} repository={repository} />
+          <.name_chip :for={repository <- @shown} name={repository.name} />
           <span class="text-xs font-medium text-primary-600 dark:text-primary-300 cursor-pointer hover:underline group-open/repositories:hidden">
             and {length(@folded)} more
           </span>
         </summary>
         <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <.repository_chip :for={repository <- @folded} repository={repository} />
+          <.name_chip :for={repository <- @folded} name={repository.name} />
         </div>
       </details>
       <p class="text-xs text-grey-500 dark:text-grey-300">
@@ -57,12 +57,17 @@ defmodule HexpmWeb.Components.WorkloadIdentity do
     """
   end
 
-  attr :repository, TrustedRepository, required: true
+  @doc """
+  A repository or package name. A struck name is listed but not covered.
+  """
+  attr :name, :string, required: true
+  attr :struck, :boolean, default: false
 
-  defp repository_chip(assigns) do
+  def name_chip(assigns) do
     ~H"""
     <span class="break-all rounded-md border border-grey-200 dark:border-grey-600 bg-grey-50 dark:bg-grey-900 px-1.5 py-0.5 font-mono text-xs text-grey-900 dark:text-grey-100">
-      {@repository.name}
+      <s :if={@struck} class="text-grey-400 dark:text-grey-500">{@name}</s>
+      <span :if={not @struck}>{@name}</span>
     </span>
     """
   end

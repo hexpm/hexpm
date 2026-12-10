@@ -16,12 +16,15 @@ defmodule HexpmWeb.Dashboard.Organization.Components.WorkloadIdentitiesTab do
   import HexpmWeb.Components.Badge, only: [badge: 1]
   import HexpmWeb.Components.Buttons, only: [button: 1, button_link: 1, icon_button: 1]
   import HexpmWeb.Components.Form, only: [sudo_form: 1]
-  import HexpmWeb.Components.Input, only: [errors: 1, field_errors: 2, text_input: 1]
+
+  import HexpmWeb.Components.Input,
+    only: [errors: 1, field_errors: 2, text_input: 1, textarea_input: 1]
+
   import HexpmWeb.Components.Modal, only: [modal: 1, show_modal: 1, hide_modal: 1]
   import HexpmWeb.Components.Tooltip, only: [tooltip: 1]
 
   import HexpmWeb.Components.WorkloadIdentity,
-    only: [repositories_input: 1, trusted_workflows: 1]
+    only: [name_chip: 1, repositories_input: 1, trusted_workflows: 1]
 
   alias Hexpm.Accounts.{Organization, User}
 
@@ -107,9 +110,10 @@ defmodule HexpmWeb.Dashboard.Organization.Components.WorkloadIdentitiesTab do
               <dt class="text-grey-500 dark:text-grey-300">Can</dt>
               <dd>
                 <ul class="list-disc pl-4 text-grey-900 dark:text-grey-100">
-                  <li :for={line <- capabilities(workload_identity, @organization)}>{line}</li>
+                  <li :for={{line, names} <- capabilities(workload_identity, @organization)}>
+                    {line}<.package_chips :if={names} names={names} />
+                  </li>
                   <li :if={workload_identity.role == "write" and workload_identity.covers_public}>
-                    Publish public packages:
                     <.public_packages
                       workload_identity={workload_identity}
                       organization={@organization}
@@ -329,14 +333,15 @@ defmodule HexpmWeb.Dashboard.Organization.Components.WorkloadIdentitiesTab do
                   </span>
                 </label>
                 <div class="hidden group-has-[:checked]/private:block">
-                  <.text_input
+                  <.textarea_input
                     field={@form[:packages]}
                     value={names_value(@form, :packages)}
                     label="Private package names"
                     placeholder="All packages in the repository"
+                    class="font-mono placeholder:font-sans"
                   />
                   <p class="mt-1 text-xs text-grey-500 dark:text-grey-300">
-                    Separated by commas. A name can be a package that doesn't exist yet, which the workflow can then create. Leave it empty to cover every package in the repository.
+                    One per line. A name can be a package that doesn't exist yet, which the workflow can then create. Leave it empty to cover every package in the repository.
                   </p>
                 </div>
               </div>
@@ -362,14 +367,15 @@ defmodule HexpmWeb.Dashboard.Organization.Components.WorkloadIdentitiesTab do
                   </span>
                 </label>
                 <div class="hidden group-has-[:checked]/public:block">
-                  <.text_input
+                  <.textarea_input
                     field={@form[:public_packages]}
                     value={names_value(@form, :public_packages)}
                     label="Public package names"
                     placeholder={"All public packages #{@organization.name} owns"}
+                    class="font-mono placeholder:font-sans"
                   />
                   <p class="mt-1 text-xs text-grey-500 dark:text-grey-300">
-                    Separated by commas. Leave it empty to cover every public package {@organization.name} owns, including packages it becomes an owner of later. Workload identities don't create public packages, so publish a package's first release with a user account or a key. Each public release shows the GitHub repository, workflow and actor that published it, also when the repository is private.
+                    One per line. Leave it empty to cover every public package {@organization.name} owns, including packages it becomes an owner of later. Workload identities don't create public packages, so publish a package's first release with a user account or a key. Each public release shows the GitHub repository, workflow and actor that published it, also when the repository is private.
                   </p>
                 </div>
               </div>
@@ -468,18 +474,27 @@ defmodule HexpmWeb.Dashboard.Organization.Components.WorkloadIdentitiesTab do
 
   defp public_packages(%{workload_identity: %{public_packages: nil}} = assigns) do
     ~H"""
-    every public package {@organization.name} owns
+    Publish every public package {@organization.name} owns
     """
   end
 
   defp public_packages(assigns) do
-    assigns = assign(assigns, :last, List.last(assigns.workload_identity.public_packages))
-
     ~H"""
-    <span :for={name <- @workload_identity.public_packages}><s
-      :if={name in @unowned}
-      class="text-grey-400 dark:text-grey-500"
-    >{name}</s><span :if={name not in @unowned}>{name}</span><span :if={name != @last}>, </span></span>
+    Publish these public packages<.package_chips
+      names={@workload_identity.public_packages}
+      unowned={@unowned}
+    />
+    """
+  end
+
+  attr :names, :list, required: true
+  attr :unowned, :list, default: []
+
+  defp package_chips(assigns) do
+    ~H"""
+    <span class="ml-1.5 inline-flex flex-wrap items-center gap-1.5 align-middle">
+      <.name_chip :for={name <- @names} name={name} struck={name in @unowned} />
+    </span>
     """
   end
 
@@ -530,15 +545,15 @@ defmodule HexpmWeb.Dashboard.Organization.Components.WorkloadIdentitiesTab do
   defp title(%{covers_public: true}), do: "Publish public packages"
 
   defp capabilities(%{role: "read"}, organization),
-    do: ["Fetch every package in #{organization.name}"]
+    do: [{"Fetch every package in #{organization.name}", nil}]
 
   defp capabilities(%{covers_private: true, packages: nil}, organization),
-    do: ["Publish and create every package in #{organization.name}, and fetch them"]
+    do: [{"Publish and create every package in #{organization.name}, and fetch them", nil}]
 
   defp capabilities(%{covers_private: true, packages: packages}, organization) do
     [
-      "Publish and create these packages in #{organization.name}: #{Enum.join(packages, ", ")}",
-      "Fetch every package in #{organization.name}"
+      {"Publish and create these packages in #{organization.name}", packages},
+      {"Fetch every package in #{organization.name}", nil}
     ]
   end
 
@@ -560,6 +575,6 @@ defmodule HexpmWeb.Dashboard.Organization.Components.WorkloadIdentitiesTab do
     end
   end
 
-  defp join_names(names) when is_list(names), do: Enum.join(names, ", ")
+  defp join_names(names) when is_list(names), do: Enum.join(names, "\n")
   defp join_names(names), do: names
 end
