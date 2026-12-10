@@ -71,7 +71,7 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
 
       assert body =~ "acme/widget"
       assert body =~ "release.yml"
-      assert body =~ "widget, gadget"
+      assert body =~ "these packages in #{organization.name}"
       assert body =~ "add-workload-identity-form"
       refute body =~ "Two-factor authentication on your account is required"
       refute body =~ ~r/<fieldset[^>]*\sdisabled[\s>]/
@@ -117,21 +117,26 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
         |> LazyHTML.query("li[id^=workload-identity-]")
         |> Enum.find(&(LazyHTML.text(&1) =~ repository))
         |> LazyHTML.query("dd ul li")
-        |> Enum.map(&normalized_text/1)
+        |> Enum.map(fn li ->
+          chips = li |> LazyHTML.query("span.font-mono") |> Enum.map(&normalized_text/1)
+          {normalized_text(li), chips}
+        end)
       end
 
       assert can.("acme/all") == [
-               "Publish and create every package in #{organization.name}, and fetch them"
+               {"Publish and create every package in #{organization.name}, and fetch them", []}
              ]
 
       assert can.("acme/both") == [
-               "Publish and create these packages in #{organization.name}: private_one",
-               "Fetch every package in #{organization.name}",
-               "Publish public packages: public_one, public_two"
+               {"Publish and create these packages in #{organization.name} private_one",
+                ["private_one"]},
+               {"Fetch every package in #{organization.name}", []},
+               {"Publish these public packages public_one public_two",
+                ["public_one", "public_two"]}
              ]
 
       assert can.("acme/public") == [
-               "Publish public packages: every public package #{organization.name} owns"
+               {"Publish every public package #{organization.name} owns", []}
              ]
     end
 
@@ -400,7 +405,12 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
 
       body = html_response(conn, 400)
       assert body =~ "is required for the write role"
-      assert body =~ ~s(value="widget")
+
+      assert body
+             |> LazyHTML.from_document()
+             |> LazyHTML.query("#workload_identity_packages")
+             |> LazyHTML.text() == "widget"
+
       assert WorkloadIdentities.list(organization) == []
     end
 
@@ -408,10 +418,12 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
       admin: admin,
       organization: organization
     } do
-      insert(:package,
-        name: "public_one",
-        package_owners: [build(:package_owner, user: organization.user, level: "full")]
-      )
+      for name <- ~w(public_one public_two) do
+        insert(:package,
+          name: name,
+          package_owners: [build(:package_owner, user: organization.user, level: "full")]
+        )
+      end
 
       expect(Hexpm.HTTP.Mock, :get, fn "https://api.github.com/repos/acme/widget", _, _ ->
         {:ok, 200, [], %{"id" => 22, "owner" => %{"id" => 11}}}
@@ -428,7 +440,7 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
             "covers_private" => "false",
             "packages" => "ignored",
             "covers_public" => "true",
-            "public_packages" => "public_one"
+            "public_packages" => "public_one\npublic_two"
           })
         )
 
@@ -438,7 +450,7 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
       assert identity.covers_private == false
       assert identity.packages == []
       assert identity.covers_public == true
-      assert identity.public_packages == ["public_one"]
+      assert identity.public_packages == ["public_one", "public_two"]
     end
 
     test "refuses a public package the organization doesn't own and keeps the form", %{
@@ -479,11 +491,11 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
 
       assert document
              |> LazyHTML.query("#workload_identity_public_packages")
-             |> LazyHTML.attribute("value") == [package.name]
+             |> LazyHTML.text() == package.name
 
       assert document
              |> LazyHTML.query("#workload_identity_packages")
-             |> LazyHTML.attribute("value") == ["private_one"]
+             |> LazyHTML.text() == "private_one"
 
       assert WorkloadIdentities.list(organization) == []
     end
@@ -801,7 +813,8 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
         |> LazyHTML.from_document()
         |> LazyHTML.query("#workload-identity-#{identity.id}")
 
-      assert card |> LazyHTML.query("dd ul li s") |> normalized_text() == "gone_one"
+      assert card |> LazyHTML.query("dd ul li span.font-mono s") |> normalized_text() ==
+               "gone_one"
 
       assert normalized_text(card) =~
                "#{organization.name} doesn't own gone_one, so this workload identity doesn't publish it."
@@ -839,7 +852,7 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
           repositories: repositories(["acme/widget", "acme/gadget"]),
           workflow: "release.yml",
           environment: "release",
-          packages: ["private_one"]
+          packages: ["private_one", "private_two"]
         )
 
       document =
@@ -874,8 +887,8 @@ defmodule HexpmWeb.Dashboard.OrganizationWorkloadIdentitiesTest do
       assert form |> LazyHTML.query("#workload_identity_workflow") |> LazyHTML.attribute("value") ==
                ["release.yml"]
 
-      assert form |> LazyHTML.query("#workload_identity_packages") |> LazyHTML.attribute("value") ==
-               ["private_one"]
+      assert form |> LazyHTML.query("#workload_identity_packages") |> LazyHTML.text() ==
+               "private_one\nprivate_two"
 
       assert form |> LazyHTML.query("#workload_identity_covers_private[checked]") |> Enum.count() ==
                1
