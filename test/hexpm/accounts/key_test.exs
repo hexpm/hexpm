@@ -19,6 +19,15 @@ defmodule Hexpm.Accounts.KeyTest do
     assert errors_on(changeset).name == "should be at most 255 character(s)"
   end
 
+  test "rejects control characters and line breaks in the key name", %{user: user} do
+    for name <- ["computer\n-api", "computer\r", "computer\t", "computer\u0085", "computer\u2028"] do
+      changeset = Key.build(user, %{name: name})
+      assert errors_on(changeset).name == "must not contain control characters or line breaks"
+    end
+
+    assert Key.build(user, %{name: "Jane’s-laptop-api"}).valid?
+  end
+
   test "rejects a key whose unique suffix would exceed the name cap", %{user: user} do
     name = String.duplicate("k", 254)
     Key.build(user, %{name: name}) |> Hexpm.Repo.insert!()

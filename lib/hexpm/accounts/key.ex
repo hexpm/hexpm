@@ -47,6 +47,9 @@ defmodule Hexpm.Accounts.Key do
     cast(key, params, ~w(name revoke_at)a)
     |> validate_required(~w(name)a)
     |> validate_length(:name, count: :codepoints, max: 255)
+    |> validate_format(:name, ~r/\A[^\p{Cc}\p{Zl}\p{Zp}]*\z/u,
+      message: "must not contain control characters or line breaks"
+    )
     |> validate_revoke_at_in_future()
     |> add_keys()
     |> prepare_changes(&unique_name/1)
