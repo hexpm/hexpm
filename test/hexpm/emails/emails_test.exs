@@ -1061,8 +1061,8 @@ defmodule Hexpm.EmailsTest do
       email = Emails.staged_release([build(:user)], staged, :staged)
 
       assert email.html_body =~ "Release Staged for Approval"
-      assert email.html_body =~ "<strong>decimal</strong> 2.0.0 (release) was staged."
-      assert email.text_body =~ "decimal 2.0.0 (release) was staged."
+      assert email.html_body =~ "<strong>decimal</strong> v2.0.0 (release) was staged."
+      assert email.text_body =~ "decimal v2.0.0 (release) was staged."
       assert email.text_body =~ "Expires November 6, 2026 at 11:37 UTC."
     end
 
@@ -1081,8 +1081,10 @@ defmodule Hexpm.EmailsTest do
           HexpmWeb.EmailView.email_url("/dashboard/staged-releases/acme/decimal/2.0.0#{suffix}")
 
         email = Emails.staged_release([build(:user)], staged, :staged)
+        assert email.subject == "Hex.pm - acme / decimal v2.0.0 staged"
         assert email.text_body =~ "Review staged release: #{url}\n"
         assert email.html_body =~ ~s(href="#{url}")
+        assert email.html_body =~ ~s(>#{url}</a>)
       end
     end
 

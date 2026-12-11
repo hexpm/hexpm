@@ -707,7 +707,10 @@ defmodule Hexpm.Emails do
   def staged_release(users, staged, event) do
     base_email(:staged_release)
     |> email_to(users, :staged_releases)
-    |> subject("Hex.pm - #{staged.name} #{staged.version} #{event}")
+    |> subject(
+      "Hex.pm - #{HexpmWeb.ViewHelpers.package_name(staged.repository.name, staged.name)} " <>
+        "v#{staged.version} #{event}"
+    )
     |> assign(:staged, staged)
     |> assign(:event, event)
     |> assign(:approval_url, HexpmWeb.EmailView.staged_release_url(staged))
