@@ -2,6 +2,6 @@
 
 <%= OrganizationDataDeleted.body(@organization) %>
 
-<%= OrganizationDataDeleted.next_step() %>
+<%= OrganizationDataDeleted.next_step(:text) %>
 
 <%= @billing_url %>

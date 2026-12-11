@@ -714,8 +714,8 @@ defmodule HexpmWeb.EmailView do
       "The private packages of the #{organization} organization on Hex.pm have been deleted after 90 days without active billing, with their releases and documentation and the organization's policies. The organization, its members and its keys are still there. Packages published to the public repository by its members are not affected."
     end
 
-    def next_step() do
-      "To publish packages to the organization again, resume billing from its billing page. Reply to this email if this was not expected."
+    def next_step(format) do
+      "To publish packages to the organization again, resume billing from its billing page. If this was not expected, contact support at #{Common.support_link(format)}."
     end
   end
 

@@ -92,6 +92,9 @@ defmodule Hexpm.EmailsTest do
       assert email.subject == "Hex.pm - The packages of acme have been deleted"
       assert email.text_body =~ "The organization, its members and its keys are still there."
       assert email.text_body =~ "/dashboard/orgs/acme/billing"
+      assert email.text_body =~ "If this was not expected, contact support at support@hex.pm."
+      assert email.html_body =~ ~s(href="mailto:support@hex.pm")
+      refute email.text_body =~ "Reply to this email"
     end
   end
 
