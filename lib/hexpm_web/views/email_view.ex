@@ -771,6 +771,10 @@ defmodule HexpmWeb.EmailView do
     def body(organization, username, old_admin) do
       "#{username} is now an administrator of the #{organization} organization on Hex.pm, and #{old_admin} has been removed from it."
     end
+
+    def objection(format) do
+      "If you didn't expect this, contact support immediately at #{Common.support_link(format)}."
+    end
   end
 
   defmodule SSOSeats do

@@ -910,6 +910,23 @@ defmodule Hexpm.EmailsTest do
     end
   end
 
+  describe "account notices" do
+    test "the recovery completed notice doesn't assume the reader made the change" do
+      recovery = %{
+        organization: %Organization{name: "acme"},
+        user: build(:user, username: "eric"),
+        old_admin: nil
+      }
+
+      email = Emails.organization_recovery_completed(recovery, ["admin@example.com"])
+
+      refute email.text_body =~ "perform this change"
+
+      assert email.text_body =~
+               "If you didn't expect this, contact support immediately at support@hex.pm."
+    end
+  end
+
   describe "links" do
     test "Common.link emits anchors with explicit styles" do
       html = Common.link("https://example.com", "click", :html)
