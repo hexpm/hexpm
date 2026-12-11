@@ -994,6 +994,12 @@ defmodule Hexpm.EmailsTest do
       email = Emails.sso_seats("acme", "seat_limit_unknown", "login", ["admin@example.com"])
       assert email.html_body =~ ~s(href="mailto:support@hex.pm")
     end
+
+    test "SSO notices leave the organization name plain" do
+      email = Emails.sso_identity_linked("acme", "eric", ["primary@example.com"])
+      refute email.html_body =~ "<strong>acme</strong>"
+      assert email.text_body =~ "Hello eric,"
+    end
   end
 
   describe "links" do

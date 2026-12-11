@@ -7,7 +7,7 @@
 </p>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  You signed in to the <strong><%= @organization %></strong> organization using <strong><%= @provider_email %></strong>, which is not a verified email address on your Hex.pm account. Your existing organization link was used; no account email was changed.
+  You signed in to the <%= @organization %> organization using <strong><%= @provider_email %></strong>, which is not a verified email address on your Hex.pm account. Your existing organization link was used; no account email was changed.
 </p>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">

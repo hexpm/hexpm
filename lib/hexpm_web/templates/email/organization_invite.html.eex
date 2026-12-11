@@ -8,7 +8,7 @@ docs_url = url(email_uri(), ~p"/docs/private")
 </h1>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  You have been added as a member to the <strong><%= @organization %></strong> organization.
+  You have been added as a member to the <%= @organization %> organization.
 </p>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
