@@ -102,7 +102,9 @@ defmodule HexpmWeb.SudoController do
 
   @spec verify_password(Plug.Conn.t(), User.t(), String.t()) :: Plug.Conn.t()
   defp verify_password(conn, user, password) do
-    case Attack.sudo_password_throttle(user.id) do
+    time = System.system_time(:millisecond)
+
+    case Attack.sudo_password_throttle(user.id, time: time) do
       {:block, _data} ->
         conn
         |> put_flash(:error, "Too many incorrect password attempts. Please try again later.")
@@ -110,6 +112,7 @@ defmodule HexpmWeb.SudoController do
 
       {:allow, _data} ->
         if correct_password?(user, password) do
+          Attack.sudo_password_throttle(user.id, time: time, increment: -1)
           redirect_after_sudo(conn)
         else
           SecurityLog.auth_failure(conn, :password, password_reason(user), user_id: user.id)
@@ -123,7 +126,9 @@ defmodule HexpmWeb.SudoController do
 
   @spec verify_tfa(Plug.Conn.t(), User.t(), String.t()) :: Plug.Conn.t()
   defp verify_tfa(conn, user, code) do
-    case Attack.sudo_tfa_throttle(user.id) do
+    time = System.system_time(:millisecond)
+
+    case Attack.sudo_tfa_throttle(user.id, time: time) do
       {:block, _data} ->
         conn
         |> put_flash(:error, "Too many incorrect code attempts. Please try again later.")
@@ -131,6 +136,7 @@ defmodule HexpmWeb.SudoController do
 
       {:allow, _data} ->
         if TFA.token_valid?(user.tfa, code) do
+          Attack.sudo_tfa_throttle(user.id, time: time, increment: -1)
           redirect_after_sudo(conn)
         else
           SecurityLog.auth_failure(conn, :tfa, :invalid_code, user_id: user.id)
@@ -144,7 +150,9 @@ defmodule HexpmWeb.SudoController do
 
   @spec do_verify_recovery(Plug.Conn.t(), User.t(), String.t()) :: Plug.Conn.t()
   defp do_verify_recovery(conn, user, code) do
-    case Attack.sudo_tfa_throttle(user.id) do
+    time = System.system_time(:millisecond)
+
+    case Attack.sudo_tfa_throttle(user.id, time: time) do
       {:block, _data} ->
         conn
         |> put_flash(:error, "Too many incorrect code attempts. Please try again later.")
@@ -154,6 +162,7 @@ defmodule HexpmWeb.SudoController do
         if valid_recovery_code?(code) do
           case Users.tfa_recover(user, code) do
             {:ok, _user} ->
+              Attack.sudo_tfa_throttle(user.id, time: time, increment: -1)
               redirect_after_sudo(conn)
 
             _ ->

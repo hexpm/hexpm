@@ -99,13 +99,13 @@
         >
           Cancel
         </.button>
-        <.sudo_form
-          current_user={@current_user}
+        <.form
+          for={%{}}
           action={ViewHelpers.path_for_staged_publishing(@package) <> "/disable"}
           class="m-0"
         >
           <.button type="submit" variant="danger">Disable approval</.button>
-        </.sudo_form>
+        </.form>
       </:footer>
     </.modal>
   </:inner_content>

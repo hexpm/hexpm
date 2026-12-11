@@ -89,32 +89,28 @@ defmodule HexpmWeb.StagedPublishingControllerTest do
     assert page |> LazyHTML.query(~s(form[action="#{ctx.path}/enable"])) |> Enum.count() == 1
   end
 
-  test "a disable token from the freshly verified settings page survives the fresh-sudo window",
-       ctx do
+  test "disabling needs a code entered in the last 30 seconds", ctx do
     {:ok, _} =
       StagedReleases.configure(ctx.organization, ctx.user, true, audit: test_audit_data(ctx.user))
-
-    settings =
-      build_conn()
-      |> test_login(ctx.user)
-      |> get(ctx.path)
-      |> html_response(200)
-      |> LazyHTML.from_document()
-
-    [token] =
-      settings
-      |> LazyHTML.query(
-        ~s(#disable-staged-publishing-modal form[action="#{ctx.path}/disable"] input[name="_sudo_token"])
-      )
-      |> LazyHTML.attribute("value")
 
     conn =
       build_conn()
       |> test_login(ctx.user, sudo_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -60))
-      |> post(ctx.path <> "/disable", %{_sudo_token: token})
 
-    assert redirected_to(conn) == ctx.path
-    refute Repo.get!(Hexpm.Accounts.Organization, ctx.organization.id).require_staged_publishing
+    page = conn |> get(ctx.path) |> html_response(200) |> LazyHTML.from_document()
+
+    assert page
+           |> LazyHTML.query(~s(form[action="#{ctx.path}/disable"] input[name="_sudo_token"]))
+           |> Enum.empty?()
+
+    conn =
+      conn
+      |> put_req_header("referer", "http://localhost" <> ctx.path)
+      |> post(ctx.path <> "/disable")
+
+    assert redirected_to(conn) == "/sudo"
+    assert get_session(conn, "sudo_return_to") == ctx.path
+    assert Repo.get!(Hexpm.Accounts.Organization, ctx.organization.id).require_staged_publishing
   end
 
   test "disabling requires forced sudo and an enable form token can't bypass it", ctx do
@@ -125,7 +121,6 @@ defmodule HexpmWeb.StagedPublishingControllerTest do
       build_conn()
       |> test_login(ctx.user, sudo_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -60))
 
-    assert conn |> get(ctx.path) |> redirected_to() == "/sudo"
     token = Sudo.generate_form_token(ctx.user.id, "POST", ctx.path <> "/enable")
 
     assert conn |> post(ctx.path <> "/disable", %{_sudo_token: token}) |> redirected_to() ==
