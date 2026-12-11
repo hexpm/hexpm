@@ -354,8 +354,10 @@ defmodule Hexpm.Emails do
   def key_leaked(user_or_org, key, url \\ nil) do
     base_email(:key_leaked)
     |> email_to(user_or_org)
-    |> subject("Hex.pm - Key #{key.name} was found in a public repository and revoked")
-    |> assign(:username, display_name(user_or_org))
+    |> subject(
+      "Hex.pm - Key #{key.name} on #{account(user_or_org)} was found in a public repository and revoked"
+    )
+    |> assign_account(user_or_org)
     |> assign(:key_name, key.name)
     |> assign(:keys_url, HexpmWeb.EmailView.keys_url(user_or_org))
     |> assign(:found_url, safe_url(url))
@@ -393,8 +395,8 @@ defmodule Hexpm.Emails do
   def api_key_created(user_or_org, key) do
     base_email(:api_key_created)
     |> email_to(user_or_org, :api_keys)
-    |> subject("Hex.pm - A new key was created on your account")
-    |> assign(:username, display_name(user_or_org))
+    |> subject("Hex.pm - A new key was created on #{account(user_or_org)}")
+    |> assign_account(user_or_org)
     |> assign(:key_name, key.name)
     |> render_body(:api_key_created)
   end
@@ -402,8 +404,8 @@ defmodule Hexpm.Emails do
   def api_key_revoked(user_or_org, key) do
     base_email(:api_key_revoked)
     |> email_to(user_or_org, :api_keys)
-    |> subject("Hex.pm - A key was revoked on your account")
-    |> assign(:username, display_name(user_or_org))
+    |> subject("Hex.pm - A key was revoked on #{account(user_or_org)}")
+    |> assign_account(user_or_org)
     |> assign(:key_name, key.name)
     |> render_body(:api_key_revoked)
   end
@@ -411,8 +413,8 @@ defmodule Hexpm.Emails do
   def api_keys_all_revoked(user_or_org) do
     base_email(:api_keys_all_revoked)
     |> email_to(user_or_org, :api_keys)
-    |> subject("Hex.pm - All keys have been revoked on your account")
-    |> assign(:username, display_name(user_or_org))
+    |> subject("Hex.pm - All keys have been revoked on #{account(user_or_org)}")
+    |> assign_account(user_or_org)
     |> render_body(:api_keys_all_revoked)
   end
 
@@ -823,8 +825,16 @@ defmodule Hexpm.Emails do
     Enum.map(members, &{:member, &1.user})
   end
 
-  defp display_name(%User{username: username}), do: username
-  defp display_name(%Organization{name: name}), do: name
+  defp assign_account(email, user_or_org) do
+    username = if match?(%User{}, user_or_org), do: user_or_org.username
+
+    email
+    |> assign(:username, username)
+    |> assign(:account, account(user_or_org))
+  end
+
+  defp account(%User{}), do: "your Hex.pm account"
+  defp account(%Organization{name: name}), do: "the #{name} organization"
 
   # The type names the builder and labels the delivery metrics and log lines.
   defp base_email(type) do

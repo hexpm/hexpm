@@ -1,7 +1,7 @@
 All Keys Revoked
 
-<%= Common.greeting(@username) %>
+<%= if @username do %><%= Common.greeting(@username) %>
 
-All keys on the <%= @username %> Hex.pm account have been revoked.
+<% end %>All keys on <%= @account %> have been revoked.
 
 <%= Common.unauthorized_change_notice(:text) %>

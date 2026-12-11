@@ -2,12 +2,14 @@
     Your key was found in a public repository
 </h1>
 
+<%= if @username do %>
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
   <%= Common.greeting(@username) %>
 </p>
+<% end %>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  GitHub's secret scanning detected your Hex.pm key <strong><%= @key_name %></strong> in a public repository. To protect your account, the key has been automatically revoked.
+  GitHub's secret scanning detected the Hex.pm key <strong><%= @key_name %></strong> in a public repository. To protect <%= @account %>, the key has been automatically revoked.
 </p>
 
 <%= if @found_url && @found_url != "" do %>

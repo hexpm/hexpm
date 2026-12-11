@@ -908,6 +908,35 @@ defmodule Hexpm.EmailsTest do
         refute email.text_body =~ "\nReset your password"
       end
     end
+
+    test "name the organization instead of greeting it" do
+      organization = %Organization{name: "acme", organization_users: []}
+      key = %Hexpm.Accounts.Key{name: "ci"}
+
+      for email <- [
+            Emails.api_key_created(organization, key),
+            Emails.api_key_revoked(organization, key),
+            Emails.api_keys_all_revoked(organization),
+            Emails.key_leaked(organization, key)
+          ],
+          body <- [email.text_body, email.html_body] do
+        refute body =~ "Hello"
+        assert body =~ "the acme organization"
+      end
+
+      assert Emails.api_key_created(organization, key).subject ==
+               "Hex.pm - A new key was created on the acme organization"
+
+      assert Emails.key_leaked(organization, key).subject ==
+               "Hex.pm - Key ci on the acme organization was found in a public repository and revoked"
+
+      email = Emails.api_key_created(build(:user, username: "eric"), key)
+
+      for body <- [email.text_body, email.html_body] do
+        assert body =~ "Hello eric,"
+        assert body =~ "has been created on your Hex.pm account."
+      end
+    end
   end
 
   describe "account notices" do
