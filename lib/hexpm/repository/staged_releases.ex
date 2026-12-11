@@ -908,10 +908,8 @@ defmodule Hexpm.Repository.StagedReleases do
 
   defp credential_attrs(_), do: %{}
 
-  defp workload_identity_name(wi) do
-    workflow = if wi.workflow in [nil, ""], do: "any workflow", else: wi.workflow
-    "#{HexpmWeb.ViewHelpers.workload_identity_repositories(wi)} (#{workflow})"
-  end
+  defp workload_identity_name(wi),
+    do: "#{HexpmWeb.ViewHelpers.workload_identity_repositories(wi)} (#{wi.workflow})"
 
   defp claims_struct(claims) do
     %Hexpm.WorkloadIdentities.ClaimsSnapshot{}
