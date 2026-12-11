@@ -990,6 +990,17 @@ defmodule Hexpm.EmailsTest do
   end
 
   describe "organization membership mails" do
+    test "an added member is told they were added, with links inline" do
+      email = Emails.organization_invite(%Organization{name: "acme"}, build(:user))
+
+      assert email.text_body =~ "Added to Organization\n\n"
+      assert email.html_body =~ "Added to Organization"
+      refute email.html_body =~ "Organization Invitation"
+      refute email.html_body =~ "<strong>acme</strong>"
+      refute email.text_body =~ "[0]"
+      assert email.text_body =~ "Go check out the organization at http"
+    end
+
     test "SSO seat notices link the support address" do
       email = Emails.sso_seats("acme", "seat_limit_unknown", "login", ["admin@example.com"])
       assert email.html_body =~ ~s(href="mailto:support@hex.pm")

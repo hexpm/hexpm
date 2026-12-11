@@ -475,7 +475,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def new_password_instruction(_url, :text) do
-      "You can choose a new password by following this link"
+      "You can choose a new password by following this link:"
     end
 
     defdelegate mix_code(), to: BuildTools, as: :mix_hex_user_auth
@@ -587,7 +587,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def action_instruction(_url, :text) do
-      "Please set a new password by following this link"
+      "Please set a new password by following this link:"
     end
 
     def expired_instruction(reset_url, :html) do
@@ -1209,11 +1209,11 @@ defmodule HexpmWeb.EmailView do
     end
 
     def check_out_org(org_url, username, :html) do
-      ~s(Go check out the #{Common.link(org_url, "organization", :html)}, if you do not want to join the organization you can leave it from the dashboard. You need to be logged in as <strong>#{username}</strong> to access it.)
+      ~s(Go check out the #{Common.link(org_url, "organization", :html)}. If you do not want to join the organization you can leave it from the dashboard. You need to be logged in as #{Common.strong(username, :html)} to access it.)
     end
 
     def check_out_org(org_url, username, :text) do
-      "Go check out the organization[0], if you do not want to join the organization you can leave it from the dashboard. You need to be logged in as #{username} to access it.\n\n[0] #{org_url}"
+      "Go check out the organization at #{org_url}. If you do not want to join the organization you can leave it from the dashboard. You need to be logged in as #{username} to access it."
     end
 
     def docs_link(docs_url, :html) do
@@ -1221,7 +1221,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def docs_link(docs_url, :text) do
-      "To learn more about private packages and organizations go to the documentation[1].\n\n[1] #{docs_url}"
+      "To learn more about private packages and organizations go to the documentation at #{docs_url}."
     end
 
     defdelegate mix_code(), to: BuildTools, as: :mix_hex_user_auth
