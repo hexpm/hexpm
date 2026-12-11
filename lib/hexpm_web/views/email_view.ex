@@ -34,7 +34,7 @@ defmodule HexpmWeb.EmailView do
     @link_style "color: #0f59d8; text-decoration: none;"
     @url_regex ~r{https?://[^\s<>"]+}
 
-    def greeting(username), do: "Hello #{username}"
+    def greeting(username), do: "Hello #{username},"
 
     def date(datetime), do: Calendar.strftime(datetime, "%B %-d, %Y")
 
