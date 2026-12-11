@@ -1,6 +1,6 @@
 <%= if @copy do %>
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  A copy of the report you sent to the Hex administrators at support@hex.pm. Reply to this email to add to it.
+  A copy of the report you sent to the Hex administrators at <%= raw(Common.support_link(:html)) %>. Reply to this email to add to it.
 </p>
 
 <% end %><h1 style="color: #030913; font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 24px 0; text-align: center;">

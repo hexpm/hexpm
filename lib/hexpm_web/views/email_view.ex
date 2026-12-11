@@ -73,10 +73,6 @@ defmodule HexpmWeb.EmailView do
       "If you did not perform this change, please contact support immediately at #{support_link(format)}."
     end
 
-    def contact_support(format) do
-      "If you have any problems don't hesitate to contact support at #{support_link(format)}."
-    end
-
     def questions_notice(format) do
       "If you have any questions, contact support at #{support_link(format)}."
     end
@@ -84,8 +80,7 @@ defmodule HexpmWeb.EmailView do
     def terms_notice(format) do
       url = HexpmWeb.EmailView.email_url("/policies/termsofservice")
 
-      "This action was taken under our #{link(url, "Terms of Service", format)}. " <>
-        "If you have any questions, contact support at #{support_link(format)}."
+      "This action was taken under our #{link(url, "Terms of Service", format)}. #{questions_notice(format)}"
     end
 
     def reason_heading(), do: "Reason:"
@@ -770,7 +765,7 @@ defmodule HexpmWeb.EmailView do
     def expiry(expires_at), do: "The link and the code expire on #{Common.date(expires_at)}."
 
     def ignore_notice(format) do
-      "If you didn't ask for this, contact #{Common.support_link(format)} so we can cancel the request. Nothing changes unless the code is entered."
+      "If you didn't ask for this, contact support at #{Common.support_link(format)} so we can cancel the request. Nothing changes unless the code is entered."
     end
   end
 
@@ -790,7 +785,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def objection(format) do
-      "If you didn't expect this, contact #{Common.support_link(format)} before then and we will stop it."
+      "If you didn't expect this, contact support at #{Common.support_link(format)} before then and we will stop it."
     end
   end
 
@@ -836,20 +831,20 @@ defmodule HexpmWeb.EmailView do
     defp outcome("login"), do: "They were turned away and nothing was billed."
     defp outcome("scim"), do: "They weren't added and nothing was billed."
 
-    def next_step("seats_exhausted", "login") do
+    def next_step("seats_exhausted", "login", _format) do
       "Add seats from the organization billing page and ask them to sign in again."
     end
 
-    def next_step("seats_exhausted", "scim") do
+    def next_step("seats_exhausted", "scim", _format) do
       "Add seats from the organization billing page. They're added the next time your identity provider sends the request."
     end
 
-    def next_step("expansion_failed", _source) do
+    def next_step("expansion_failed", _source, _format) do
       "Check the payment method on the organization billing page. For an hour after a failed purchase, anyone who needs a new seat is turned away without another purchase attempt. The first attempt after that tries the purchase again."
     end
 
-    def next_step("seat_limit_unknown", _source) do
-      "Hex.pm reads the seat count from the billing service every minute, so this usually clears up on its own. If it keeps happening, contact support at #{Common.support_email()}."
+    def next_step("seat_limit_unknown", _source, format) do
+      "Hex.pm reads the seat count from the billing service every minute, so this usually clears up on its own. If it keeps happening, contact support at #{Common.support_link(format)}."
     end
 
     def rate_limit() do

@@ -2,6 +2,6 @@
 
 <%= SSOSeats.body(@kind, @source, @organization) %>
 
-<%= SSOSeats.next_step(@kind, @source) %>
+<%= SSOSeats.next_step(@kind, @source, :text) %>
 
 <%= SSOSeats.rate_limit() %>

@@ -989,6 +989,13 @@ defmodule Hexpm.EmailsTest do
     end
   end
 
+  describe "organization membership mails" do
+    test "SSO seat notices link the support address" do
+      email = Emails.sso_seats("acme", "seat_limit_unknown", "login", ["admin@example.com"])
+      assert email.html_body =~ ~s(href="mailto:support@hex.pm")
+    end
+  end
+
   describe "links" do
     test "Common.link emits anchors with explicit styles" do
       html = Common.link("https://example.com", "click", :html)
