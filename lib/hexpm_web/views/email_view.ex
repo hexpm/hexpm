@@ -617,7 +617,7 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "TFA has been enabled on your account."
+      "Two-factor authentication has been enabled on your account."
     end
   end
 
@@ -637,7 +637,7 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "TFA has been disabled on your account."
+      "Two-factor authentication has been disabled on your account."
     end
   end
 
@@ -657,7 +657,7 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "TFA recovery codes for your account have been rotated."
+      "Two-factor authentication recovery codes for your account have been rotated."
     end
   end
 

@@ -312,7 +312,7 @@ defmodule Hexpm.Emails do
   def tfa_enabled(user) do
     base_email(:tfa_enabled)
     |> email_to(user)
-    |> subject("Hex.pm - TFA has been enabled on your account")
+    |> subject("Hex.pm - Two-factor authentication has been enabled on your account")
     |> assign(:username, user.username)
     |> render_body(:tfa_enabled)
   end
@@ -338,7 +338,7 @@ defmodule Hexpm.Emails do
   def tfa_disabled(user) do
     base_email(:tfa_disabled)
     |> email_to(user)
-    |> subject("Hex.pm - TFA has been disabled on your account")
+    |> subject("Hex.pm - Two-factor authentication has been disabled on your account")
     |> assign(:username, user.username)
     |> render_body(:tfa_disabled)
   end
@@ -346,7 +346,7 @@ defmodule Hexpm.Emails do
   def tfa_rotate_recovery_codes(user) do
     base_email(:tfa_rotate_recovery_codes)
     |> email_to(user)
-    |> subject("Hex.pm - Your TFA recovery codes have been rotated")
+    |> subject("Hex.pm - Your two-factor authentication recovery codes have been rotated")
     |> assign(:username, user.username)
     |> render_body(:tfa_recovery_rotated)
   end
