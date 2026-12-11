@@ -1,5 +1,7 @@
+<%= TFAEnabled.title() %>
+
 <%= Common.greeting(@username) %>
 
-<%= TFAEnabled.title() %>
+<%= TFAEnabled.body() %>
 
 <%= Common.unauthorized_change_notice(:text) %>

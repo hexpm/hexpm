@@ -154,7 +154,7 @@ defmodule HexpmWeb.EmailView do
 
   defmodule AccountDeletionRequest do
     def title() do
-      "Confirm account deletion"
+      "Confirm Account Deletion"
     end
 
     def message(username, format) do
@@ -171,7 +171,7 @@ defmodule HexpmWeb.EmailView do
 
   defmodule AccountDeleted do
     def title() do
-      "Your account has been deleted"
+      "Account Deleted"
     end
 
     def message(username, format) do
@@ -187,7 +187,7 @@ defmodule HexpmWeb.EmailView do
     defdelegate paragraphs(reason), to: Common
 
     def title() do
-      "Your account has been removed"
+      "Account Removed"
     end
 
     def message(username, false, format) do
@@ -468,7 +468,7 @@ defmodule HexpmWeb.EmailView do
 
   defmodule PasswordResetRequest do
     def title() do
-      "Reset your Hex.pm password"
+      "Password Reset Requested"
     end
 
     def message() do
@@ -499,7 +499,11 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "Your password on Hex.pm has been changed."
+      "Password Changed"
+    end
+
+    def body() do
+      "The password on your Hex.pm account has been changed."
     end
 
     def password_reset_notice(url, :html) do
@@ -512,7 +516,7 @@ defmodule HexpmWeb.EmailView do
   end
 
   defmodule SecretsDetected do
-    def title(), do: "Possible credentials in a published package"
+    def title(), do: "Possible Credentials in a Published Package"
 
     def intro(package, version, findings, format) do
       count = length(groups(findings))
@@ -575,7 +579,7 @@ defmodule HexpmWeb.EmailView do
 
   defmodule SecurityPasswordReset do
     def title() do
-      "Your Hex.pm password has been reset"
+      "Password Reset for Security Reasons"
     end
 
     def message() do
@@ -617,7 +621,11 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "Two-factor authentication has been enabled on your account."
+      "Two-Factor Authentication Enabled"
+    end
+
+    def body() do
+      "Two-factor authentication has been enabled on your Hex.pm account."
     end
   end
 
@@ -625,7 +633,7 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "An authenticator app was added to your account."
+      "Authenticator App Added"
     end
 
     def body(app_name) do
@@ -637,7 +645,11 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "Two-factor authentication has been disabled on your account."
+      "Two-Factor Authentication Disabled"
+    end
+
+    def body() do
+      "Two-factor authentication has been disabled on your Hex.pm account."
     end
   end
 
@@ -645,7 +657,7 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "An authenticator app was removed from your account."
+      "Authenticator App Removed"
     end
 
     def body(app_name) do
@@ -657,7 +669,11 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "Two-factor authentication recovery codes for your account have been rotated."
+      "Two-Factor Authentication Recovery Codes Rotated"
+    end
+
+    def body() do
+      "The two-factor authentication recovery codes for your Hex.pm account have been rotated."
     end
   end
 
@@ -1264,8 +1280,8 @@ defmodule HexpmWeb.EmailView do
     defdelegate terms_notice(format), to: Common
     defdelegate paragraphs(reason), to: Common
 
-    def title(package) do
-      "Package #{package} has been removed"
+    def title() do
+      "Package Removed"
     end
 
     def message(package, format) do
@@ -1278,10 +1294,13 @@ defmodule HexpmWeb.EmailView do
     defdelegate reason_heading(), to: Common
     defdelegate terms_notice(format), to: Common
 
-    def title(package, true), do: "#{package} has been removed from HexDocs search"
+    def subject(package, true), do: "#{package} has been removed from HexDocs search"
 
-    def title(package, false),
+    def subject(package, false),
       do: "New versions of #{package} will not be added to HexDocs search"
+
+    def title(true), do: "Removed from HexDocs Search"
+    def title(false), do: "New Versions Excluded from HexDocs Search"
 
     def message(package, true, format) do
       "The Hex.pm team has removed the documentation of #{Common.strong(package, format)} from the search on " <>
@@ -1313,8 +1332,8 @@ defmodule HexpmWeb.EmailView do
     defdelegate terms_notice(format), to: Common
     defdelegate paragraphs(reason), to: Common
 
-    def title(package, version) do
-      "#{package} v#{version} has been removed"
+    def title() do
+      "Release Removed"
     end
 
     def message(package, version, 0, format) do

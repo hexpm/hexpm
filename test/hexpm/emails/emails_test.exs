@@ -956,6 +956,23 @@ defmodule Hexpm.EmailsTest do
   end
 
   describe "account notices" do
+    test "say two-factor authentication and put the heading before the greeting" do
+      user = build(:user, username: "eric")
+
+      for email <- [
+            Emails.tfa_enabled(user),
+            Emails.tfa_disabled(user),
+            Emails.tfa_rotate_recovery_codes(user)
+          ] do
+        refute email.subject =~ "TFA"
+        refute email.text_body =~ "TFA"
+        assert email.text_body =~ ~r/\A[A-Z][A-Za-z -]+\n\nHello eric,\n\n/
+      end
+
+      assert Emails.tfa_enabled(user).subject ==
+               "Hex.pm - Two-factor authentication has been enabled on your account"
+    end
+
     test "the recovery completed notice doesn't assume the reader made the change" do
       recovery = %{
         organization: %Organization{name: "acme"},

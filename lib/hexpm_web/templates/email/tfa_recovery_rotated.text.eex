@@ -1,5 +1,7 @@
+<%= TFARecoveryCodesRotated.title() %>
+
 <%= Common.greeting(@username) %>
 
-<%= TFARecoveryCodesRotated.title() %>
+<%= TFARecoveryCodesRotated.body() %>
 
 <%= Common.unauthorized_change_notice(:text) %>

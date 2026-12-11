@@ -1,4 +1,4 @@
-<%= PackageSearchDisabled.title(@package, @removed) %>
+<%= PackageSearchDisabled.title(@removed) %>
 
 <%= PackageSearchDisabled.message(@package, @removed, :text) %>
 

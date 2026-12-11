@@ -284,7 +284,7 @@ defmodule Hexpm.Emails do
   def package_search_disabled(owners, package, removed?) do
     base_email(:package_search_disabled)
     |> email_to(owners)
-    |> subject("Hex.pm - #{PackageSearchDisabled.title(package, removed?)}")
+    |> subject("Hex.pm - #{PackageSearchDisabled.subject(package, removed?)}")
     |> assign(:package, package)
     |> assign(:removed, removed?)
     |> render_body(:package_search_disabled)

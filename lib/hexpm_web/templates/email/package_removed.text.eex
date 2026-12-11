@@ -1,4 +1,4 @@
-<%= PackageRemoved.title(@package) %>
+<%= PackageRemoved.title() %>
 
 <%= PackageRemoved.message(@package, :text) %>
 
