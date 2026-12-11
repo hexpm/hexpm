@@ -70,7 +70,7 @@ defmodule HexpmWeb.EmailView do
     def support_link(:text), do: support_email()
 
     def unauthorized_change_notice(format) do
-      "If you did not perform this change, please contact support immediately at #{support_link(format)}."
+      "If you didn't perform this change, please contact support immediately at #{support_link(format)}."
     end
 
     def questions_notice(format) do
@@ -159,7 +159,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def warning() do
-      "If you did not request this, change your password immediately. " <>
+      "If you didn't request this, change your password immediately. " <>
         "Changing your password cancels this deletion request."
     end
   end
@@ -171,7 +171,7 @@ defmodule HexpmWeb.EmailView do
 
     def message(username, format) do
       "The Hex.pm account \"#{Common.strong(username, format)}\" has been permanently deleted. " <>
-        "The username has been retired and cannot be registered again. " <>
+        "The username has been retired and can't be registered again. " <>
         "Packages and versions you published remain available to the community."
     end
   end
@@ -187,13 +187,13 @@ defmodule HexpmWeb.EmailView do
 
     def message(username, false, format) do
       "The Hex.pm account \"#{Common.strong(username, format)}\" has been removed by the Hex.pm team. " <>
-        "The username has been retired and cannot be registered again."
+        "The username has been retired and can't be registered again."
     end
 
     def message(username, true, format) do
       "The Hex.pm account \"#{Common.strong(username, format)}\" has been removed by the Hex.pm team, " <>
         "along with the packages it was the only owner of. The username has " <>
-        "been retired and cannot be registered again."
+        "been retired and can't be registered again."
     end
   end
 
@@ -275,7 +275,7 @@ defmodule HexpmWeb.EmailView do
 
     def warning(package, format) do
       "Anyone who can run this workflow can now publish #{Common.strong(package, format)}. " <>
-        "If you did not expect this change, remove the workload identity and review the package owners."
+        "If you didn't expect this change, remove the workload identity and review the package owners."
     end
   end
 
@@ -297,7 +297,7 @@ defmodule HexpmWeb.EmailView do
 
     def warning(package, format) do
       "Anyone who can run these workflows can now publish #{Common.strong(package, format)}. " <>
-        "If you did not expect this change, remove the workload identity and review the package owners."
+        "If you didn't expect this change, remove the workload identity and review the package owners."
     end
   end
 
@@ -328,7 +328,7 @@ defmodule HexpmWeb.EmailView do
 
     def warning(role, organization, coverage) do
       "Anyone who can run a matching workflow can now #{reach(role, organization, coverage)}. " <>
-        "If you did not expect this change, remove the workload identity and review the organization's admins."
+        "If you didn't expect this change, remove the workload identity and review the organization's admins."
     end
 
     defp reach("read", organization, _coverage),
@@ -423,7 +423,7 @@ defmodule HexpmWeb.EmailView do
 
     def warning(organization) do
       "Anyone who can run a matching workflow can now publish these packages. " <>
-        "If you did not expect this change, ask the admins of #{organization} about it, " <>
+        "If you didn't expect this change, ask the admins of #{organization} about it, " <>
         "or remove #{organization} as an owner of the packages."
     end
   end
@@ -450,7 +450,7 @@ defmodule HexpmWeb.EmailView do
     def warning(organization) do
       "Anyone who can run a matching workflow can publish the packages it can now publish " <>
         "or still publishes. " <>
-        "If you did not expect this change, ask the admins of #{organization} about it, " <>
+        "If you didn't expect this change, ask the admins of #{organization} about it, " <>
         "or remove #{organization} as an owner of the packages."
     end
   end
@@ -502,11 +502,11 @@ defmodule HexpmWeb.EmailView do
     end
 
     def password_reset_notice(url, :html) do
-      ~s(If you did not perform this change, you can reset your password by entering your email at #{Common.link(url, url, :html)}.)
+      ~s(If you didn't perform this change, you can reset your password by entering your email at #{Common.link(url, url, :html)}.)
     end
 
     def password_reset_notice(url, :text) do
-      "If you did not perform this change, you can reset your password by entering your email at #{url}."
+      "If you didn't perform this change, you can reset your password by entering your email at #{url}."
     end
   end
 
@@ -532,7 +532,7 @@ defmodule HexpmWeb.EmailView do
 
     def action() do
       "If any of these are real, revoke and reissue them now. The release is public and " <>
-        "mirrors have already copied it, so removing the package does not undo the exposure."
+        "mirrors have already copied it, so removing the package doesn't undo the exposure."
     end
 
     def found_heading(), do: "What was found:"
@@ -739,11 +739,11 @@ defmodule HexpmWeb.EmailView do
     def heading(), do: "Organization Packages Deleted"
 
     def body(organization) do
-      "The private packages of the #{organization} organization on Hex.pm have been deleted after 90 days without active billing, with their releases and documentation and the organization's policies. The organization, its members and its keys are still there. Packages published to the public repository by its members are not affected."
+      "The private packages of the #{organization} organization on Hex.pm have been deleted after 90 days without active billing, with their releases and documentation and the organization's policies. The organization, its members and its keys are still there. Packages published to the public repository by its members aren't affected."
     end
 
     def next_step(format) do
-      "To publish packages to the organization again, resume billing from its billing page. If this was not expected, contact support at #{Common.support_link(format)}."
+      "To publish packages to the organization again, resume billing from its billing page. If this wasn't expected, contact support at #{Common.support_link(format)}."
     end
   end
 
@@ -1048,7 +1048,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def refused(organization, blocked, _changed) do
-      "The #{organization} organization does not accept personal keys from the members it covers at all, so #{keys_refused(blocked)} it either."
+      "The #{organization} organization doesn't accept personal keys from the members it covers at all, so #{keys_refused(blocked)} it either."
     end
 
     def unchanged([_key_name]) do
@@ -1165,7 +1165,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def sign_in_notice() do
-      "Accepting adds the Hex.pm account you are signed in as to the organization. If you do not have one yet you can create it first, then follow the link again."
+      "Accepting adds the Hex.pm account you are signed in as to the organization. If you don't have one yet you can create it first, then follow the link again."
     end
 
     def expiry(expires_at) do
@@ -1173,7 +1173,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def ignore_notice() do
-      "If you were not expecting this invitation you can ignore this email and nothing will happen."
+      "If you weren't expecting this invitation you can ignore this email and nothing will happen."
     end
 
     defp article("admin"), do: "an"
@@ -1209,11 +1209,11 @@ defmodule HexpmWeb.EmailView do
     end
 
     def check_out_org(org_url, username, :html) do
-      ~s(Go check out the #{Common.link(org_url, "organization", :html)}. If you do not want to join the organization you can leave it from the dashboard. You need to be logged in as #{Common.strong(username, :html)} to access it.)
+      ~s(Go check out the #{Common.link(org_url, "organization", :html)}. If you don't want to join the organization you can leave it from the dashboard. You need to be logged in as #{Common.strong(username, :html)} to access it.)
     end
 
     def check_out_org(org_url, username, :text) do
-      "Go check out the organization at #{org_url}. If you do not want to join the organization you can leave it from the dashboard. You need to be logged in as #{username} to access it."
+      "Go check out the organization at #{org_url}. If you don't want to join the organization you can leave it from the dashboard. You need to be logged in as #{username} to access it."
     end
 
     def docs_link(docs_url, :html) do
@@ -1292,14 +1292,14 @@ defmodule HexpmWeb.EmailView do
     def subject(package, true), do: "#{package} has been removed from HexDocs search"
 
     def subject(package, false),
-      do: "New versions of #{package} will not be added to HexDocs search"
+      do: "New versions of #{package} won't be added to HexDocs search"
 
     def title(true), do: "Removed from HexDocs Search"
     def title(false), do: "New Versions Excluded from HexDocs Search"
 
     def message(package, true, format) do
       "The Hex.pm team has removed the documentation of #{Common.strong(package, format)} from the search on " <>
-        "hexdocs.pm, and new versions will not be added to it. The documentation is still " <>
+        "hexdocs.pm, and new versions won't be added to it. The documentation is still " <>
         "published on hexdocs.pm and the package itself is unaffected."
     end
 

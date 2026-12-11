@@ -92,7 +92,7 @@ defmodule Hexpm.EmailsTest do
       assert email.subject == "Hex.pm - The packages of acme have been deleted"
       assert email.text_body =~ "The organization, its members and its keys are still there."
       assert email.text_body =~ "/dashboard/orgs/acme/billing"
-      assert email.text_body =~ "If this was not expected, contact support at support@hex.pm."
+      assert email.text_body =~ "If this wasn't expected, contact support at support@hex.pm."
       assert email.html_body =~ ~s(href="mailto:support@hex.pm")
       refute email.text_body =~ "Reply to this email"
     end
@@ -453,7 +453,7 @@ defmodule Hexpm.EmailsTest do
     test "does not call an unreadable seat count a full organization" do
       email = Emails.sso_seats("acme", "seat_limit_unknown", "login", ["admin@example.com"])
 
-      assert email.subject == "Hex.pm - acme seat count could not be read"
+      assert email.subject == "Hex.pm - acme seat count couldn't be read"
       assert email.text_body =~ "couldn't read how many seats the organization has paid for"
       refute email.text_body =~ "no seats left"
     end

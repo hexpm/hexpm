@@ -1063,7 +1063,7 @@ defmodule Hexpm.AdminTasksTest do
 
       assert_email_sent(fn email ->
         assert email.subject ==
-                 "Hex.pm - New versions of #{package.name} will not be added to HexDocs search"
+                 "Hex.pm - New versions of #{package.name} won't be added to HexDocs search"
 
         assert email.text_body =~ "Versions already in the search stay there"
       end)

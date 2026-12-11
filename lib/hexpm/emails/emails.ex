@@ -578,10 +578,10 @@ defmodule Hexpm.Emails do
   defp sso_seats_subject("seats_exhausted", organization), do: "#{organization} has no seats left"
 
   defp sso_seats_subject("expansion_failed", organization),
-    do: "#{organization} could not add a seat"
+    do: "#{organization} couldn't add a seat"
 
   defp sso_seats_subject("seat_limit_unknown", organization),
-    do: "#{organization} seat count could not be read"
+    do: "#{organization} seat count couldn't be read"
 
   def organization_tfa(organization, stage, recipients, suspended) do
     base_email(:organization_tfa)
@@ -643,7 +643,7 @@ defmodule Hexpm.Emails do
   end
 
   defp sso_keys_refused_subject(organization, []),
-    do: "Hex.pm - #{organization} does not accept personal keys"
+    do: "Hex.pm - #{organization} doesn't accept personal keys"
 
   defp sso_keys_refused_subject(organization, _changed),
     do: "Hex.pm - #{organization} access removed from a key"

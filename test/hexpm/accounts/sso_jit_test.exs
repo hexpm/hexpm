@@ -281,7 +281,7 @@ defmodule Hexpm.Accounts.SSOJITTest do
                complete(transaction, claims("newcomer@example.com"), newcomer)
 
       assert [entry] = Repo.all(OutboxEntry)
-      assert entry.subject =~ "seat count could not be read"
+      assert entry.subject =~ "seat count couldn't be read"
       assert entry.email["text_body"] =~ "couldn't read how many seats"
       refute entry.email["text_body"] =~ "no seats left"
     end
@@ -747,7 +747,7 @@ defmodule Hexpm.Accounts.SSOJITTest do
                complete(transaction, claims("newcomer@example.com"), newcomer)
 
       assert [entry] = Repo.all(OutboxEntry)
-      assert entry.subject =~ "could not add a seat"
+      assert entry.subject =~ "couldn't add a seat"
 
       body = entry.email["text_body"]
       assert body =~ "buying the extra seat failed"
