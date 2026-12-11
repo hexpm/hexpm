@@ -459,11 +459,11 @@ defmodule HexpmWeb.EmailView do
     end
 
     def new_password_instruction(url, :html) do
-      ~s(You can chose a new password by following #{Common.link(url, "this link", :html)} or by pasting the link below in your web browser.)
+      ~s(You can choose a new password by following #{Common.link(url, "this link", :html)} or by pasting the link below in your web browser.)
     end
 
     def new_password_instruction(_url, :text) do
-      "You can chose a new password by following this link"
+      "You can choose a new password by following this link"
     end
 
     defdelegate mix_code(), to: BuildTools, as: :mix_hex_user_auth
