@@ -1,4 +1,4 @@
-<%= if @copy do %>A copy of the report you sent to the Hex administrators at <%= Common.support_link(:text) %>. Reply to this email to add to it.
+<%= if @copy do %>A copy of the report you sent to the Hex.pm team at <%= Common.support_link(:text) %>. Reply to this email to add to it.
 
 <% end %>Package Report
 

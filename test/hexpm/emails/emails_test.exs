@@ -987,6 +987,17 @@ defmodule Hexpm.EmailsTest do
       assert email.text_body =~
                "If you didn't expect this, contact support immediately at support@hex.pm."
     end
+
+    test "password reset mails link with the same instruction as other mails" do
+      user = build(:user)
+
+      assert Emails.password_reset_request(user, %{key: "abc"}).text_body =~
+               "You can choose a new password by following this link:\n\nhttp"
+
+      email = Emails.security_password_reset(user, %{key: "abc"})
+      assert email.text_body =~ "Please set a new password by following this link:\n\nhttp"
+      assert email.text_body =~ "reset by the Hex.pm team"
+    end
   end
 
   describe "organization membership mails" do
@@ -999,6 +1010,22 @@ defmodule Hexpm.EmailsTest do
       refute email.html_body =~ "<strong>acme</strong>"
       refute email.text_body =~ "[0]"
       assert email.text_body =~ "Go check out the organization at http"
+    end
+
+    test "an invitation by email names the Hex.pm account" do
+      invitation = %OrganizationInvitation{
+        email: "invitee@example.com",
+        role: "read",
+        raw_token: "abc",
+        expires_at: ~U[2026-10-01 00:00:00.000000Z],
+        organization: %Organization{name: "acme"}
+      }
+
+      assert Emails.organization_invitation(invitation).text_body =~
+               "Organization Invitation\n\n"
+
+      assert Emails.organization_invitation(invitation).text_body =~
+               "the Hex.pm account you are signed in as"
     end
 
     test "SSO seat notices link the support address" do

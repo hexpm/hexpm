@@ -578,7 +578,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def message() do
-      "Your password has been reset by Hex.pm administrators for security reasons. " <>
+      "Your password has been reset by the Hex.pm team for security reasons. " <>
         "This may be due to a security incident, suspicious activity, or a routine security measure."
     end
 
@@ -1165,7 +1165,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def sign_in_notice() do
-      "Accepting adds the Hex account you are signed in as to the organization. If you do not have one yet you can create it first, then follow the link again."
+      "Accepting adds the Hex.pm account you are signed in as to the organization. If you do not have one yet you can create it first, then follow the link again."
     end
 
     def expiry(expires_at) do
