@@ -962,7 +962,8 @@ defmodule Hexpm.EmailsTest do
       for email <- [
             Emails.tfa_enabled(user),
             Emails.tfa_disabled(user),
-            Emails.tfa_rotate_recovery_codes(user)
+            Emails.tfa_rotate_recovery_codes(user),
+            Emails.password_changed(user)
           ] do
         refute email.subject =~ "TFA"
         refute email.text_body =~ "TFA"
@@ -997,6 +998,21 @@ defmodule Hexpm.EmailsTest do
       email = Emails.security_password_reset(user, %{key: "abc"})
       assert email.text_body =~ "Please set a new password by following this link:\n\nhttp"
       assert email.text_body =~ "reset by the Hex.pm team"
+    end
+  end
+
+  test "text parts start with the heading" do
+    user = build(:user)
+
+    for email <- [
+          Emails.verification(user, build(:email, verification_key: "abc")),
+          Emails.password_reset_request(user, %{key: "abc"}),
+          Emails.security_password_reset(user, %{key: "abc"}),
+          Emails.account_deletion_request(user, %{key: "abc"}),
+          Emails.password_changed(user),
+          package_published_email()
+        ] do
+      assert email.text_body =~ ~r/\A[A-Z]/
     end
   end
 
