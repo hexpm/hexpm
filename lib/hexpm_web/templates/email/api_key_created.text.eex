@@ -1,7 +1,7 @@
 New Key Created
 
-<%= Common.greeting(@username) %>
+<%= if @username do %><%= Common.greeting(@username) %>
 
-A new key named "<%= Common.single_line(@key_name) %>" has been created on the <%= @username %> Hex.pm account.
+<% end %>A new key named "<%= Common.single_line(@key_name) %>" has been created on <%= @account %>.
 
 <%= Common.unauthorized_change_notice(:text) %>

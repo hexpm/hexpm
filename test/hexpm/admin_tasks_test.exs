@@ -41,7 +41,7 @@ defmodule Hexpm.AdminTasksTest do
       assert log.user_agent == "ADMIN"
 
       assert_email_sent(fn email ->
-        assert email.subject == "Hex.pm - Your password has changed"
+        assert email.subject == "Hex.pm - Your password was changed"
         assert Enum.map(email.to, &elem(&1, 1)) == [User.email(user, :primary)]
       end)
     end
@@ -302,7 +302,7 @@ defmodule Hexpm.AdminTasksTest do
 
       assert_email_sent(fn email ->
         assert email.to == [{user.username, address}]
-        assert email.subject == "Hex.pm - Your account has been removed"
+        assert email.subject == "Hex.pm - Your account was removed"
         assert email.text_body =~ user.username
         assert email.text_body =~ "advertising an unrelated site"
         assert email.html_body =~ "advertising an unrelated site"
@@ -335,7 +335,7 @@ defmodule Hexpm.AdminTasksTest do
       refute Repo.get(Package, package_id)
 
       assert_email_sent(fn email ->
-        assert email.subject == "Hex.pm - Your account has been removed"
+        assert email.subject == "Hex.pm - Your account was removed"
       end)
 
       refute_email_sent()
@@ -879,7 +879,7 @@ defmodule Hexpm.AdminTasksTest do
         assert Enum.sort(Enum.map(email.to, &elem(&1, 1))) ==
                  Enum.sort([User.email(owner, :primary), User.email(other_owner, :primary)])
 
-        assert email.subject == "Hex.pm - Package #{package.name} has been removed"
+        assert email.subject == "Hex.pm - Package #{package.name} was removed"
         assert email.text_body =~ package.name
         assert email.text_body =~ "no usable code"
         assert email.html_body =~ "no usable code"
@@ -1047,7 +1047,7 @@ defmodule Hexpm.AdminTasksTest do
         assert Enum.sort(Enum.map(email.to, &elem(&1, 1))) ==
                  Enum.sort([User.email(owner, :primary), User.email(other_owner, :primary)])
 
-        assert email.subject == "Hex.pm - #{package.name} has been removed from HexDocs search"
+        assert email.subject == "Hex.pm - Package #{package.name} was removed from HexDocs search"
         assert email.text_body =~ "removed the documentation of #{package.name} from the search"
         assert email.text_body =~ "undue burden"
         assert email.text_body =~ "accounts publishing it may be banned"
@@ -1063,7 +1063,7 @@ defmodule Hexpm.AdminTasksTest do
 
       assert_email_sent(fn email ->
         assert email.subject ==
-                 "Hex.pm - New versions of #{package.name} will not be added to HexDocs search"
+                 "Hex.pm - New versions of package #{package.name} won't be added to HexDocs search"
 
         assert email.text_body =~ "Versions already in the search stay there"
       end)
@@ -1466,7 +1466,7 @@ defmodule Hexpm.AdminTasksTest do
 
       assert_email_sent(fn email ->
         assert email.to == [{owner.username, User.email(owner, :primary)}]
-        assert email.subject == "Hex.pm - Package #{package.name} v1.0.0 has been removed"
+        assert email.subject == "Hex.pm - Package #{package.name} v1.0.0 was removed"
         assert email.text_body =~ "1.0.0"
         assert email.text_body =~ "undisclosed credential scanner"
         assert email.html_body =~ "undisclosed credential scanner"

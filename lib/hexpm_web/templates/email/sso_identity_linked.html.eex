@@ -3,11 +3,11 @@
 </h1>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  <%= Common.greeting(@username) %>,
+  <%= Common.greeting(@username) %>
 </p>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  Your Hex.pm account is now connected to single sign-on for the <strong><%= @organization %></strong> organization.
+  Your Hex.pm account is now connected to single sign-on for the <%= @organization %> organization.
 </p>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">

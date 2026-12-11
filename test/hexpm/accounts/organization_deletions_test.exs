@@ -129,7 +129,7 @@ defmodule Hexpm.Accounts.OrganizationDeletionsTest do
       assert [entry] = entries()
       assert entry.type == "organization_data_deletion_scheduled"
       assert entry.recipients == [email]
-      assert entry.subject =~ "The packages of #{name} will be deleted on"
+      assert entry.subject =~ "The packages of the #{name} organization will be deleted on"
     end
 
     test "leaves an organization with nothing to delete alone" do

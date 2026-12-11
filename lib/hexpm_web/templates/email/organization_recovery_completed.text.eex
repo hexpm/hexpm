@@ -2,4 +2,4 @@
 
 <%= OrganizationRecoveryCompleted.body(@organization, @username, @old_admin) %>
 
-<%= Common.unauthorized_change_notice(:text) %>
+<%= OrganizationRecoveryCompleted.objection(:text) %>

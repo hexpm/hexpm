@@ -1,3 +1,5 @@
+Package Published
+
 <%= PackagePublished.intro(@publisher, @package, @version, :text) %>
 
 <%= Common.for_mix_label() %>

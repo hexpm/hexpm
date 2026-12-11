@@ -1,4 +1,4 @@
-<%= ReleaseRemoved.title(@package, @version) %>
+<%= ReleaseRemoved.title() %>
 
 <%= ReleaseRemoved.message(@package, @version, @remaining, :text) %>
 

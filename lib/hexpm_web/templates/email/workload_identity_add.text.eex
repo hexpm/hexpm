@@ -1,3 +1,5 @@
+Workload Identity Added to Package
+
 <%= WorkloadIdentityAdd.message(@username, @package, :text) %>
 
 <%= Enum.join(WorkloadIdentityDetails.lines(@current), "\n") %>

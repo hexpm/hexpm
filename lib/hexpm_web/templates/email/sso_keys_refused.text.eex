@@ -1,4 +1,4 @@
-Personal Keys And <%= @organization %>
+Personal Keys and <%= @organization %>
 
 <%= if @revoked != [] or @trimmed != [] do %><%= SSOKeysRefused.removed(@organization, @revoked, @trimmed) %>
 

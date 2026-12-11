@@ -1,6 +1,6 @@
-<%= Common.greeting(@username) %>
-
 <%= TFAAppRemoved.title() %>
+
+<%= Common.greeting(@username) %>
 
 <%= TFAAppRemoved.body(@app_name) %>
 

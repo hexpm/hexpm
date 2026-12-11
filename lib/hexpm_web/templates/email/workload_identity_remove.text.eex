@@ -1,3 +1,5 @@
+Workload Identity Removed from Package
+
 <%= WorkloadIdentityRemove.message(@username, @package, :text) %>
 
 <%= Enum.join(WorkloadIdentityDetails.lines(@current), "\n") %>

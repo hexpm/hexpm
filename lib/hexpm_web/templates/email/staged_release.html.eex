@@ -3,7 +3,7 @@
 </h1>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  <strong><%= HexpmWeb.ViewHelpers.package_name(@staged.repository.name, @staged.name) %></strong> <%= @staged.version %> (<%= @staged.kind %>) was <%= @event %>.
+  <strong><%= HexpmWeb.ViewHelpers.package_name(@staged.repository.name, @staged.name) %></strong> v<%= @staged.version %> (<%= @staged.kind %>) was <%= @event %>.
 </p>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
@@ -11,5 +11,5 @@
 </p>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  <a href="<%= @approval_url %>" style="color: #0f59d8; text-decoration: none;">Review staged release</a>
+  Review staged release: <a href="<%= @approval_url %>" style="color: #0f59d8; text-decoration: none;"><%= @approval_url %></a>
 </p>

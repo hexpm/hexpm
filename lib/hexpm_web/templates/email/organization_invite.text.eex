@@ -1,3 +1,5 @@
+Added to Organization
+
 You have been added as a member to the <%= @organization %> organization.
 
 <%= OrganizationInvite.check_out_org(url(email_uri(), ~p"/dashboard/orgs/#{@organization}"), @username, :text) %>

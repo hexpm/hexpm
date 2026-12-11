@@ -71,7 +71,9 @@ defmodule Hexpm.EmailsTest do
       email =
         Emails.organization_data_deletion_scheduled("acme", deletion_at, ["a@example.com"])
 
-      assert email.subject == "Hex.pm - The packages of acme will be deleted on March 1, 2027"
+      assert email.subject ==
+               "Hex.pm - The packages of the acme organization will be deleted on March 1, 2027"
+
       assert email.text_body =~ "scheduled for deletion on March 1, 2027"
       assert email.text_body =~ "The organization, its members and its keys stay."
       assert email.html_body =~ "/dashboard/orgs/acme/billing"
@@ -79,19 +81,26 @@ defmodule Hexpm.EmailsTest do
       email =
         Emails.organization_data_deletion_reminder("acme", deletion_at, 7, ["a@example.com"])
 
-      assert email.subject == "Hex.pm - The packages of acme will be deleted in 7 days"
+      assert email.subject ==
+               "Hex.pm - The packages of the acme organization will be deleted in 7 days"
+
       assert email.text_body =~ "are deleted in 7 days, on March 1, 2027"
 
       email =
         Emails.organization_data_deletion_reminder("acme", deletion_at, 1, ["a@example.com"])
 
-      assert email.subject == "Hex.pm - The packages of acme will be deleted tomorrow"
+      assert email.subject ==
+               "Hex.pm - The packages of the acme organization will be deleted tomorrow"
+
       assert email.html_body =~ "Organization Packages Deleted Tomorrow"
 
       email = Emails.organization_data_deleted("acme", ["a@example.com"])
-      assert email.subject == "Hex.pm - The packages of acme have been deleted"
+      assert email.subject == "Hex.pm - The packages of the acme organization were deleted"
       assert email.text_body =~ "The organization, its members and its keys are still there."
       assert email.text_body =~ "/dashboard/orgs/acme/billing"
+      assert email.text_body =~ "If this wasn't expected, contact support at support@hex.pm."
+      assert email.html_body =~ ~s(href="mailto:support@hex.pm")
+      refute email.text_body =~ "Reply to this email"
     end
   end
 
@@ -207,9 +216,12 @@ defmodule Hexpm.EmailsTest do
 
     test "notices before the deadline say what happens at the deadline" do
       for {stage, subject} <- [
-            {"scheduled", "Hex.pm - acme will require two-factor authentication"},
-            {"seven_days", "Hex.pm - acme requires two-factor authentication in 7 days"},
-            {"one_day", "Hex.pm - acme requires two-factor authentication within a day"}
+            {"scheduled",
+             "Hex.pm - The acme organization will require two-factor authentication"},
+            {"seven_days",
+             "Hex.pm - The acme organization requires two-factor authentication in 7 days"},
+            {"one_day",
+             "Hex.pm - The acme organization requires two-factor authentication within a day"}
           ] do
         email = tfa_email(stage)
         assert email.subject == subject
@@ -226,14 +238,19 @@ defmodule Hexpm.EmailsTest do
 
     test "the suspension notice says access returns once 2FA is enabled" do
       email = tfa_email("suspended")
-      assert email.subject == "Hex.pm - Your access to acme is suspended until you enable 2FA"
+
+      assert email.subject ==
+               "Hex.pm - Your access to the acme organization is suspended until you enable two-factor authentication"
+
       assert email.text_body =~ "suspended until you enable 2FA at "
       assert email.text_body =~ "work again as soon as it's enabled"
     end
 
     test "the administrator summary lists suspended members instead of asking to enable 2FA" do
       email = tfa_email("summary", ["alice", "bob"])
-      assert email.subject == "Hex.pm - acme now requires two-factor authentication"
+
+      assert email.subject ==
+               "Hex.pm - The acme organization now requires two-factor authentication"
 
       assert email.text_body =~
                "Members suspended because they haven't enabled 2FA: alice, bob."
@@ -416,7 +433,7 @@ defmodule Hexpm.EmailsTest do
           ["member@example.com"]
         )
 
-      assert email.subject == "Hex.pm - acme now requires single sign-on"
+      assert email.subject == "Hex.pm - The acme organization now requires single sign-on"
 
       for body <- [email.html_body, email.text_body] do
         assert body =~ "now requires you to sign in through its identity provider"
@@ -450,13 +467,21 @@ defmodule Hexpm.EmailsTest do
     test "does not call an unreadable seat count a full organization" do
       email = Emails.sso_seats("acme", "seat_limit_unknown", "login", ["admin@example.com"])
 
-      assert email.subject == "Hex.pm - acme seat count could not be read"
+      assert email.subject == "Hex.pm - The seat count of the acme organization couldn't be read"
       assert email.text_body =~ "couldn't read how many seats the organization has paid for"
       refute email.text_body =~ "no seats left"
     end
   end
 
   describe "sso_keys_refused/5" do
+    test "counts the keys it removed access from in the subject" do
+      assert Emails.sso_keys_refused("acme", ["laptop"], [], [], ["primary@example.com"]).subject ==
+               "Hex.pm - Access to the acme organization was removed from your key"
+
+      assert Emails.sso_keys_refused("acme", ["laptop"], ["desk"], [], ["primary@example.com"]).subject ==
+               "Hex.pm - Access to the acme organization was removed from your keys"
+    end
+
     test "asks for nothing that cannot be done with a revoked key" do
       email = Emails.sso_keys_refused("acme", ["laptop"], [], [], ["primary@example.com"])
 
@@ -501,7 +526,7 @@ defmodule Hexpm.EmailsTest do
     test "names the package, the location and the masked value" do
       email = secrets_detected_email([finding()])
 
-      assert email.subject == "Hex.pm - Possible credentials found in cowboy v2.16.1"
+      assert email.subject == "Hex.pm - Possible credentials were found in package cowboy v2.16.1"
       assert email.html_body =~ "<strong>cowboy</strong> v2.16.1"
 
       for body <- [unbold(email.html_body), email.text_body] do
@@ -572,6 +597,8 @@ defmodule Hexpm.EmailsTest do
 
       assert email.text_body =~ "taken no other action"
       assert email.text_body =~ "never the value itself"
+      assert email.text_body =~ "If you have any questions, contact support at support@hex.pm."
+      refute email.text_body =~ "why this action was taken"
     end
   end
 
@@ -707,7 +734,7 @@ defmodule Hexpm.EmailsTest do
         )
 
       assert email.private.type == "workload_identity_changed"
-      assert email.subject == "Hex.pm - Workload identity changed on package cowboy"
+      assert email.subject == "Hex.pm - A workload identity of package cowboy was changed"
       assert Enum.map(email.to, &elem(&1, 1)) == [User.email(owner, :primary)]
       assert email.text_body =~ "jane changed a workload identity of package cowboy."
 
@@ -763,7 +790,10 @@ defmodule Hexpm.EmailsTest do
         )
 
       assert email.private.type == "organization_workload_identity_changed"
-      assert email.subject == "Hex.pm - Workload identity changed in organization acme_org"
+
+      assert email.subject ==
+               "Hex.pm - A workload identity of the acme_org organization was changed"
+
       assert Enum.map(email.to, &elem(&1, 1)) == [User.email(admin, :primary)]
       assert email.text_body =~ "jane changed a workload identity of organization acme_org."
 
@@ -812,7 +842,7 @@ defmodule Hexpm.EmailsTest do
       assert email.private.type == "public_workload_identity_changed"
 
       assert email.subject ==
-               "Hex.pm - Workload identity of organization acme_org changed for kept, started, stopped"
+               "Hex.pm - A workload identity of the acme_org organization was changed for packages kept, started, stopped"
 
       assert Enum.map(email.to, &elem(&1, 1)) == [User.email(owner, :primary)]
 
@@ -903,6 +933,153 @@ defmodule Hexpm.EmailsTest do
         refute email.text_body =~ "\nReset your password"
       end
     end
+
+    test "name the organization instead of greeting it" do
+      organization = %Organization{name: "acme", organization_users: []}
+      key = %Hexpm.Accounts.Key{name: "ci"}
+
+      for email <- [
+            Emails.api_key_created(organization, key),
+            Emails.api_key_revoked(organization, key),
+            Emails.api_keys_all_revoked(organization),
+            Emails.key_leaked(organization, key)
+          ],
+          body <- [email.text_body, email.html_body] do
+        refute body =~ "Hello"
+        assert body =~ "the acme organization"
+      end
+
+      assert Emails.api_key_created(organization, key).subject ==
+               "Hex.pm - A new key was created on the acme organization"
+
+      assert Emails.key_leaked(organization, key).subject ==
+               "Hex.pm - Key ci on the acme organization was found in a public repository and revoked"
+
+      email = Emails.api_key_created(build(:user, username: "eric"), key)
+      assert email.subject == "Hex.pm - A new key was created on your account"
+
+      for body <- [email.text_body, email.html_body] do
+        assert body =~ "Hello eric,"
+        assert body =~ "has been created on your Hex.pm account."
+      end
+    end
+
+    test "key leaked mail styles its links and names the place it was found" do
+      email =
+        Emails.key_leaked(build(:user), %Hexpm.Accounts.Key{name: "ci"}, "https://github.com/a/b")
+
+      document = LazyHTML.from_document(email.html_body)
+
+      for {"a", attrs, _children} <- LazyHTML.to_tree(LazyHTML.query(document, "p a")) do
+        assert Map.new(attrs)["style"] =~ "color: #0f59d8"
+      end
+
+      assert email.text_body =~ "Key Found in a Public Repository\n\nHello "
+      assert email.text_body =~ "It was found at https://github.com/a/b."
+      assert email.text_body =~ "If you have any questions, contact support at support@hex.pm."
+      assert unbold(email.html_body) =~ ~s(the Hex.pm key ci in a public repository)
+    end
+  end
+
+  describe "account notices" do
+    test "say two-factor authentication and put the heading before the greeting" do
+      user = build(:user, username: "eric")
+
+      for email <- [
+            Emails.tfa_enabled(user),
+            Emails.tfa_disabled(user),
+            Emails.tfa_rotate_recovery_codes(user),
+            Emails.password_changed(user)
+          ] do
+        refute email.subject =~ "TFA"
+        refute email.text_body =~ "TFA"
+        assert email.text_body =~ ~r/\A[A-Z][A-Za-z -]+\n\nHello eric,\n\n/
+      end
+
+      assert Emails.tfa_enabled(user).subject ==
+               "Hex.pm - Two-factor authentication was enabled on your account"
+    end
+
+    test "the recovery completed notice doesn't assume the reader made the change" do
+      recovery = %{
+        organization: %Organization{name: "acme"},
+        user: build(:user, username: "eric"),
+        old_admin: nil
+      }
+
+      email = Emails.organization_recovery_completed(recovery, ["admin@example.com"])
+
+      refute email.text_body =~ "perform this change"
+
+      assert email.text_body =~
+               "If you didn't expect this, contact support immediately at support@hex.pm."
+    end
+
+    test "password reset mails link with the same instruction as other mails" do
+      user = build(:user)
+
+      assert Emails.password_reset_request(user, %{key: "abc"}).text_body =~
+               "You can choose a new password by following this link:\n\nhttp"
+
+      email = Emails.security_password_reset(user, %{key: "abc"})
+      assert email.text_body =~ "Please set a new password by following this link:\n\nhttp"
+      assert email.text_body =~ "reset by the Hex.pm team"
+    end
+  end
+
+  test "text parts start with the heading" do
+    user = build(:user)
+
+    for email <- [
+          Emails.verification(user, build(:email, verification_key: "abc")),
+          Emails.password_reset_request(user, %{key: "abc"}),
+          Emails.security_password_reset(user, %{key: "abc"}),
+          Emails.account_deletion_request(user, %{key: "abc"}),
+          Emails.password_changed(user),
+          package_published_email()
+        ] do
+      assert email.text_body =~ ~r/\A[A-Z]/
+    end
+  end
+
+  describe "organization membership mails" do
+    test "an added member is told they were added, with links inline" do
+      email = Emails.organization_invite(%Organization{name: "acme"}, build(:user))
+
+      assert email.text_body =~ "Added to Organization\n\n"
+      assert email.html_body =~ "Added to Organization"
+      refute email.html_body =~ "Organization Invitation"
+      refute email.html_body =~ "<strong>acme</strong>"
+      refute email.text_body =~ "[0]"
+      assert email.text_body =~ "Go check out the organization at http"
+    end
+
+    test "an invitation by email names the Hex.pm account" do
+      invitation = %OrganizationInvitation{
+        email: "invitee@example.com",
+        role: "read",
+        raw_token: "abc",
+        expires_at: ~U[2026-10-01 00:00:00.000000Z],
+        organization: %Organization{name: "acme"}
+      }
+
+      assert Emails.organization_invitation(invitation).text_body =~
+               "Organization Invitation\n\n"
+
+      assert Emails.organization_invitation(invitation).text_body =~
+               "the Hex.pm account you are signed in as"
+    end
+
+    test "SSO seat notices link the support address" do
+      email = Emails.sso_seats("acme", "seat_limit_unknown", "login", ["admin@example.com"])
+      assert email.html_body =~ ~s(href="mailto:support@hex.pm")
+    end
+
+    test "SSO notices leave the organization name plain" do
+      email = Emails.sso_identity_linked("acme", "eric", ["primary@example.com"])
+      refute email.html_body =~ "<strong>acme</strong>"
+      assert email.text_body =~ "Hello eric,"
+    end
   end
 
   describe "links" do
@@ -964,8 +1141,8 @@ defmodule Hexpm.EmailsTest do
       email = Emails.staged_release([build(:user)], staged, :staged)
 
       assert email.html_body =~ "Release Staged for Approval"
-      assert email.html_body =~ "<strong>decimal</strong> 2.0.0 (release) was staged."
-      assert email.text_body =~ "decimal 2.0.0 (release) was staged."
+      assert email.html_body =~ "<strong>decimal</strong> v2.0.0 (release) was staged."
+      assert email.text_body =~ "decimal v2.0.0 (release) was staged."
       assert email.text_body =~ "Expires November 6, 2026 at 11:37 UTC."
     end
 
@@ -984,8 +1161,14 @@ defmodule Hexpm.EmailsTest do
           HexpmWeb.EmailView.email_url("/dashboard/staged-releases/acme/decimal/2.0.0#{suffix}")
 
         email = Emails.staged_release([build(:user)], staged, :staged)
+
+        assert email.subject ==
+                 "Hex.pm - #{if kind == "docs", do: "Documentation of package", else: "Package"} " <>
+                   "acme / decimal v2.0.0 was staged for approval"
+
         assert email.text_body =~ "Review staged release: #{url}\n"
         assert email.html_body =~ ~s(href="#{url}")
+        assert email.html_body =~ ~s(>#{url}</a>)
       end
     end
 

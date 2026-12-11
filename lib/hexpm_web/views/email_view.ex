@@ -34,7 +34,7 @@ defmodule HexpmWeb.EmailView do
     @link_style "color: #0f59d8; text-decoration: none;"
     @url_regex ~r{https?://[^\s<>"]+}
 
-    def greeting(username), do: "Hello #{username}"
+    def greeting(username), do: "Hello #{username},"
 
     def date(datetime), do: Calendar.strftime(datetime, "%B %-d, %Y")
 
@@ -70,22 +70,17 @@ defmodule HexpmWeb.EmailView do
     def support_link(:text), do: support_email()
 
     def unauthorized_change_notice(format) do
-      "If you did not perform this change, please contact support immediately at #{support_link(format)}."
-    end
-
-    def contact_support(format) do
-      "If you have any problems don't hesitate to contact support at #{support_link(format)}."
+      "If you didn't perform this change, please contact support immediately at #{support_link(format)}."
     end
 
     def questions_notice(format) do
-      "If you have any questions about why this action was taken, please contact support at #{support_link(format)}."
+      "If you have any questions, contact support at #{support_link(format)}."
     end
 
     def terms_notice(format) do
       url = HexpmWeb.EmailView.email_url("/policies/termsofservice")
 
-      "This action was taken under our #{link(url, "Terms of Service", format)}. " <>
-        "If you have any questions, contact support at #{support_link(format)}."
+      "This action was taken under our #{link(url, "Terms of Service", format)}. #{questions_notice(format)}"
     end
 
     def reason_heading(), do: "Reason:"
@@ -135,9 +130,26 @@ defmodule HexpmWeb.EmailView do
     end
   end
 
+  defmodule KeyLeaked do
+    def title(), do: "Key Found in a Public Repository"
+
+    def message(key_name, account, format) do
+      "GitHub's secret scanning detected the Hex.pm key #{key(key_name, format)} in a public repository. " <>
+        "To protect #{Common.escape(account, format)}, the key has been automatically revoked."
+    end
+
+    def found(url, format), do: "It was found at #{Common.link(url, url, format)}."
+
+    def new_key(url, format),
+      do: "You can generate a new key at #{Common.link(url, url, format)}."
+
+    defp key(key_name, :html), do: Common.strong(key_name, :html)
+    defp key(key_name, :text), do: ~s("#{key_name}")
+  end
+
   defmodule AccountDeletionRequest do
     def title() do
-      "Confirm account deletion"
+      "Confirm Account Deletion"
     end
 
     def message(username, format) do
@@ -147,19 +159,19 @@ defmodule HexpmWeb.EmailView do
     end
 
     def warning() do
-      "If you did not request this, change your password immediately. " <>
+      "If you didn't request this, change your password immediately. " <>
         "Changing your password cancels this deletion request."
     end
   end
 
   defmodule AccountDeleted do
     def title() do
-      "Your account has been deleted"
+      "Account Deleted"
     end
 
     def message(username, format) do
       "The Hex.pm account \"#{Common.strong(username, format)}\" has been permanently deleted. " <>
-        "The username has been retired and cannot be registered again. " <>
+        "The username has been retired and can't be registered again. " <>
         "Packages and versions you published remain available to the community."
     end
   end
@@ -170,18 +182,18 @@ defmodule HexpmWeb.EmailView do
     defdelegate paragraphs(reason), to: Common
 
     def title() do
-      "Your account has been removed"
+      "Account Removed"
     end
 
     def message(username, false, format) do
       "The Hex.pm account \"#{Common.strong(username, format)}\" has been removed by the Hex.pm team. " <>
-        "The username has been retired and cannot be registered again."
+        "The username has been retired and can't be registered again."
     end
 
     def message(username, true, format) do
       "The Hex.pm account \"#{Common.strong(username, format)}\" has been removed by the Hex.pm team, " <>
         "along with the packages it was the only owner of. The username has " <>
-        "been retired and cannot be registered again."
+        "been retired and can't be registered again."
     end
   end
 
@@ -263,7 +275,7 @@ defmodule HexpmWeb.EmailView do
 
     def warning(package, format) do
       "Anyone who can run this workflow can now publish #{Common.strong(package, format)}. " <>
-        "If you did not expect this change, remove the workload identity and review the package owners."
+        "If you didn't expect this change, remove the workload identity and review the package owners."
     end
   end
 
@@ -285,7 +297,7 @@ defmodule HexpmWeb.EmailView do
 
     def warning(package, format) do
       "Anyone who can run these workflows can now publish #{Common.strong(package, format)}. " <>
-        "If you did not expect this change, remove the workload identity and review the package owners."
+        "If you didn't expect this change, remove the workload identity and review the package owners."
     end
   end
 
@@ -316,7 +328,7 @@ defmodule HexpmWeb.EmailView do
 
     def warning(role, organization, coverage) do
       "Anyone who can run a matching workflow can now #{reach(role, organization, coverage)}. " <>
-        "If you did not expect this change, remove the workload identity and review the organization's admins."
+        "If you didn't expect this change, remove the workload identity and review the organization's admins."
     end
 
     defp reach("read", organization, _coverage),
@@ -411,7 +423,7 @@ defmodule HexpmWeb.EmailView do
 
     def warning(organization) do
       "Anyone who can run a matching workflow can now publish these packages. " <>
-        "If you did not expect this change, ask the admins of #{organization} about it, " <>
+        "If you didn't expect this change, ask the admins of #{organization} about it, " <>
         "or remove #{organization} as an owner of the packages."
     end
   end
@@ -438,7 +450,7 @@ defmodule HexpmWeb.EmailView do
     def warning(organization) do
       "Anyone who can run a matching workflow can publish the packages it can now publish " <>
         "or still publishes. " <>
-        "If you did not expect this change, ask the admins of #{organization} about it, " <>
+        "If you didn't expect this change, ask the admins of #{organization} about it, " <>
         "or remove #{organization} as an owner of the packages."
     end
   end
@@ -451,7 +463,7 @@ defmodule HexpmWeb.EmailView do
 
   defmodule PasswordResetRequest do
     def title() do
-      "Reset your Hex.pm password"
+      "Password Reset Requested"
     end
 
     def message() do
@@ -459,11 +471,11 @@ defmodule HexpmWeb.EmailView do
     end
 
     def new_password_instruction(url, :html) do
-      ~s(You can chose a new password by following #{Common.link(url, "this link", :html)} or by pasting the link below in your web browser.)
+      ~s(You can choose a new password by following #{Common.link(url, "this link", :html)} or by pasting the link below in your web browser.)
     end
 
     def new_password_instruction(_url, :text) do
-      "You can chose a new password by following this link"
+      "You can choose a new password by following this link:"
     end
 
     defdelegate mix_code(), to: BuildTools, as: :mix_hex_user_auth
@@ -482,20 +494,24 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "Your password on Hex.pm has been changed."
+      "Password Changed"
+    end
+
+    def body() do
+      "The password on your Hex.pm account has been changed."
     end
 
     def password_reset_notice(url, :html) do
-      ~s(If you did not perform this change, you can reset your password by entering your email at #{Common.link(url, url, :html)}.)
+      ~s(If you didn't perform this change, you can reset your password by entering your email at #{Common.link(url, url, :html)}.)
     end
 
     def password_reset_notice(url, :text) do
-      "If you did not perform this change, you can reset your password by entering your email at #{url}."
+      "If you didn't perform this change, you can reset your password by entering your email at #{url}."
     end
   end
 
   defmodule SecretsDetected do
-    def title(), do: "Possible credentials in a published package"
+    def title(), do: "Possible Credentials in a Published Package"
 
     def intro(package, version, findings, format) do
       count = length(groups(findings))
@@ -516,7 +532,7 @@ defmodule HexpmWeb.EmailView do
 
     def action() do
       "If any of these are real, revoke and reissue them now. The release is public and " <>
-        "mirrors have already copied it, so removing the package does not undo the exposure."
+        "mirrors have already copied it, so removing the package doesn't undo the exposure."
     end
 
     def found_heading(), do: "What was found:"
@@ -558,11 +574,11 @@ defmodule HexpmWeb.EmailView do
 
   defmodule SecurityPasswordReset do
     def title() do
-      "Your Hex.pm password has been reset"
+      "Password Reset for Security Reasons"
     end
 
     def message() do
-      "Your password has been reset by Hex.pm administrators for security reasons. " <>
+      "Your password has been reset by the Hex.pm team for security reasons. " <>
         "This may be due to a security incident, suspicious activity, or a routine security measure."
     end
 
@@ -571,7 +587,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def action_instruction(_url, :text) do
-      "Please set a new password by following this link"
+      "Please set a new password by following this link:"
     end
 
     def expired_instruction(reset_url, :html) do
@@ -600,7 +616,11 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "TFA has been enabled on your account."
+      "Two-Factor Authentication Enabled"
+    end
+
+    def body() do
+      "Two-factor authentication has been enabled on your Hex.pm account."
     end
   end
 
@@ -608,7 +628,7 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "An authenticator app was added to your account."
+      "Authenticator App Added"
     end
 
     def body(app_name) do
@@ -620,7 +640,11 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "TFA has been disabled on your account."
+      "Two-Factor Authentication Disabled"
+    end
+
+    def body() do
+      "Two-factor authentication has been disabled on your Hex.pm account."
     end
   end
 
@@ -628,7 +652,7 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "An authenticator app was removed from your account."
+      "Authenticator App Removed"
     end
 
     def body(app_name) do
@@ -640,7 +664,11 @@ defmodule HexpmWeb.EmailView do
     defdelegate greeting(username), to: Common
 
     def title() do
-      "TFA recovery codes for your account have been rotated."
+      "Two-Factor Authentication Recovery Codes Rotated"
+    end
+
+    def body() do
+      "The two-factor authentication recovery codes for your Hex.pm account have been rotated."
     end
   end
 
@@ -711,11 +739,11 @@ defmodule HexpmWeb.EmailView do
     def heading(), do: "Organization Packages Deleted"
 
     def body(organization) do
-      "The private packages of the #{organization} organization on Hex.pm have been deleted after 90 days without active billing, with their releases and documentation and the organization's policies. The organization, its members and its keys are still there. Packages published to the public repository by its members are not affected."
+      "The private packages of the #{organization} organization on Hex.pm have been deleted after 90 days without active billing, with their releases and documentation and the organization's policies. The organization, its members and its keys are still there. Packages published to the public repository by its members aren't affected."
     end
 
-    def next_step() do
-      "To publish packages to the organization again, resume billing from its billing page. Reply to this email if this was not expected."
+    def next_step(format) do
+      "To publish packages to the organization again, resume billing from its billing page. If this wasn't expected, contact support at #{Common.support_link(format)}."
     end
   end
 
@@ -737,7 +765,7 @@ defmodule HexpmWeb.EmailView do
     def expiry(expires_at), do: "The link and the code expire on #{Common.date(expires_at)}."
 
     def ignore_notice(format) do
-      "If you didn't ask for this, contact #{Common.support_link(format)} so we can cancel the request. Nothing changes unless the code is entered."
+      "If you didn't ask for this, contact support at #{Common.support_link(format)} so we can cancel the request. Nothing changes unless the code is entered."
     end
   end
 
@@ -757,7 +785,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def objection(format) do
-      "If you didn't expect this, contact #{Common.support_link(format)} before then and we will stop it."
+      "If you didn't expect this, contact support at #{Common.support_link(format)} before then and we will stop it."
     end
   end
 
@@ -770,6 +798,10 @@ defmodule HexpmWeb.EmailView do
 
     def body(organization, username, old_admin) do
       "#{username} is now an administrator of the #{organization} organization on Hex.pm, and #{old_admin} has been removed from it."
+    end
+
+    def objection(format) do
+      "If you didn't expect this, contact support immediately at #{Common.support_link(format)}."
     end
   end
 
@@ -799,20 +831,20 @@ defmodule HexpmWeb.EmailView do
     defp outcome("login"), do: "They were turned away and nothing was billed."
     defp outcome("scim"), do: "They weren't added and nothing was billed."
 
-    def next_step("seats_exhausted", "login") do
+    def next_step("seats_exhausted", "login", _format) do
       "Add seats from the organization billing page and ask them to sign in again."
     end
 
-    def next_step("seats_exhausted", "scim") do
+    def next_step("seats_exhausted", "scim", _format) do
       "Add seats from the organization billing page. They're added the next time your identity provider sends the request."
     end
 
-    def next_step("expansion_failed", _source) do
+    def next_step("expansion_failed", _source, _format) do
       "Check the payment method on the organization billing page. For an hour after a failed purchase, anyone who needs a new seat is turned away without another purchase attempt. The first attempt after that tries the purchase again."
     end
 
-    def next_step("seat_limit_unknown", _source) do
-      "Hex.pm reads the seat count from the billing service every minute, so this usually clears up on its own. If it keeps happening, contact support at #{Common.support_email()}."
+    def next_step("seat_limit_unknown", _source, format) do
+      "Hex.pm reads the seat count from the billing service every minute, so this usually clears up on its own. If it keeps happening, contact support at #{Common.support_link(format)}."
     end
 
     def rate_limit() do
@@ -1016,7 +1048,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def refused(organization, blocked, _changed) do
-      "The #{organization} organization does not accept personal keys from the members it covers at all, so #{keys_refused(blocked)} it either."
+      "The #{organization} organization doesn't accept personal keys from the members it covers at all, so #{keys_refused(blocked)} it either."
     end
 
     def unchanged([_key_name]) do
@@ -1133,7 +1165,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def sign_in_notice() do
-      "Accepting adds the Hex account you are signed in as to the organization. If you do not have one yet you can create it first, then follow the link again."
+      "Accepting adds the Hex.pm account you are signed in as to the organization. If you don't have one yet you can create it first, then follow the link again."
     end
 
     def expiry(expires_at) do
@@ -1141,7 +1173,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def ignore_notice() do
-      "If you were not expecting this invitation you can ignore this email and nothing will happen."
+      "If you weren't expecting this invitation you can ignore this email and nothing will happen."
     end
 
     defp article("admin"), do: "an"
@@ -1177,11 +1209,11 @@ defmodule HexpmWeb.EmailView do
     end
 
     def check_out_org(org_url, username, :html) do
-      ~s(Go check out the #{Common.link(org_url, "organization", :html)}, if you do not want to join the organization you can leave it from the dashboard. You need to be logged in as <strong>#{username}</strong> to access it.)
+      ~s(Go check out the #{Common.link(org_url, "organization", :html)}. If you don't want to join the organization you can leave it from the dashboard. You need to be logged in as #{Common.strong(username, :html)} to access it.)
     end
 
     def check_out_org(org_url, username, :text) do
-      "Go check out the organization[0], if you do not want to join the organization you can leave it from the dashboard. You need to be logged in as #{username} to access it.\n\n[0] #{org_url}"
+      "Go check out the organization at #{org_url}. If you don't want to join the organization you can leave it from the dashboard. You need to be logged in as #{username} to access it."
     end
 
     def docs_link(docs_url, :html) do
@@ -1189,7 +1221,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def docs_link(docs_url, :text) do
-      "To learn more about private packages and organizations go to the documentation[1].\n\n[1] #{docs_url}"
+      "To learn more about private packages and organizations go to the documentation at #{docs_url}."
     end
 
     defdelegate mix_code(), to: BuildTools, as: :mix_hex_user_auth
@@ -1243,8 +1275,8 @@ defmodule HexpmWeb.EmailView do
     defdelegate terms_notice(format), to: Common
     defdelegate paragraphs(reason), to: Common
 
-    def title(package) do
-      "Package #{package} has been removed"
+    def title() do
+      "Package Removed"
     end
 
     def message(package, format) do
@@ -1257,14 +1289,17 @@ defmodule HexpmWeb.EmailView do
     defdelegate reason_heading(), to: Common
     defdelegate terms_notice(format), to: Common
 
-    def title(package, true), do: "#{package} has been removed from HexDocs search"
+    def subject(package, true), do: "Package #{package} was removed from HexDocs search"
 
-    def title(package, false),
-      do: "New versions of #{package} will not be added to HexDocs search"
+    def subject(package, false),
+      do: "New versions of package #{package} won't be added to HexDocs search"
+
+    def title(true), do: "Removed from HexDocs Search"
+    def title(false), do: "New Versions Excluded from HexDocs Search"
 
     def message(package, true, format) do
       "The Hex.pm team has removed the documentation of #{Common.strong(package, format)} from the search on " <>
-        "hexdocs.pm, and new versions will not be added to it. The documentation is still " <>
+        "hexdocs.pm, and new versions won't be added to it. The documentation is still " <>
         "published on hexdocs.pm and the package itself is unaffected."
     end
 
@@ -1292,8 +1327,8 @@ defmodule HexpmWeb.EmailView do
     defdelegate terms_notice(format), to: Common
     defdelegate paragraphs(reason), to: Common
 
-    def title(package, version) do
-      "#{package} v#{version} has been removed"
+    def title() do
+      "Release Removed"
     end
 
     def message(package, version, 0, format) do

@@ -1,7 +1,6 @@
 <%
 verify_url = url(email_uri(), ~p"/email/verify?username=#{@username}&email=#{@email_address}&key=#{@key}")
-%>
-Email Verification
+%>Email Verification
 
 <%= Verification.intro() %>
 

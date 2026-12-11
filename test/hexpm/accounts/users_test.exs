@@ -465,7 +465,7 @@ defmodule Hexpm.Accounts.UsersTest do
 
       # notice sent to the former primary email
       assert_email_sent(fn email ->
-        email.subject == "Hex.pm - Your account has been deleted" and
+        email.subject == "Hex.pm - Your account was deleted" and
           Enum.any?(email.to, fn {_name, address} -> address == primary_email end)
       end)
     end

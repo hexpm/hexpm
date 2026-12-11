@@ -1,7 +1,7 @@
 Key Revoked
 
-<%= Common.greeting(@username) %>
+<%= if @username do %><%= Common.greeting(@username) %>
 
-The key named "<%= Common.single_line(@key_name) %>" has been revoked on the <%= @username %> Hex.pm account.
+<% end %>The key named "<%= Common.single_line(@key_name) %>" has been revoked on <%= @account %>.
 
 <%= Common.unauthorized_change_notice(:text) %>

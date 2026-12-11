@@ -1,3 +1,5 @@
+Workload Identity Changed on Package
+
 <%= WorkloadIdentityChange.message(@username, @package, :text) %>
 
 <%= WorkloadIdentityChange.before() %>

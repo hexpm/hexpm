@@ -1,3 +1,5 @@
+Owner Removed from Package
+
 <%= OwnerRemove.message(@username, @package, :text) %>
 <%= if @stopped != [] do %>
 <%= OwnerRemove.stopped(@username, @package, :text) %>
