@@ -538,6 +538,42 @@ defmodule HexpmWeb.StagedReleaseControllerTest do
     refute LazyHTML.text(page) =~ "Enable two-factor authentication"
   end
 
+  test "the review page names a user key and links to it only for its owner", ctx do
+    {result, _} = stage(ctx)
+    other = insert(:user_with_tfa)
+
+    insert(:organization_user,
+      organization: ctx.repository.organization,
+      user: other,
+      role: "write"
+    )
+
+    credential = review_credential(ctx.user, result)
+    assert LazyHTML.text(credential) =~ "API key"
+
+    assert credential
+           |> LazyHTML.query(~s(a[href="/dashboard/keys"]))
+           |> LazyHTML.text() =~ ctx.key.name
+
+    credential = review_credential(other, result)
+    assert LazyHTML.text(credential) =~ ctx.key.name
+    assert credential |> LazyHTML.query("a") |> Enum.empty?()
+  end
+
+  test "the review page names an organization key and links to the organization's keys",
+       ctx do
+    key = insert(:key, organization: ctx.repository.organization)
+    {result, _} = stage(%{ctx | key: key})
+    credential = review_credential(ctx.user, result)
+    assert LazyHTML.text(credential) =~ "Organization API key"
+
+    assert credential
+           |> LazyHTML.query(
+             ~s(a[href="/dashboard/orgs/#{ctx.repository.organization.name}/keys"])
+           )
+           |> LazyHTML.text() =~ key.name
+  end
+
   test "organization keys stage and retain the organization's publisher", ctx do
     key = insert(:key, organization: ctx.repository.organization)
     {result, _} = stage(%{ctx | key: key})
@@ -1088,6 +1124,15 @@ defmodule HexpmWeb.StagedReleaseControllerTest do
     |> put_req_header("content-type", "application/octet-stream")
     |> put_req_header("authorization", key.user_secret)
     |> post(path, body)
+  end
+
+  defp review_credential(user, result) do
+    build_conn()
+    |> test_login(user)
+    |> get(html_path(result))
+    |> html_response(200)
+    |> LazyHTML.from_document()
+    |> LazyHTML.query("#publishing-credential")
   end
 
   defp approve(ctx, result) do

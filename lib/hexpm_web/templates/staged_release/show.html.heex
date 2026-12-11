@@ -43,7 +43,20 @@
           <dl class="grid gap-4 sm:grid-cols-2 mt-6 text-sm">
             <div class="min-w-0">
               <dt class="text-grey-500 dark:text-grey-300">Publishing credential</dt>
-              <dd class="mt-1 font-medium break-all">{@staged_release.credential_name}</dd>
+              <dd id="publishing-credential" class="mt-1 break-all">
+                <span class="block">{credential_type(@staged_release)}</span>
+                <.text_link
+                  :if={@credential_path}
+                  href={@credential_path}
+                  variant="purple"
+                  class="font-medium"
+                >
+                  {@staged_release.credential_name}
+                </.text_link>
+                <span :if={is_nil(@credential_path)} class="font-medium">
+                  {@staged_release.credential_name}
+                </span>
+              </dd>
             </div>
             <div :if={@staged_release.user || @staged_release.organization} class="min-w-0">
               <dt class="text-grey-500 dark:text-grey-300">Credential owner</dt>
