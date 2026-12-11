@@ -1,3 +1,5 @@
+Workload Identity No Longer Publishes Your Packages
+
 <%= PublicWorkloadIdentityRemove.message(@username, @organization, :text) %>
 
 <%= Enum.join(@public_packages_covered, "\n") %>

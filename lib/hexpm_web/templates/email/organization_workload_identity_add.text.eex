@@ -1,3 +1,5 @@
+Workload Identity Added to Organization
+
 <%= OrganizationWorkloadIdentityAdd.message(@username, @organization, :text) %>
 
 <%= Enum.join(OrganizationWorkloadIdentityDetails.lines(@role, @current, @organization, @coverage), "\n") %>

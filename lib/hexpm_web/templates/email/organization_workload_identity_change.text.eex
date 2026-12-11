@@ -1,3 +1,5 @@
+Workload Identity Changed in Organization
+
 <%= OrganizationWorkloadIdentityChange.message(@username, @organization, :text) %>
 
 <%= WorkloadIdentityChange.before() %>

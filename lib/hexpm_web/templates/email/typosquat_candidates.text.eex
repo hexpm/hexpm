@@ -1,2 +1,4 @@
+Typosquat Candidates
+
 <%= TyposquatCandidates.intro(@threshold) %>
 <%= TyposquatCandidates.table(@candidates) %>

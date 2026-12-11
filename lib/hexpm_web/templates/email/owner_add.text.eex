@@ -1,3 +1,5 @@
+Owner Added to Package
+
 <%= OwnerAdd.message(@username, @package, :text) %>
 <%= if @started != [] do %>
 <%= OwnerAdd.started(@package, :text) %>

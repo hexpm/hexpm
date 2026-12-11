@@ -1,3 +1,5 @@
+Workload Identity Removed from Organization
+
 <%= OrganizationWorkloadIdentityRemove.message(@username, @organization, :text) %>
 
 <%= Enum.join(OrganizationWorkloadIdentityDetails.lines(@role, @current, @organization, @coverage), "\n") %>
