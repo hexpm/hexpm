@@ -224,7 +224,7 @@ defmodule Hexpm.PackageReportsTest do
         assert entry.category == "package.report"
         assert entry.group_key == "package-report:#{saved_report.id}"
         assert entry.scope_key == "package:#{package.id}"
-        assert entry.email["subject"] == "Hex.pm package report: Generated package"
+        assert entry.email["subject"] == "Hex.pm - Package report: Generated package"
         assert entry.email["text_body"] =~ "Reason: Spam"
         assert entry.email["text_body"] =~ "http://localhost:5000/packages/spam_package"
       end

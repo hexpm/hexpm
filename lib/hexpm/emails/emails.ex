@@ -457,7 +457,7 @@ defmodule Hexpm.Emails do
 
   defp package_report_body(email, package, package_url, report, reporter) do
     email
-    |> subject("Hex.pm package report: #{report.summary}")
+    |> subject("Hex.pm - Package report: #{report.summary}")
     |> assign(:package, package)
     |> assign(:package_url, package_url)
     |> assign(:reason, Hexpm.PackageReports.Report.reason_label(report.reason))
