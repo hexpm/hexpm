@@ -869,7 +869,7 @@ defmodule Hexpm.Repository.StagedReleases do
   defp credential_attrs(%{user: %WorkloadIdentity{} = wi, auth_credential: token}) do
     %{
       credential_type: "workload_identity",
-      credential_name: "#{wi.provider} workload identity #{wi.id}",
+      credential_name: workload_identity_name(wi),
       workload_identity_id: wi.id,
       key_id: nil,
       user_id: nil,
@@ -907,6 +907,11 @@ defmodule Hexpm.Repository.StagedReleases do
   end
 
   defp credential_attrs(_), do: %{}
+
+  defp workload_identity_name(wi) do
+    workflow = if wi.workflow in [nil, ""], do: "any workflow", else: wi.workflow
+    "#{HexpmWeb.ViewHelpers.workload_identity_repositories(wi)} (#{workflow})"
+  end
 
   defp claims_struct(claims) do
     %Hexpm.WorkloadIdentities.ClaimsSnapshot{}

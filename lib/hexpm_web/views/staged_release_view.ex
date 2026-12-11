@@ -20,6 +20,15 @@ defmodule HexpmWeb.StagedReleaseView do
     do:
       "#{staged.repository.organization.name} has no active billing subscription, so its releases can't be approved."
 
+  def credential_type(%{credential_type: "key", organization_id: nil}), do: "API key"
+  def credential_type(%{credential_type: "key"}), do: "Organization API key"
+
+  def credential_type(%{credential_type: "workload_identity", organization_id: nil}),
+    do: "Package workload identity"
+
+  def credential_type(%{credential_type: "workload_identity"}),
+    do: "Organization workload identity"
+
   def content_label(%{kind: "docs"}), do: "Documentation"
 
   def content_label(%{docs_storage_key: key}) when not is_nil(key),

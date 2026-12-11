@@ -1,7 +1,9 @@
 defmodule HexpmWeb.StagedReleaseController do
   use HexpmWeb, :controller
 
-  alias Hexpm.Repository.{Releases, StagedRelease, StagedReleases}
+  alias Hexpm.Accounts.Organizations
+  alias Hexpm.Repository.{Packages, Releases, StagedRelease, StagedReleases}
+  alias HexpmWeb.RepositoryAccess
 
   plug :requires_login
   plug :fetch_staged when action != :index
@@ -29,9 +31,35 @@ defmodule HexpmWeb.StagedReleaseController do
         staged.kind == "release" && staged.replace && is_nil(staged.publication) &&
           Releases.exists?(staged.repository.name, staged.name, to_string(staged.version)),
       approval_checksum: StagedRelease.checksum(staged),
-      approval_blocker: conn.assigns.approval_blocker
+      approval_blocker: conn.assigns.approval_blocker,
+      credential_path: credential_path(conn, staged)
     )
   end
+
+  defp credential_path(conn, %{key_id: id, organization: nil} = staged) when not is_nil(id) do
+    if staged.user_id == conn.assigns.current_user.id, do: ~p"/dashboard/keys"
+  end
+
+  defp credential_path(conn, %{key_id: id, organization: organization}) when not is_nil(id) do
+    if Organizations.get_role(organization, conn.assigns.current_user),
+      do: ~p"/dashboard/orgs/#{organization}/keys"
+  end
+
+  defp credential_path(conn, %{workload_identity_id: id, organization: nil} = staged)
+       when not is_nil(id) do
+    package = Packages.get(staged.repository, staged.name)
+
+    if package && match?({:ok, _}, RepositoryAccess.package_settings(conn, package)),
+      do: HexpmWeb.ViewHelpers.path_for_workload_identities(package)
+  end
+
+  defp credential_path(conn, %{workload_identity_id: id, organization: organization})
+       when not is_nil(id) do
+    if Organizations.get_role(organization, conn.assigns.current_user),
+      do: ~p"/dashboard/orgs/#{organization}/workload-identities"
+  end
+
+  defp credential_path(_conn, _staged), do: nil
 
   def approve(conn, params) do
     case StagedReleases.approve(

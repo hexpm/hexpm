@@ -55,6 +55,13 @@ defmodule HexpmWeb.API.StagedWorkloadIdentityPublishTest do
       |> html_response(200)
       |> LazyHTML.from_document()
 
+    credential = LazyHTML.query(page, "#publishing-credential")
+    assert LazyHTML.text(credential) =~ "Package workload identity"
+
+    assert credential
+           |> LazyHTML.query(~s(a[href="/packages/#{ctx.package.name}/workload-identities"]))
+           |> LazyHTML.text() =~ "acme/widget (release.yml)"
+
     claims = staged(result).oidc_claims
     assert LazyHTML.text(page) =~ "Source repository"
     assert LazyHTML.text(page) =~ claims["repository"]
@@ -394,6 +401,22 @@ defmodule HexpmWeb.API.StagedWorkloadIdentityPublishTest do
       |> put_req_header("authorization", "Bearer #{token.access_token}")
       |> post(path <> "/1.0.0/docs", docs)
       |> json_response(201)
+
+    credential =
+      build_conn()
+      |> test_login(ctx.user)
+      |> get(html_path(result))
+      |> html_response(200)
+      |> LazyHTML.from_document()
+      |> LazyHTML.query("#publishing-credential")
+
+    assert LazyHTML.text(credential) =~ "Organization workload identity"
+
+    assert credential
+           |> LazyHTML.query(
+             ~s(a[href="/dashboard/orgs/#{repository.organization.name}/workload-identities"])
+           )
+           |> LazyHTML.text() =~ "acme/widget (release.yml)"
 
     build_conn()
     |> test_login(ctx.user)
