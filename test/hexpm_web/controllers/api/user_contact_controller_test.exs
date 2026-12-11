@@ -158,7 +158,8 @@ defmodule HexpmWeb.API.UserContactControllerTest do
     end
 
     test "refuses a signature from another key", %{user: user} do
-      pem = Application.fetch_env!(:hexpm, :jwt_signing_key)
+      key = :public_key.generate_key({:namedCurve, :secp256r1})
+      pem = :public_key.pem_encode([:public_key.pem_entry_encode(:ECPrivateKey, key)])
       signer = Joken.Signer.create("ES256", %{"pem" => pem}, %{"kid" => "varsel-test"})
 
       assert_refused(lookup(user.username, sign(claims(), signer)))

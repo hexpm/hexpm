@@ -17,7 +17,9 @@ defmodule Hexpm.RuntimeConfigTest do
     "HEXPM_PRIVATE_DOCS_URL" => "https://private-docs.example.com",
     "HEXPM_FASTLY_KEY" => "fastly-key",
     "HEXPM_FASTLY_HEXREPO" => "fastly-hexrepo",
-    "HEXPM_JWT_SIGNING_KEY" => "jwt-signing-key",
+    "HEXPM_JWT_SIGNING_KMS_KEY" =>
+      "projects/p/locations/l/keyRings/r/cryptoKeys/jwt/cryptoKeyVersions/1",
+    "HEXPM_JWT_PUBLIC_KEYS" => "jwt-public-keys",
     "HEXPM_BILLING_TOKEN_PATH" => "/var/run/secrets/billing/token",
     "HEXPM_BILLING_URL" => "https://billing.example.com",
     "HEXPM_HOST" => "hex.example.com",
@@ -30,8 +32,9 @@ defmodule Hexpm.RuntimeConfigTest do
     "HEXPM_VARSEL_JWT_AUDIENCE" => "https://cna.example.com/reports",
     "HEXPM_ACCESS_LOGS_PRIVATE_BUCKET" => "access-logs-private",
     "HEXPM_VARSEL_ERASURE_URL" => "https://cna.example.com/erasures",
-    "HEXPM_VARSEL_SIGNING_KEY" => "varsel-signing-key",
-    "HEXPM_VARSEL_KEY_ID" => "varsel-key-id",
+    "HEXPM_VARSEL_SIGNING_KMS_KEY" =>
+      "projects/p/locations/l/keyRings/r/cryptoKeys/varsel/cryptoKeyVersions/1",
+    "HEXPM_VARSEL_SIGNING_KEY_ID" => "varsel-key-id",
     "HEXPM_VARSEL_JWKS" => ~S({"keys":[]}),
     "HEXPM_WORKLOAD_IDENTITY_AUDIENCE" => "hexpm-staging",
     "HEXPM_HCAPTCHA_SITEKEY" => "hcaptcha-sitekey",
@@ -358,6 +361,24 @@ defmodule Hexpm.RuntimeConfigTest do
       config = read_runtime(Map.put(env, "HEXPM_REGISTRY_ROOT_KEYS", first <> second))
       assert config[:hexpm][:registry_root_keys] == [String.trim(first), String.trim(second)]
       assert config[:hexpm][:public_key] == "registry-public-key"
+    end
+  end
+
+  test "JWTs are signed with KMS key versions and verified with the public keys" do
+    for env <- [@web_env, @worker_env] do
+      config = read_runtime(env)
+
+      assert config[:hexpm][:jwt_signing_key] ==
+               {Hexpm.JWT.SigningKey.KMS,
+                "projects/p/locations/l/keyRings/r/cryptoKeys/jwt/cryptoKeyVersions/1"}
+
+      assert config[:hexpm][:jwt_public_keys] == "jwt-public-keys"
+
+      assert config[:hexpm][:varsel][:signing_key] ==
+               {Hexpm.JWT.SigningKey.KMS,
+                "projects/p/locations/l/keyRings/r/cryptoKeys/varsel/cryptoKeyVersions/1"}
+
+      assert config[:hexpm][:varsel][:key_id] == "varsel-key-id"
     end
   end
 

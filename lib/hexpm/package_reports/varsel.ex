@@ -26,7 +26,7 @@ defmodule Hexpm.PackageReports.Varsel.Client do
     config = Application.fetch_env!(:hexpm, :varsel)
     url = Keyword.fetch!(config, :report_url)
 
-    with {:ok, token} <- token(config, Keyword.fetch!(config, :audience)),
+    with token = token(config, Keyword.fetch!(config, :audience)),
          body <- JSON.encode!(report),
          {:ok, 201, headers, response} <-
            Hexpm.HTTP.impl().post(url, request_headers(token), body,
@@ -52,7 +52,7 @@ defmodule Hexpm.PackageReports.Varsel.Client do
     config = Application.fetch_env!(:hexpm, :varsel)
     url = Keyword.fetch!(config, :erasure_url)
 
-    with {:ok, token} <- token(config, url),
+    with token = token(config, url),
          {:ok, 204, _headers, _body} <-
            Hexpm.HTTP.impl().post(url, request_headers(token), JSON.encode!(person),
              receive_timeout: @timeout,
@@ -84,19 +84,9 @@ defmodule Hexpm.PackageReports.Varsel.Client do
       "sub" => "hexpm"
     }
 
-    signer =
-      Joken.Signer.create(
-        "ES256",
-        %{
-          "pem" =>
-            Keyword.get_lazy(config, :signing_key, fn ->
-              Application.fetch_env!(:hexpm, :jwt_signing_key)
-            end)
-        },
-        %{"kid" => Keyword.fetch!(config, :key_id)}
-      )
-
-    Joken.Signer.sign(claims, signer)
+    signing_key = Keyword.get_lazy(config, :signing_key, &Hexpm.JWT.SigningKey.jwt_key/0)
+    headers = %{"kid" => Keyword.fetch!(config, :key_id)}
+    Hexpm.JWT.SigningKey.sign_token(signing_key, claims, headers)
   end
 
   defp request_headers(token) do
