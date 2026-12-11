@@ -1,5 +1,5 @@
 <h1 style="color: #030913; font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 24px 0; text-align: center;">
-    Your key was found in a public repository
+  <%= KeyLeaked.title() %>
 </h1>
 
 <%= if @username do %>
@@ -9,19 +9,19 @@
 <% end %>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  GitHub's secret scanning detected the Hex.pm key <strong><%= @key_name %></strong> in a public repository. To protect <%= @account %>, the key has been automatically revoked.
+  <%= raw(KeyLeaked.message(@key_name, @account, :html)) %>
 </p>
 
-<%= if @found_url && @found_url != "" do %>
+<%= if @found_url do %>
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  It was found at: <a href="<%= @found_url %>"><%= @found_url %></a>.
+  <%= raw(KeyLeaked.found(@found_url, :html)) %>
 </p>
 <% end %>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  You can generate a new key at <a href="<%= @keys_url %>"><%= @keys_url %></a>.
+  <%= raw(KeyLeaked.new_key(@keys_url, :html)) %>
 </p>
 
 <p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
-  If you believe this was a false positive or have questions, contact <a href="mailto:<%= Common.support_email() %>"><%= Common.support_email() %></a>.
+  <%= raw(Common.questions_notice(:html)) %>
 </p>

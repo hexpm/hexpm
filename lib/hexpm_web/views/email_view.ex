@@ -135,6 +135,23 @@ defmodule HexpmWeb.EmailView do
     end
   end
 
+  defmodule KeyLeaked do
+    def title(), do: "Key Found in a Public Repository"
+
+    def message(key_name, account, format) do
+      "GitHub's secret scanning detected the Hex.pm key #{key(key_name, format)} in a public repository. " <>
+        "To protect #{Common.escape(account, format)}, the key has been automatically revoked."
+    end
+
+    def found(url, format), do: "It was found at #{Common.link(url, url, format)}."
+
+    def new_key(url, format),
+      do: "You can generate a new key at #{Common.link(url, url, format)}."
+
+    defp key(key_name, :html), do: Common.strong(key_name, :html)
+    defp key(key_name, :text), do: ~s("#{key_name}")
+  end
+
   defmodule AccountDeletionRequest do
     def title() do
       "Confirm account deletion"

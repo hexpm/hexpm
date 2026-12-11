@@ -937,6 +937,22 @@ defmodule Hexpm.EmailsTest do
         assert body =~ "has been created on your Hex.pm account."
       end
     end
+
+    test "key leaked mail styles its links and names the place it was found" do
+      email =
+        Emails.key_leaked(build(:user), %Hexpm.Accounts.Key{name: "ci"}, "https://github.com/a/b")
+
+      document = LazyHTML.from_document(email.html_body)
+
+      for {"a", attrs, _children} <- LazyHTML.to_tree(LazyHTML.query(document, "p a")) do
+        assert Map.new(attrs)["style"] =~ "color: #0f59d8"
+      end
+
+      assert email.text_body =~ "Key Found in a Public Repository\n\nHello "
+      assert email.text_body =~ "It was found at https://github.com/a/b."
+      assert email.text_body =~ "If you have any questions, contact support at support@hex.pm."
+      assert unbold(email.html_body) =~ ~s(the Hex.pm key ci in a public repository)
+    end
   end
 
   describe "account notices" do

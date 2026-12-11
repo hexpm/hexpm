@@ -1,11 +1,11 @@
+<%= KeyLeaked.title() %>
+
 <%= if @username do %><%= Common.greeting(@username) %>
 
-<% end %>Your key was found in a public repository
+<% end %><%= KeyLeaked.message(@key_name, @account, :text) %>
 
-GitHub's secret scanning detected the Hex.pm key "<%= @key_name %>" in a public repository. To protect <%= @account %>, the key has been automatically revoked.
-<%= if @found_url && @found_url != "" do %>
-It was found at: <%= @found_url %>
-<% end %>
-You can generate a new key at <%= @keys_url %>.
+<%= if @found_url do %><%= KeyLeaked.found(@found_url, :text) %>
 
-If you believe this was a false positive or have questions, contact support at <%= Common.support_email() %>.
+<% end %><%= KeyLeaked.new_key(@keys_url, :text) %>
+
+<%= Common.questions_notice(:text) %>
