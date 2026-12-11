@@ -7,7 +7,8 @@ defmodule HexpmWeb.PackageStagedPublishingController do
   plug :requires_login
   plug :fetch_package
   plug :authorize_settings
-  plug HexpmWeb.Plugs.Sudo, force: true
+  plug HexpmWeb.Plugs.Sudo when action in [:show, :enable]
+  plug HexpmWeb.Plugs.Sudo, [force: true] when action == :disable
 
   def show(conn, _params), do: render_show(conn)
   def enable(conn, _params), do: configure(conn, true)

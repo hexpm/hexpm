@@ -49,16 +49,42 @@ defmodule HexpmWeb.PackageStagedPublishingControllerTest do
     assert audit_page =~ "Require staged publishing"
   end
 
-  test "settings forms and changes require fresh sudo", ctx do
+  test "viewing and enabling use the sudo window", ctx do
     conn =
       build_conn()
       |> test_login(ctx.user,
         sudo_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -60)
       )
 
-    assert conn |> get(ctx.path) |> redirected_to() == "/sudo"
-    assert conn |> post(ctx.path <> "/enable") |> redirected_to() == "/sudo"
-    refute Repo.get!(Package, ctx.package.id).require_staged_publishing
+    assert conn |> get(ctx.path) |> html_response(200)
+    assert conn |> post(ctx.path <> "/enable") |> redirected_to() == ctx.path
+    assert Repo.get!(Package, ctx.package.id).require_staged_publishing
+    assert conn |> get(ctx.path) |> html_response(200)
+  end
+
+  test "disabling needs a code entered in the last 30 seconds", ctx do
+    Repo.update!(Ecto.Changeset.change(ctx.package, require_staged_publishing: true))
+
+    conn =
+      build_conn()
+      |> test_login(ctx.user,
+        sudo_at: NaiveDateTime.add(NaiveDateTime.utc_now(), -60)
+      )
+
+    page = conn |> get(ctx.path) |> html_response(200) |> LazyHTML.from_document()
+
+    assert page
+           |> LazyHTML.query(~s(form[action="#{ctx.path}/disable"] input[name="_sudo_token"]))
+           |> Enum.empty?()
+
+    conn =
+      conn
+      |> put_req_header("referer", "http://localhost" <> ctx.path)
+      |> post(ctx.path <> "/disable")
+
+    assert redirected_to(conn) == "/sudo"
+    assert get_session(conn, "sudo_return_to") == ctx.path
+    assert Repo.get!(Package, ctx.package.id).require_staged_publishing
   end
 
   test "enabled settings confirm disabling in a modal on the same page", ctx do
@@ -127,7 +153,6 @@ defmodule HexpmWeb.PackageStagedPublishingControllerTest do
       )
 
     token = Sudo.generate_form_token(ctx.user.id, "POST", ctx.path <> "/enable")
-    assert conn |> get(ctx.path) |> redirected_to() == "/sudo"
 
     assert conn |> post(ctx.path <> "/disable", %{_sudo_token: token}) |> redirected_to() ==
              "/sudo"
