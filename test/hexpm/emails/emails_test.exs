@@ -575,6 +575,8 @@ defmodule Hexpm.EmailsTest do
 
       assert email.text_body =~ "taken no other action"
       assert email.text_body =~ "never the value itself"
+      assert email.text_body =~ "If you have any questions, contact support at support@hex.pm."
+      refute email.text_body =~ "why this action was taken"
     end
   end
 

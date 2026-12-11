@@ -78,7 +78,7 @@ defmodule HexpmWeb.EmailView do
     end
 
     def questions_notice(format) do
-      "If you have any questions about why this action was taken, please contact support at #{support_link(format)}."
+      "If you have any questions, contact support at #{support_link(format)}."
     end
 
     def terms_notice(format) do
