@@ -583,7 +583,8 @@ defmodule HexpmWeb.Plugs.Attack do
       time: time,
       storage: @database_storage,
       limit: 5,
-      period: 15 * 60_000
+      period: 15 * 60_000,
+      increment: Keyword.get(opts, :increment, 1)
     )
   end
 
@@ -596,7 +597,8 @@ defmodule HexpmWeb.Plugs.Attack do
       time: time,
       storage: @database_storage,
       limit: 5,
-      period: 15 * 60_000
+      period: 15 * 60_000,
+      increment: Keyword.get(opts, :increment, 1)
     )
   end
 

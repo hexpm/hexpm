@@ -177,6 +177,34 @@ defmodule HexpmWeb.SudoControllerTest do
 
       assert html_response(conn, 200) =~ "Too many incorrect password attempts"
     end
+
+    test "correct passwords don't count toward the rate limit" do
+      user = insert(:user)
+      align_to_throttle_bucket(15 * 60_000)
+
+      for _ <- 1..6 do
+        conn =
+          build_conn()
+          |> test_login(user, sudo: false)
+          |> put_session("sudo_return_to", "/dashboard/security")
+          |> post(~p"/sudo", %{"type" => "password", "password" => "password"})
+
+        assert redirected_to(conn) == "/dashboard/security"
+      end
+
+      for _ <- 1..4 do
+        build_conn()
+        |> test_login(user, sudo: false)
+        |> post(~p"/sudo", %{"type" => "password", "password" => "wrong"})
+      end
+
+      conn =
+        build_conn()
+        |> test_login(user, sudo: false)
+        |> post(~p"/sudo", %{"type" => "password", "password" => "wrong"})
+
+      assert html_response(conn, 200) =~ "Incorrect password."
+    end
   end
 
   describe "POST /sudo with 2FA code" do
@@ -240,6 +268,36 @@ defmodule HexpmWeb.SudoControllerTest do
         |> post(~p"/sudo", %{"type" => "tfa", "code" => "000000"})
 
       assert html_response(conn, 200) =~ "Too many incorrect code attempts"
+    end
+
+    test "correct 2FA codes don't count toward the rate limit" do
+      user = insert(:user_with_tfa)
+      align_to_throttle_bucket(15 * 60_000)
+
+      for _ <- 1..6 do
+        code = Hexpm.Accounts.TFA.time_based_token(hd(user.tfa.apps).secret)
+
+        conn =
+          build_conn()
+          |> test_login(user, sudo: false)
+          |> put_session("sudo_return_to", "/dashboard/keys")
+          |> post(~p"/sudo", %{"type" => "tfa", "code" => code})
+
+        assert redirected_to(conn) == "/dashboard/keys"
+      end
+
+      for _ <- 1..4 do
+        build_conn()
+        |> test_login(user, sudo: false)
+        |> post(~p"/sudo", %{"type" => "tfa", "code" => "000000"})
+      end
+
+      conn =
+        build_conn()
+        |> test_login(user, sudo: false)
+        |> post(~p"/sudo", %{"type" => "tfa", "code" => "000000"})
+
+      assert html_response(conn, 200) =~ "Incorrect authentication code"
     end
   end
 
@@ -305,6 +363,32 @@ defmodule HexpmWeb.SudoControllerTest do
 
       assert_received {Hexpm.LogLines, :warning,
                        %{method: "recovery_code", reason: "invalid_code", user_id: ^user_id}}
+    end
+
+    test "a correct recovery code doesn't count toward the rate limit" do
+      user = insert(:user_with_tfa)
+      align_to_throttle_bucket(15 * 60_000)
+
+      for _ <- 1..4 do
+        build_conn()
+        |> test_login(user, sudo: false)
+        |> post(~p"/sudo/recovery", %{"code" => "aaaa-bbbb-cccc-dddd"})
+      end
+
+      conn =
+        build_conn()
+        |> test_login(user, sudo: false)
+        |> put_session("sudo_return_to", "/dashboard/email")
+        |> post(~p"/sudo/recovery", %{"code" => "1234-1234-1234-1234"})
+
+      assert redirected_to(conn) == "/dashboard/email"
+
+      conn =
+        build_conn()
+        |> test_login(user, sudo: false)
+        |> post(~p"/sudo/recovery", %{"code" => "aaaa-bbbb-cccc-dddd"})
+
+      assert html_response(conn, 200) =~ "Incorrect recovery code"
     end
 
     test "rejects invalid recovery code format" do
