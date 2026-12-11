@@ -6,8 +6,7 @@ defmodule HexpmWeb.StagedPublishingController do
   plug :requires_login
   plug :fetch_policy_organization
   plug HexpmWeb.Plugs.OrganizationSSO
-  plug :require_settings_sudo when action == :show
-  plug HexpmWeb.Plugs.Sudo when action == :enable
+  plug HexpmWeb.Plugs.Sudo when action in [:show, :enable]
   plug HexpmWeb.Plugs.Sudo, [force: true] when action == :disable
 
   def show(conn, _params), do: render_show(conn)
@@ -45,10 +44,6 @@ defmodule HexpmWeb.StagedPublishingController do
     else
       conn |> not_found() |> halt()
     end
-  end
-
-  defp require_settings_sudo(conn, _opts) do
-    HexpmWeb.Plugs.Sudo.call(conn, force: conn.assigns.organization.require_staged_publishing)
   end
 
   defp render_show(conn) do

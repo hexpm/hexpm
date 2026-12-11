@@ -78,13 +78,13 @@
             >
               Cancel
             </.button>
-            <.sudo_form
-              current_user={@current_user}
+            <.form
+              for={%{}}
               action={~p"/dashboard/orgs/#{@organization}/staged-publishing/disable"}
               class="m-0"
             >
               <.button type="submit" variant="danger">Disable approval</.button>
-            </.sudo_form>
+            </.form>
           </:footer>
         </.modal>
       </div>
