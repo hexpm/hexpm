@@ -97,7 +97,7 @@ defmodule HexpmWeb.Dashboard.DeleteAccountControllerTest do
       assert redirected_to(conn) == "/dashboard/delete-account"
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "confirmation link"
       assert Repo.get_by(AccountDeletionRequest, user_id: c.user.id)
-      assert_email_sent(subject: "Hex.pm - Account deletion request")
+      assert_email_sent(subject: "Hex.pm - Deletion of your account was requested")
     end
 
     test "rejects a wrong typed username", c do
@@ -287,7 +287,7 @@ defmodule HexpmWeb.Dashboard.DeleteAccountControllerTest do
         })
 
       assert redirected_to(conn) == "/"
-      assert_email_sent(subject: "Hex.pm - Your account has been deleted")
+      assert_email_sent(subject: "Hex.pm - Your account was deleted")
 
       # user and credentials gone
       refute Repo.get(User, user.id)
@@ -353,7 +353,7 @@ defmodule HexpmWeb.Dashboard.DeleteAccountControllerTest do
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "permanently deleted"
       refute Repo.get(User, c.user.id)
       refute Plug.Conn.get_session(conn, "session_token")
-      assert_email_sent(subject: "Hex.pm - Your account has been deleted")
+      assert_email_sent(subject: "Hex.pm - Your account was deleted")
     end
 
     test "rejects with mismatched username and deletes nothing", c do

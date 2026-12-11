@@ -552,7 +552,7 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                )
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity added to package #{package.name}"
+        assert email.subject =~ "A workload identity was added to package #{package.name}"
         assert email.text_body =~ "#{user.username} added a workload identity"
         assert email.text_body =~ "acme/widget"
         assert email.text_body =~ "Environment: production"
@@ -955,7 +955,7 @@ defmodule Hexpm.WorkloadIdentitiesTest do
       assert {:ok, _} = WorkloadIdentities.delete(workload_identity, audit: audit_data(user))
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity removed from package"
+        assert email.subject =~ "A workload identity was removed from package"
         assert email.text_body =~ "#{user.username} removed a workload identity"
         assert email.text_body =~ "Workflow: release.yml"
         refute email.text_body =~ "Environment:"
@@ -1042,7 +1042,7 @@ defmodule Hexpm.WorkloadIdentitiesTest do
       assert log.params["workflow"] == "other.yml"
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity removed from package"
+        assert email.subject =~ "A workload identity was removed from package"
         assert email.text_body =~ "Workflow: other.yml"
       end)
     end
@@ -1481,7 +1481,9 @@ defmodule Hexpm.WorkloadIdentitiesTest do
       assert log.params["organization"]["name"] == organization.name
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity added to organization #{organization.name}"
+        assert email.subject =~
+                 "A workload identity was added to the #{organization.name} organization"
+
         assert email.text_body =~ "#{admin.username} added a workload identity"
         assert email.text_body =~ "Role: write"
         assert email.text_body =~ "Private packages: widget"
@@ -1671,7 +1673,9 @@ defmodule Hexpm.WorkloadIdentitiesTest do
       assert log.params["repositories"] == [%{"name" => "acme/widget", "id" => "67890"}]
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity removed from organization #{organization.name}"
+        assert email.subject =~
+                 "A workload identity was removed from the #{organization.name} organization"
+
         assert email.text_body =~ "#{admin.username} removed a workload identity"
         assert Enum.map(email.to, &elem(&1, 1)) == [Hexpm.Accounts.User.email(admin, :primary)]
       end)
@@ -2164,7 +2168,9 @@ defmodule Hexpm.WorkloadIdentitiesTest do
       assert log.params["public_packages"] == nil
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity added to organization #{organization.name}"
+        assert email.subject =~
+                 "A workload identity was added to the #{organization.name} organization"
+
         refute email.text_body =~ "Private packages"
         assert email.text_body =~ "Public packages: all packages #{organization.name} owns"
         assert email.text_body =~ "publish every public package #{organization.name} owns"
@@ -2181,8 +2187,8 @@ defmodule Hexpm.WorkloadIdentitiesTest do
 
       assert_email_sent(fn email ->
         assert Enum.map(email.to, &elem(&1, 1)) == [co_owner_email]
-        assert email.subject =~ "Workload identity of organization #{organization.name}"
-        assert email.subject =~ "can publish owned_one, owned_two"
+        assert email.subject =~ "A workload identity of the #{organization.name} organization"
+        assert email.subject =~ "can publish packages owned_one, owned_two"
         assert email.text_body =~ "#{admin.username} added a workload identity"
         assert email.text_body =~ "owned_one\nowned_two"
         assert email.text_body =~ "GitHub repository: acme/widget"
@@ -2211,7 +2217,9 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                )
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity added to organization #{organization.name}"
+        assert email.subject =~
+                 "A workload identity was added to the #{organization.name} organization"
+
         assert Enum.map(email.to, &elem(&1, 1)) == [Hexpm.Accounts.User.email(admin, :primary)]
       end)
 
@@ -2262,7 +2270,7 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                  Hexpm.Accounts.User.email(lone_owner, :primary)
                ]
 
-        assert email.subject =~ "can publish #{owned.name}"
+        assert email.subject =~ "can publish package #{owned.name}"
         assert email.text_body =~ "Public packages: #{owned.name}"
       end)
 
@@ -2440,12 +2448,13 @@ defmodule Hexpm.WorkloadIdentitiesTest do
       assert log.params["covers_public"] == true
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity removed from organization #{organization.name}"
+        assert email.subject =~
+                 "A workload identity was removed from the #{organization.name} organization"
       end)
 
       assert_email_sent(fn email ->
         assert Enum.map(email.to, &elem(&1, 1)) == [Hexpm.Accounts.User.email(co_owner, :primary)]
-        assert email.subject =~ "can no longer publish #{package.name}"
+        assert email.subject =~ "can no longer publish package #{package.name}"
         assert email.text_body =~ "#{admin.username} removed a workload identity"
       end)
 
@@ -2516,7 +2525,7 @@ defmodule Hexpm.WorkloadIdentitiesTest do
       assert log.params["previous"]["environment"] == ""
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity changed on package #{package.name}"
+        assert email.subject =~ "A workload identity of package #{package.name} was changed"
         assert email.text_body =~ "#{user.username} changed a workload identity"
         assert email.text_body =~ "Before:\nGitHub repository: acme/widget\nWorkflow: release.yml"
 
@@ -2955,7 +2964,7 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                  WorkloadIdentities.update(identity, params, audit: audit_data(user))
 
         assert_email_sent(fn email ->
-          assert email.subject =~ "Workload identity changed on package"
+          assert email.subject =~ ~r/A workload identity of package \S+ was changed/
         end)
 
         refute_email_sent()
@@ -3169,7 +3178,9 @@ defmodule Hexpm.WorkloadIdentitiesTest do
       assert log.params["previous"]["public_packages"] == ["owned_one"]
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity changed in organization #{organization.name}"
+        assert email.subject =~
+                 "A workload identity of the #{organization.name} organization was changed"
+
         assert email.text_body =~ "#{admin.username} changed a workload identity"
         assert email.text_body =~ "Before:\nRole: write"
         assert email.text_body =~ "Private packages: widget"
@@ -3236,7 +3247,7 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                )
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity changed in organization"
+        assert email.subject =~ ~r/A workload identity of the \S+ organization was changed/
       end)
 
       refute_email_sent()
@@ -3256,14 +3267,14 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                )
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity changed in organization"
+        assert email.subject =~ ~r/A workload identity of the \S+ organization was changed/
       end)
 
       assert_email_sent(fn email ->
         assert Enum.map(email.to, &elem(&1, 1)) == [Hexpm.Accounts.User.email(co_owner, :primary)]
 
         assert email.subject =~
-                 "Workload identity of organization #{organization.name} changed for owned_two"
+                 "A workload identity of the #{organization.name} organization was changed for package owned_two"
 
         assert email.text_body =~ "It can now publish:\nowned_two"
         refute email.text_body =~ "It still publishes"
@@ -3284,12 +3295,12 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                )
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity changed in organization"
+        assert email.subject =~ ~r/A workload identity of the \S+ organization was changed/
       end)
 
       assert_email_sent(fn email ->
         assert Enum.map(email.to, &elem(&1, 1)) == [Hexpm.Accounts.User.email(co_owner, :primary)]
-        assert email.subject =~ "changed for owned_one"
+        assert email.subject =~ "was changed for package owned_one"
 
         assert email.text_body =~
                  "It still publishes these, from the changed workflows below:\nowned_one"
@@ -3314,12 +3325,12 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                )
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity changed in organization"
+        assert email.subject =~ ~r/A workload identity of the \S+ organization was changed/
       end)
 
       assert_email_sent(fn email ->
         assert Enum.map(email.to, &elem(&1, 1)) == [Hexpm.Accounts.User.email(co_owner, :primary)]
-        assert email.subject =~ "changed for owned_one, owned_two"
+        assert email.subject =~ "was changed for packages owned_one, owned_two"
         refute email.text_body =~ "It still publishes"
         assert email.text_body =~ "It can now publish:\nowned_two"
         assert email.text_body =~ "It can no longer publish:\nowned_one"
@@ -3345,7 +3356,7 @@ defmodule Hexpm.WorkloadIdentitiesTest do
                )
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Workload identity changed in organization"
+        assert email.subject =~ ~r/A workload identity of the \S+ organization was changed/
       end)
 
       refute_email_sent()

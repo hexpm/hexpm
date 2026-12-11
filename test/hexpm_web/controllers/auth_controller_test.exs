@@ -579,7 +579,7 @@ defmodule HexpmWeb.AuthControllerTest do
       refute Users.get_email(email)
 
       assert_email_sent(fn sent ->
-        sent.subject == "Hex.pm - Email verification" and
+        sent.subject == "Hex.pm - Verify your email address" and
           Enum.any?(sent.to, fn {_name, address} -> address == email end)
       end)
     end

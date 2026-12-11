@@ -104,7 +104,8 @@ defmodule Hexpm.Emails.OutboxWorkerTest do
   test "delivers each SSO security notification to every snapshotted address" do
     for {email, category, subject} <- [
           {Emails.sso_identity_linked("acme", "user", ["one@example.com", "two@example.com"]),
-           "sso.identity_linked", "Hex.pm - Organization SSO connected"},
+           "sso.identity_linked",
+           "Hex.pm - Your account was connected to single sign-on for the acme organization"},
           {Emails.sso_identity_unlinked(
              "acme",
              "user",
@@ -112,13 +113,15 @@ defmodule Hexpm.Emails.OutboxWorkerTest do
              false,
              "https://hex.pm/sso/org/acme",
              ["one@example.com", "two@example.com"]
-           ), "sso.identity_unlinked", "Hex.pm - Organization SSO disconnected"},
+           ), "sso.identity_unlinked",
+           "Hex.pm - Your account was disconnected from single sign-on for the acme organization"},
           {Emails.sso_email_mismatch(
              "acme",
              "user",
              ["one@example.com", "two@example.com"],
              "person@idp.example"
-           ), "sso.email_mismatch", "Hex.pm - Organization SSO email differs"}
+           ), "sso.email_mismatch",
+           "Hex.pm - You signed in to the acme organization with a different email address"}
         ] do
       entry = Outbox.enqueue!(email, category: category, group_key: "sso:1:2")
 

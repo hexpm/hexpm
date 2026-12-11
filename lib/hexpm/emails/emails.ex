@@ -26,7 +26,7 @@ defmodule Hexpm.Emails do
   def owner_added(package, owners, owner, started) do
     base_email(:owner_added)
     |> email_to(owners)
-    |> subject("Hex.pm - Owner added to package #{package.name}")
+    |> subject("Hex.pm - An owner was added to package #{package.name}")
     |> assign(:username, owner.username)
     |> assign(:package, package.name)
     |> assign(:started, started)
@@ -40,7 +40,7 @@ defmodule Hexpm.Emails do
   def owner_removed(package, owners, owner, workload_identities, stopped) do
     base_email(:owner_removed)
     |> email_to(owners)
-    |> subject("Hex.pm - Owner removed from package #{package.name}")
+    |> subject("Hex.pm - An owner was removed from package #{package.name}")
     |> assign(:username, owner.username)
     |> assign(:package, package.name)
     |> assign(:workload_identities, workload_identities)
@@ -54,21 +54,25 @@ defmodule Hexpm.Emails do
 
   def workload_identity_added(workload_identity, owners, actor) do
     workload_identity_email(:workload_identity_added, workload_identity, owners, actor)
-    |> subject("Hex.pm - Workload identity added to package #{workload_identity.package.name}")
+    |> subject(
+      "Hex.pm - A workload identity was added to package #{workload_identity.package.name}"
+    )
     |> render_body(:workload_identity_add)
   end
 
   def workload_identity_removed(workload_identity, owners, actor) do
     workload_identity_email(:workload_identity_removed, workload_identity, owners, actor)
     |> subject(
-      "Hex.pm - Workload identity removed from package #{workload_identity.package.name}"
+      "Hex.pm - A workload identity was removed from package #{workload_identity.package.name}"
     )
     |> render_body(:workload_identity_remove)
   end
 
   def workload_identity_changed(previous, workload_identity, owners, actor) do
     workload_identity_email(:workload_identity_changed, workload_identity, owners, actor)
-    |> subject("Hex.pm - Workload identity changed on package #{workload_identity.package.name}")
+    |> subject(
+      "Hex.pm - A workload identity of package #{workload_identity.package.name} was changed"
+    )
     |> assign(:previous, trusted_workflows(previous))
     |> render_body(:workload_identity_change)
   end
@@ -98,7 +102,7 @@ defmodule Hexpm.Emails do
       organization,
       actor
     )
-    |> subject("Hex.pm - Workload identity added to organization #{organization.name}")
+    |> subject("Hex.pm - A workload identity was added to the #{organization.name} organization")
     |> render_body(:organization_workload_identity_add)
   end
 
@@ -109,7 +113,9 @@ defmodule Hexpm.Emails do
       organization,
       actor
     )
-    |> subject("Hex.pm - Workload identity removed from organization #{organization.name}")
+    |> subject(
+      "Hex.pm - A workload identity was removed from the #{organization.name} organization"
+    )
     |> render_body(:organization_workload_identity_remove)
   end
 
@@ -120,7 +126,9 @@ defmodule Hexpm.Emails do
       organization,
       actor
     )
-    |> subject("Hex.pm - Workload identity changed in organization #{organization.name}")
+    |> subject(
+      "Hex.pm - A workload identity of the #{organization.name} organization was changed"
+    )
     |> assign(:previous, trusted_workflows(previous))
     |> assign(:previous_coverage, Map.take(previous, @coverage_fields))
     |> render_body(:organization_workload_identity_change)
@@ -140,8 +148,8 @@ defmodule Hexpm.Emails do
     base_email(:public_workload_identity_added)
     |> email_to(owner, :workload_identity_changed)
     |> subject(
-      "Hex.pm - Workload identity of organization #{organization.name} " <>
-        "can publish #{Enum.join(packages, ", ")}"
+      "Hex.pm - A workload identity of the #{organization.name} organization " <>
+        "can publish #{packages_phrase(packages)}"
     )
     |> assign_organization_workload_identity(workload_identity, organization, actor)
     |> assign(:coverage, public_coverage(workload_identity, packages))
@@ -153,8 +161,8 @@ defmodule Hexpm.Emails do
     base_email(:public_workload_identity_removed)
     |> email_to(owner, :workload_identity_changed)
     |> subject(
-      "Hex.pm - Workload identity of organization #{organization.name} " <>
-        "can no longer publish #{Enum.join(packages, ", ")}"
+      "Hex.pm - A workload identity of the #{organization.name} organization " <>
+        "can no longer publish #{packages_phrase(packages)}"
     )
     |> assign_organization_workload_identity(workload_identity, organization, actor)
     |> assign(:coverage, public_coverage(workload_identity, packages))
@@ -184,8 +192,8 @@ defmodule Hexpm.Emails do
     base_email(:public_workload_identity_changed)
     |> email_to(owner, :workload_identity_changed)
     |> subject(
-      "Hex.pm - Workload identity of organization #{organization.name} " <>
-        "changed for #{Enum.join(names, ", ")}"
+      "Hex.pm - A workload identity of the #{organization.name} organization " <>
+        "was changed for #{packages_phrase(names)}"
     )
     |> assign_organization_workload_identity(workload_identity, organization, actor)
     |> assign(:coverage, public_coverage(workload_identity, started ++ kept))
@@ -220,7 +228,7 @@ defmodule Hexpm.Emails do
   def verification(user, email) do
     base_email(:verification)
     |> email_to(%{email | user: user})
-    |> subject("Hex.pm - Email verification")
+    |> subject("Hex.pm - Verify your email address")
     |> assign(:username, user.username)
     |> assign(:email_address, email.email)
     |> assign(:key, email.verification_key)
@@ -230,7 +238,7 @@ defmodule Hexpm.Emails do
   def password_reset_request(user, reset) do
     base_email(:password_reset_request)
     |> email_to(user)
-    |> subject("Hex.pm - Password reset request")
+    |> subject("Hex.pm - A password reset was requested for your account")
     |> assign(:username, user.username)
     |> assign(:key, reset.key)
     |> render_body(:password_reset_request)
@@ -239,7 +247,7 @@ defmodule Hexpm.Emails do
   def security_password_reset(user, reset) do
     base_email(:security_password_reset)
     |> email_to(user)
-    |> subject("Hex.pm - Your password has been reset for security reasons")
+    |> subject("Hex.pm - Your password was reset for security reasons")
     |> assign(:username, user.username)
     |> assign(:key, reset.key)
     |> render_body(:security_password_reset)
@@ -248,7 +256,7 @@ defmodule Hexpm.Emails do
   def account_deletion_request(user, request) do
     base_email(:account_deletion_request)
     |> email_to(user)
-    |> subject("Hex.pm - Account deletion request")
+    |> subject("Hex.pm - Deletion of your account was requested")
     |> assign(:username, user.username)
     |> assign(:key, request.key)
     |> render_body(:account_deletion_request)
@@ -257,7 +265,7 @@ defmodule Hexpm.Emails do
   def account_deleted(user) do
     base_email(:account_deleted)
     |> email_to(user)
-    |> subject("Hex.pm - Your account has been deleted")
+    |> subject("Hex.pm - Your account was deleted")
     |> assign(:username, user.username)
     |> render_body(:account_deleted)
   end
@@ -265,7 +273,7 @@ defmodule Hexpm.Emails do
   def account_removed(user, packages_deleted?, reason) do
     base_email(:account_removed)
     |> email_to(user)
-    |> subject("Hex.pm - Your account has been removed")
+    |> subject("Hex.pm - Your account was removed")
     |> assign(:username, user.username)
     |> assign(:packages_deleted, packages_deleted?)
     |> assign(:reason, reason)
@@ -275,7 +283,7 @@ defmodule Hexpm.Emails do
   def package_removed(owners, package, reason) do
     base_email(:package_removed)
     |> email_to(owners)
-    |> subject("Hex.pm - Package #{package} has been removed")
+    |> subject("Hex.pm - Package #{package} was removed")
     |> assign(:package, package)
     |> assign(:reason, reason)
     |> render_body(:package_removed)
@@ -293,7 +301,7 @@ defmodule Hexpm.Emails do
   def release_removed(owners, package, version, remaining, reason) do
     base_email(:release_removed)
     |> email_to(owners)
-    |> subject("Hex.pm - Package #{package} v#{version} has been removed")
+    |> subject("Hex.pm - Package #{package} v#{version} was removed")
     |> assign(:package, package)
     |> assign(:version, version)
     |> assign(:remaining, remaining)
@@ -304,7 +312,7 @@ defmodule Hexpm.Emails do
   def password_changed(user) do
     base_email(:password_changed)
     |> email_to(user)
-    |> subject("Hex.pm - Your password has changed")
+    |> subject("Hex.pm - Your password was changed")
     |> assign(:username, user.username)
     |> render_body(:password_changed)
   end
@@ -312,7 +320,7 @@ defmodule Hexpm.Emails do
   def tfa_enabled(user) do
     base_email(:tfa_enabled)
     |> email_to(user)
-    |> subject("Hex.pm - Two-factor authentication has been enabled on your account")
+    |> subject("Hex.pm - Two-factor authentication was enabled on your account")
     |> assign(:username, user.username)
     |> render_body(:tfa_enabled)
   end
@@ -338,7 +346,7 @@ defmodule Hexpm.Emails do
   def tfa_disabled(user) do
     base_email(:tfa_disabled)
     |> email_to(user)
-    |> subject("Hex.pm - Two-factor authentication has been disabled on your account")
+    |> subject("Hex.pm - Two-factor authentication was disabled on your account")
     |> assign(:username, user.username)
     |> render_body(:tfa_disabled)
   end
@@ -346,7 +354,7 @@ defmodule Hexpm.Emails do
   def tfa_rotate_recovery_codes(user) do
     base_email(:tfa_rotate_recovery_codes)
     |> email_to(user)
-    |> subject("Hex.pm - Your two-factor authentication recovery codes have been rotated")
+    |> subject("Hex.pm - Your two-factor authentication recovery codes were rotated")
     |> assign(:username, user.username)
     |> render_body(:tfa_recovery_rotated)
   end
@@ -355,7 +363,7 @@ defmodule Hexpm.Emails do
     base_email(:key_leaked)
     |> email_to(user_or_org)
     |> subject(
-      "Hex.pm - Key #{key.name} on #{account(user_or_org)} was found in a public repository and revoked"
+      "Hex.pm - Key #{key.name} on #{subject_account(user_or_org)} was found in a public repository and revoked"
     )
     |> assign_account(user_or_org)
     |> assign(:key_name, key.name)
@@ -385,7 +393,7 @@ defmodule Hexpm.Emails do
   def primary_email_changed(user, old_addr, new_addr) do
     base_email(:primary_email_changed)
     |> email_to(old_addr)
-    |> subject("Hex.pm - Your primary email address has changed")
+    |> subject("Hex.pm - Your primary email address was changed")
     |> assign(:username, user.username)
     |> assign(:old_addr, old_addr)
     |> assign(:new_addr, new_addr)
@@ -395,7 +403,7 @@ defmodule Hexpm.Emails do
   def api_key_created(user_or_org, key) do
     base_email(:api_key_created)
     |> email_to(user_or_org, :api_keys)
-    |> subject("Hex.pm - A new key was created on #{account(user_or_org)}")
+    |> subject("Hex.pm - A new key was created on #{subject_account(user_or_org)}")
     |> assign_account(user_or_org)
     |> assign(:key_name, key.name)
     |> render_body(:api_key_created)
@@ -404,7 +412,7 @@ defmodule Hexpm.Emails do
   def api_key_revoked(user_or_org, key) do
     base_email(:api_key_revoked)
     |> email_to(user_or_org, :api_keys)
-    |> subject("Hex.pm - A key was revoked on #{account(user_or_org)}")
+    |> subject("Hex.pm - A key was revoked on #{subject_account(user_or_org)}")
     |> assign_account(user_or_org)
     |> assign(:key_name, key.name)
     |> render_body(:api_key_revoked)
@@ -413,7 +421,7 @@ defmodule Hexpm.Emails do
   def api_keys_all_revoked(user_or_org) do
     base_email(:api_keys_all_revoked)
     |> email_to(user_or_org, :api_keys)
-    |> subject("Hex.pm - All keys have been revoked on #{account(user_or_org)}")
+    |> subject("Hex.pm - All keys were revoked on #{subject_account(user_or_org)}")
     |> assign_account(user_or_org)
     |> render_body(:api_keys_all_revoked)
   end
@@ -457,7 +465,7 @@ defmodule Hexpm.Emails do
 
   defp package_report_body(email, package, package_url, report, reporter) do
     email
-    |> subject("Hex.pm - Package report: #{report.summary}")
+    |> subject("Hex.pm - Package #{package} was reported: #{report.summary}")
     |> assign(:package, package)
     |> assign(:package_url, package_url)
     |> assign(:reason, Hexpm.PackageReports.Report.reason_label(report.reason))
@@ -469,7 +477,7 @@ defmodule Hexpm.Emails do
   def organization_invite(organization, user) do
     base_email(:organization_invite)
     |> email_to(user)
-    |> subject("Hex.pm - You have been added to the #{organization.name} organization")
+    |> subject("Hex.pm - You were added to the #{organization.name} organization")
     |> assign(:organization, organization.name)
     |> assign(:username, user.username)
     |> render_body(:organization_invite)
@@ -478,7 +486,9 @@ defmodule Hexpm.Emails do
   def organization_recovery_verification(recovery) do
     base_email(:organization_recovery_verification)
     |> email_to(recovery.billing_email)
-    |> subject("Hex.pm - Recovery of the #{recovery.organization.name} organization")
+    |> subject(
+      "Hex.pm - Recovery of the #{recovery.organization.name} organization was requested"
+    )
     |> assign(:organization, recovery.organization.name)
     |> assign(:username, recovery.user.username)
     |> assign(:card_brand, recovery.card_brand)
@@ -491,7 +501,9 @@ defmodule Hexpm.Emails do
   def organization_recovery_notice(recovery, recipients) do
     base_email(:organization_recovery_notice)
     |> email_to(recipients)
-    |> subject("Hex.pm - A new administrator for the #{recovery.organization.name} organization")
+    |> subject(
+      "Hex.pm - Recovery of the #{recovery.organization.name} organization was scheduled"
+    )
     |> assign(:organization, recovery.organization.name)
     |> assign(:username, recovery.user.username)
     |> assign(:old_admin, recovery.old_admin && recovery.old_admin.username)
@@ -503,7 +515,8 @@ defmodule Hexpm.Emails do
     base_email(:organization_recovery_completed)
     |> email_to(recipients)
     |> subject(
-      "Hex.pm - #{recovery.user.username} is now an administrator of #{recovery.organization.name}"
+      "Hex.pm - #{recovery.user.username} is now an administrator of the " <>
+        "#{recovery.organization.name} organization"
     )
     |> assign(:organization, recovery.organization.name)
     |> assign(:username, recovery.user.username)
@@ -514,9 +527,7 @@ defmodule Hexpm.Emails do
   def organization_invitation(invitation) do
     base_email(:organization_invitation)
     |> email_to(invitation.email)
-    |> subject(
-      "Hex.pm - You have been invited to the #{invitation.organization.name} organization"
-    )
+    |> subject("Hex.pm - You were invited to the #{invitation.organization.name} organization")
     |> assign(:organization, invitation.organization.name)
     |> assign(:role, invitation.role)
     |> assign(:token, invitation.raw_token)
@@ -527,9 +538,7 @@ defmodule Hexpm.Emails do
   def organization_user_invitation(invitation) do
     base_email(:organization_user_invitation)
     |> email_to(invitation.user)
-    |> subject(
-      "Hex.pm - You have been invited to the #{invitation.organization.name} organization"
-    )
+    |> subject("Hex.pm - You were invited to the #{invitation.organization.name} organization")
     |> assign(:organization, invitation.organization.name)
     |> assign(:role, invitation.role)
     |> assign(:username, invitation.user.username)
@@ -540,7 +549,9 @@ defmodule Hexpm.Emails do
   def sso_identity_linked(organization, username, recipients) do
     base_email(:sso_identity_linked)
     |> email_to(recipients)
-    |> subject("Hex.pm - Organization SSO connected")
+    |> subject(
+      "Hex.pm - Your account was connected to single sign-on for the #{organization} organization"
+    )
     |> assign(:organization, organization)
     |> assign(:username, username)
     |> render_body(:sso_identity_linked)
@@ -556,7 +567,9 @@ defmodule Hexpm.Emails do
       ) do
     base_email(:sso_identity_unlinked)
     |> email_to(recipients)
-    |> subject("Hex.pm - Organization SSO disconnected")
+    |> subject(
+      "Hex.pm - Your account was disconnected from single sign-on for the #{organization} organization"
+    )
     |> assign(:organization, organization)
     |> assign(:username, username)
     |> assign(:unlinked_by, unlinked_by)
@@ -575,13 +588,14 @@ defmodule Hexpm.Emails do
     |> render_body(:sso_seats)
   end
 
-  defp sso_seats_subject("seats_exhausted", organization), do: "#{organization} has no seats left"
+  defp sso_seats_subject("seats_exhausted", organization),
+    do: "The #{organization} organization has no seats left"
 
   defp sso_seats_subject("expansion_failed", organization),
-    do: "#{organization} couldn't add a seat"
+    do: "The #{organization} organization couldn't add a seat"
 
   defp sso_seats_subject("seat_limit_unknown", organization),
-    do: "#{organization} seat count couldn't be read"
+    do: "The seat count of the #{organization} organization couldn't be read"
 
   def organization_tfa(organization, stage, recipients, suspended) do
     base_email(:organization_tfa)
@@ -594,24 +608,26 @@ defmodule Hexpm.Emails do
   end
 
   defp organization_tfa_subject("scheduled", organization),
-    do: "#{organization} will require two-factor authentication"
+    do: "The #{organization} organization will require two-factor authentication"
 
   defp organization_tfa_subject("seven_days", organization),
-    do: "#{organization} requires two-factor authentication in 7 days"
+    do: "The #{organization} organization requires two-factor authentication in 7 days"
 
   defp organization_tfa_subject("one_day", organization),
-    do: "#{organization} requires two-factor authentication within a day"
+    do: "The #{organization} organization requires two-factor authentication within a day"
 
   defp organization_tfa_subject("suspended", organization),
-    do: "Your access to #{organization} is suspended until you enable 2FA"
+    do:
+      "Your access to the #{organization} organization is suspended until you enable " <>
+        "two-factor authentication"
 
   defp organization_tfa_subject("summary", organization),
-    do: "#{organization} now requires two-factor authentication"
+    do: "The #{organization} organization now requires two-factor authentication"
 
   def sso_enforcement_pending(organization, required_at, notice, login_url, recipients) do
     base_email(:sso_enforcement_pending)
     |> email_to(recipients)
-    |> subject("Hex.pm - #{organization} will require single sign-on")
+    |> subject("Hex.pm - The #{organization} organization will require single sign-on")
     |> assign(:organization, organization)
     |> assign(:required_at, required_at)
     |> assign(:linked, notice.linked?)
@@ -624,7 +640,7 @@ defmodule Hexpm.Emails do
   def sso_enforcement_started(organization, session_lifetime, login_url, recipients) do
     base_email(:sso_enforcement_started)
     |> email_to(recipients)
-    |> subject("Hex.pm - #{organization} now requires single sign-on")
+    |> subject("Hex.pm - The #{organization} organization now requires single sign-on")
     |> assign(:organization, organization)
     |> assign(:session_lifetime, session_lifetime)
     |> assign(:login_url, login_url)
@@ -643,15 +659,18 @@ defmodule Hexpm.Emails do
   end
 
   defp sso_keys_refused_subject(organization, []),
-    do: "Hex.pm - #{organization} doesn't accept personal keys"
+    do: "Hex.pm - The #{organization} organization doesn't accept personal keys"
 
-  defp sso_keys_refused_subject(organization, _changed),
-    do: "Hex.pm - #{organization} access removed from a key"
+  defp sso_keys_refused_subject(organization, [_key]),
+    do: "Hex.pm - Access to the #{organization} organization was removed from your key"
+
+  defp sso_keys_refused_subject(organization, _keys),
+    do: "Hex.pm - Access to the #{organization} organization was removed from your keys"
 
   def sso_break_glass(organization, username, screen, recipients) do
     base_email(:sso_break_glass)
     |> email_to(recipients)
-    |> subject("Hex.pm - #{organization} reached without single sign-on")
+    |> subject("Hex.pm - The #{organization} organization was reached without single sign-on")
     |> assign(:organization, organization)
     |> assign(:username, username)
     |> assign(:screen, screen)
@@ -661,7 +680,9 @@ defmodule Hexpm.Emails do
   def sso_email_mismatch(organization, username, recipients, provider_email) do
     base_email(:sso_email_mismatch)
     |> email_to(recipients)
-    |> subject("Hex.pm - Organization SSO email differs")
+    |> subject(
+      "Hex.pm - You signed in to the #{organization} organization with a different email address"
+    )
     |> assign(:organization, organization)
     |> assign(:provider_email, provider_email)
     |> assign(:username, username)
@@ -672,7 +693,8 @@ defmodule Hexpm.Emails do
     base_email(:organization_data_deletion_scheduled)
     |> email_to(recipients)
     |> subject(
-      "Hex.pm - The packages of #{organization} will be deleted on #{Common.date(deletion_at)}"
+      "Hex.pm - The packages of the #{organization} organization will be deleted on " <>
+        Common.date(deletion_at)
     )
     |> assign(:organization, organization)
     |> assign(:deletion_at, deletion_at)
@@ -683,7 +705,10 @@ defmodule Hexpm.Emails do
   def organization_data_deletion_reminder(organization, deletion_at, days, recipients) do
     base_email(:organization_data_deletion_reminder)
     |> email_to(recipients)
-    |> subject("Hex.pm - The packages of #{organization} will be deleted #{Common.in_days(days)}")
+    |> subject(
+      "Hex.pm - The packages of the #{organization} organization will be deleted " <>
+        Common.in_days(days)
+    )
     |> assign(:organization, organization)
     |> assign(:deletion_at, deletion_at)
     |> assign(:days, days)
@@ -694,7 +719,7 @@ defmodule Hexpm.Emails do
   def organization_data_deleted(organization, recipients) do
     base_email(:organization_data_deleted)
     |> email_to(recipients)
-    |> subject("Hex.pm - The packages of #{organization} have been deleted")
+    |> subject("Hex.pm - The packages of the #{organization} organization were deleted")
     |> assign(:organization, organization)
     |> assign(:billing_url, billing_url(organization))
     |> render_body(:organization_data_deleted)
@@ -708,8 +733,12 @@ defmodule Hexpm.Emails do
     base_email(:staged_release)
     |> email_to(users, :staged_releases)
     |> subject(
-      "Hex.pm - #{HexpmWeb.ViewHelpers.package_name(staged.repository.name, staged.name)} " <>
-        "v#{staged.version} #{event}"
+      "Hex.pm - " <>
+        staged_release_subject(
+          event,
+          staged.kind,
+          "#{HexpmWeb.ViewHelpers.package_name(staged.repository.name, staged.name)} v#{staged.version}"
+        )
     )
     |> assign(:staged, staged)
     |> assign(:event, event)
@@ -722,7 +751,7 @@ defmodule Hexpm.Emails do
 
     base_email(:staged_publishing_disabled)
     |> email_to(users)
-    |> subject("Hex.pm - Staged publishing disabled for package #{name}")
+    |> subject("Hex.pm - Staged publishing was disabled for package #{name}")
     |> assign(:package, name)
     |> assign(
       :remaining_requirements,
@@ -734,7 +763,9 @@ defmodule Hexpm.Emails do
   def staged_publishing_disabled(users, organization) do
     base_email(:staged_publishing_disabled)
     |> email_to(users)
-    |> subject("Hex.pm - Staged publishing disabled for organization #{organization.name}")
+    |> subject(
+      "Hex.pm - Staged publishing was disabled for the #{organization.name} organization"
+    )
     |> assign(:package, nil)
     |> assign(:organization, organization.name)
     |> assign(
@@ -747,7 +778,7 @@ defmodule Hexpm.Emails do
   def package_published(owners, publisher, name, version) do
     base_email(:package_published)
     |> email_to(owners)
-    |> subject("Hex.pm - Package #{name} v#{version} published")
+    |> subject("Hex.pm - Package #{name} v#{version} was published")
     |> assign(:publisher, publisher)
     |> assign(:version, version)
     |> assign(:package, name)
@@ -757,7 +788,7 @@ defmodule Hexpm.Emails do
   def secrets_detected(recipients, name, version, findings) do
     base_email(:secrets_detected)
     |> email_to(recipients)
-    |> subject("Hex.pm - Possible credentials found in #{name} v#{version}")
+    |> subject("Hex.pm - Possible credentials were found in package #{name} v#{version}")
     |> assign(:package, name)
     |> assign(:version, version)
     |> assign(:findings, findings)
@@ -838,6 +869,24 @@ defmodule Hexpm.Emails do
 
   defp account(%User{}), do: "your Hex.pm account"
   defp account(%Organization{name: name}), do: "the #{name} organization"
+
+  defp subject_account(%User{}), do: "your account"
+  defp subject_account(%Organization{name: name}), do: "the #{name} organization"
+
+  defp packages_phrase([name]), do: "package #{name}"
+  defp packages_phrase(names), do: "packages #{Enum.join(names, ", ")}"
+
+  defp staged_release_subject(:staged, "release", release),
+    do: "Package #{release} was staged for approval"
+
+  defp staged_release_subject(:expired, "release", release),
+    do: "The staged release of package #{release} expired"
+
+  defp staged_release_subject(:staged, "docs", release),
+    do: "Documentation of package #{release} was staged for approval"
+
+  defp staged_release_subject(:expired, "docs", release),
+    do: "The staged documentation of package #{release} expired"
 
   # The type names the builder and labels the delivery metrics and log lines.
   defp base_email(type) do

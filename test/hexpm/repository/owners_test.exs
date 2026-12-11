@@ -190,7 +190,7 @@ defmodule Hexpm.Repository.OwnersTest do
       assert_email_sent(fn email ->
         refute email.text_body =~ "acme/other"
         assert Enum.map(email.to, &elem(&1, 1)) == [User.email(admin, :primary)]
-        assert email.subject =~ "Owner added to package #{package.name}"
+        assert email.subject =~ "An owner was added to package #{package.name}"
         assert email.text_body =~ "These workload identities of your organization now publish"
         assert email.text_body =~ "acme/widget (release.yml), organization #{organization.name}"
         assert email.text_body =~ "acme/gadget (listed.yml), organization #{organization.name}"
@@ -199,7 +199,7 @@ defmodule Hexpm.Repository.OwnersTest do
       assert_email_sent(fn email ->
         refute email.text_body =~ "acme/"
         assert Enum.map(email.to, &elem(&1, 1)) == [User.email(owner, :primary)]
-        assert email.subject =~ "Owner added to package #{package.name}"
+        assert email.subject =~ "An owner was added to package #{package.name}"
       end)
 
       refute_email_sent()
@@ -264,7 +264,7 @@ defmodule Hexpm.Repository.OwnersTest do
       assert :ok = Owners.remove(package, removed, audit: audit_data(owner))
 
       assert_email_sent(fn email ->
-        assert email.subject =~ "Owner removed from package #{package.name}"
+        assert email.subject =~ "An owner was removed from package #{package.name}"
 
         assert email.text_body =~
                  "Removing an owner doesn't change #{package.name}'s workload identities"
@@ -333,7 +333,7 @@ defmodule Hexpm.Repository.OwnersTest do
 
       assert_email_sent(fn email ->
         refute email.text_body =~ "acme/widget"
-        assert email.subject =~ "Owner removed"
+        assert email.subject =~ "An owner was removed"
       end)
     end
 
@@ -348,7 +348,7 @@ defmodule Hexpm.Repository.OwnersTest do
 
       assert_email_sent(fn email ->
         refute email.text_body =~ "workload identities"
-        assert email.subject =~ "Owner removed"
+        assert email.subject =~ "An owner was removed"
       end)
     end
   end

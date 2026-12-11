@@ -1289,10 +1289,10 @@ defmodule HexpmWeb.EmailView do
     defdelegate reason_heading(), to: Common
     defdelegate terms_notice(format), to: Common
 
-    def subject(package, true), do: "#{package} has been removed from HexDocs search"
+    def subject(package, true), do: "Package #{package} was removed from HexDocs search"
 
     def subject(package, false),
-      do: "New versions of #{package} won't be added to HexDocs search"
+      do: "New versions of package #{package} won't be added to HexDocs search"
 
     def title(true), do: "Removed from HexDocs Search"
     def title(false), do: "New Versions Excluded from HexDocs Search"

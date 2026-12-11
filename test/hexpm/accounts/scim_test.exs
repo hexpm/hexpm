@@ -256,7 +256,7 @@ defmodule Hexpm.Accounts.SCIMTest do
       assert [entry] =
                Repo.all(from(e in OutboxEntry, where: e.category == "sso.seats_exhausted"))
 
-      assert entry.subject =~ "seat count couldn't be read"
+      assert entry.subject =~ ~r/seat count of the .* organization couldn't be read/
       refute entry.email["text_body"] =~ "no seats left"
 
       assert [failure] = SSO.failures(connection)
