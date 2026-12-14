@@ -45,6 +45,37 @@ defmodule Hexpm.Hexdocs.LinkIndex do
     end
   end
 
+  # An older upload can finish after a replacement archive arrives. Compare
+  # the link evidence in the served pages, since HTML rewriting can change
+  # unrelated markup between releases.
+  def published?(links, dir, files, package, version, read) do
+    prefix = "https://preview.hex.pm/preview/#{package}/#{version}/show/"
+
+    manifest_matches?(dir, files, read) and
+      (links["pages"] || [])
+      |> Task.async_stream(
+        fn path ->
+          archived = File.read!(Path.join(dir, path))
+          served = read.(path)
+
+          is_binary(served) and
+            (archived == served or
+               extract(path, archived, prefix) == extract(path, served, prefix))
+        end,
+        max_concurrency: 8,
+        timeout: 60_000
+      )
+      |> Hexpm.Utils.raise_async_stream_error()
+      |> Enum.all?(fn {:ok, matches?} -> matches? end)
+  end
+
+  defp manifest_matches?(dir, files, read) do
+    path = Path.join(dir, @manifest)
+
+    @manifest not in files or File.stat!(path).size > @max_manifest or
+      File.read!(path) == read.(@manifest)
+  end
+
   defp extract(path, html, prefix) when byte_size(html) <= @max_page do
     if LinkPath.relative?(path) and String.contains?(html, [prefix, "View Source"]) and
          String.valid?(html) do

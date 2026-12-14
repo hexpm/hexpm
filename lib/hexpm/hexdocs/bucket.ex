@@ -79,6 +79,11 @@ defmodule Hexpm.Hexdocs.Bucket do
     end
   end
 
+  def get_versioned(repository, package, version, path) do
+    key = repository_path(repository, "#{package}/#{version}/#{path}")
+    Hexpm.Store.get(bucket(public?(repository)), key)
+  end
+
   # The archive exists before the worker publishes its contents. A replacement
   # may reuse every filename, so check the write times as well as the paths.
   def versioned_files_current?(repository, package, version, files) do

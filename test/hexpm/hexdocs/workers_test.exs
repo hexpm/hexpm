@@ -234,6 +234,69 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       refute Releases.doc_links(release.id)
     end
 
+    test "a late write from the previous archive can't confirm a replacement guide", %{
+      package: package,
+      release: release,
+      key: key
+    } do
+      guide = fn source ->
+        ~s(<html><head></head><body><footer class="footer"><a href="https://preview.hex.pm/preview/#{package.name}/1.0.0/show/#{source}">current file</a></footer></body></html>)
+      end
+
+      new = create_docs_tar([{"guide.html", guide.("NEW.md")}])
+      Hexpm.Store.put(:repo_bucket, key, new)
+      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/guide.html", guide.("OLD.md"))
+
+      assert_raise RuntimeError, ~r/Versioned documentation/, fn ->
+        perform_job(Workers.BackfillLinks, %{release_id: release.id})
+      end
+
+      refute Releases.doc_links(release.id)
+      assert :ok = perform_job(Workers.Upload, %{key: key})
+      assert Hexpm.Store.get(:docs_bucket, "#{package.name}/1.0.0/guide.html") =~ "plausible"
+      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
+      assert Releases.doc_links(release.id)["guides"] == %{"NEW.md" => "guide.html"}
+    end
+
+    test "backfill checks the published manifest when only its contents change", %{
+      package: package,
+      release: release,
+      key: key
+    } do
+      manifest = ~s({"version":1,"guides":{"NEW.md":"guide.html"}})
+      new = create_docs_tar([{"guide.html", "page"}, {"hexdocs-links.json", manifest}])
+      Hexpm.Store.put(:repo_bucket, key, new)
+      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/guide.html", "page")
+      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/hexdocs-links.json", "{}")
+
+      assert_raise RuntimeError, ~r/Versioned documentation/, fn ->
+        perform_job(Workers.BackfillLinks, %{release_id: release.id})
+      end
+
+      refute Releases.doc_links(release.id)
+      assert :ok = perform_job(Workers.Upload, %{key: key})
+      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
+      assert Releases.doc_links(release.id)["guides"] == %{"NEW.md" => "guide.html"}
+    end
+
+    test "promoting a replacement refreshes the fallback release's existing index", %{
+      package: package,
+      release: release,
+      key: key
+    } do
+      assert :ok = perform_job(Workers.Upload, %{key: key})
+      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
+      assert Releases.doc_links(release.id)["pages"] == ["old.html"]
+
+      insert(:release, package: package, version: "2.0.0", has_docs: false)
+      new = create_docs_tar([{"new.html", "new"}])
+      Hexpm.Store.put(:repo_bucket, key, new)
+      assert :ok = perform_job(Workers.Delete, %{key: "docs/#{package.name}-2.0.0.tar.gz"})
+      assert Hexpm.Store.get(:docs_bucket, "#{package.name}/1.0.0/new.html") == "new"
+      assert Releases.doc_links(release.id)["pages"] == ["new.html"]
+      assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, new)
+    end
+
     test "private backfill checks the repository's versioned prefix" do
       repository = insert(:repository)
       package = insert(:package, repository_id: repository.id)

@@ -117,7 +117,12 @@ defmodule Hexpm.Hexdocs do
 
       locked(repository, package, fn ->
         if Releases.missing_doc_archive(id) == archive do
-          published? = Bucket.versioned_files_current?(repository, package, version, files)
+          read = &Bucket.get_versioned(repository, package, version, &1)
+
+          published? =
+            Bucket.versioned_files_current?(repository, package, version, files) and
+              LinkIndex.published?(links, dir, files, package, version, read)
+
           ensure_archive_current!(key, checksum)
 
           unless published? do
@@ -241,7 +246,7 @@ defmodule Hexpm.Hexdocs do
       new_latest ->
         key = Bucket.archive_key(repository, package, new_latest)
         {dir, files, checksum} = download_and_unpack!(key, repository, package, new_latest)
-        FileRewriter.rewrite_files(dir, files)
+        links = LinkIndex.build(dir, files, package, new_latest, rewrite: true)
 
         # A revert clears has_docs before it deletes the archive, so this
         # catches one that landed during the download before the promote.
@@ -251,6 +256,7 @@ defmodule Hexpm.Hexdocs do
 
         Bucket.promote(repository, package, version, new_latest, dir, files)
         ensure_archive_current!(key, checksum)
+        Releases.update_doc_links(repository, package, new_latest, checksum, links)
 
       latest? ->
         Bucket.delete(repository, package, version, :both)
