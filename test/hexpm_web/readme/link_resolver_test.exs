@@ -134,7 +134,10 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
     assert link(context(links: links, claims: %{claims | repository: "other/demo"}), "file") =~
              "/blob/HEAD/file"
 
-    refute link(context(links: Map.put(links, "Other", "https://github.com/acme/other")), "file")
+    for url <- ["https://github.com/acme/other", "https://github.com/sponsors/acme"] do
+      refute link(context(links: Map.put(links, "Other", url)), "file")
+    end
+
     refute link(context(pattern: @pattern), "%60m:Example%60")
   end
 

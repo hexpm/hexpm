@@ -88,7 +88,6 @@ defmodule Hexpm.Docs.Source do
           [_, host, project] <- [
             Regex.run(~r{\Ahttps://(github|gitlab)\.com/([\w.-]+/[\w.-]+)/?\z}, url)
           ],
-          not String.starts_with?(project, "sponsors/"),
           project = String.replace_suffix(project, ".git", ""),
           LinkPath.relative?(project),
           uniq: true do
