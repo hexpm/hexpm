@@ -91,13 +91,23 @@ defmodule HexpmWeb.API.StagedWorkloadIdentityPublishTest do
   end
 
   test "approval preserves source paths in package metadata", ctx do
-    pattern = "https://github.com/acme/widget/blob/v1.0.0/%{path}"
+    url = "https://github.com/acme/widget"
     paths = [["README.md", "examples", "examples", "directory"]]
 
     result =
-      publish(ctx, mint(ctx.package), %{source_url_pattern: pattern, source_paths: paths}, [
-        {"README.md", "Example"}
-      ])
+      publish(
+        ctx,
+        mint(ctx.package),
+        %{
+          source_url: url,
+          source_ref: "release/1",
+          source_directory: "apps/widget",
+          source_paths: paths
+        },
+        [
+          {"README.md", "Example"}
+        ]
+      )
       |> json_response(201)
 
     build_conn()
@@ -107,7 +117,10 @@ defmodule HexpmWeb.API.StagedWorkloadIdentityPublishTest do
 
     release = Repo.one!(Release)
     assert release.meta.source_paths == paths
-    assert release.meta.source_url_pattern == pattern
+    assert release.meta.source_url == url
+    assert release.meta.source_ref == "release/1"
+    assert release.meta.source_directory == "apps/widget"
+    assert Repo.get!(Package, ctx.package.id).meta.source_url == url
   end
 
   test "the public package audit log shows only the publish of an approved staged release", ctx do

@@ -36,6 +36,7 @@ defmodule HexpmWeb.ApiSpec.Schemas.Package do
         properties: %{
           description: %Schema{type: :string, nullable: true},
           licenses: %Schema{type: :array, items: %Schema{type: :string}},
+          source_url: %Schema{type: :string, description: "Source repository URL"},
           links: %Schema{type: :object, additionalProperties: %Schema{type: :string}},
           maintainers: %Schema{type: :array, items: %Schema{type: :string}}
         },

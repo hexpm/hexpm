@@ -53,7 +53,23 @@ A link to a file displayed in a tab opens that tab. For other links, Hex.pm chec
 
 If there's no matching page, Hex.pm looks for the exact file in the package.
 
-For public packages, Hex.pm can also link to the source repository. If the release and its documentation don't identify the repository, Hex.pm looks for a single GitHub or GitLab project labeled `GitHub`, `GitLab`, `Repository`, `Source` or `Source Code` in your package links. It ignores capitalization in these labels.
+For public packages, Hex.pm can also link to the source repository. Set `:source_url` in your Mix project to show a Source link on the package page. Use `:source_ref` for the release tag, branch or commit. If the project is in a subdirectory, set `:source_directory` relative to the repository root.
+
+```elixir
+def project do
+  [
+    app: :demo,
+    version: @version,
+    source_url: "https://github.com/acme/project",
+    source_ref: "v#{@version}",
+    source_directory: "apps/demo"
+  ]
+end
+```
+
+With these settings, `[License](../LICENSE)` points to `apps/LICENSE` at the release tag. Omit `:source_directory` for a project at the repository root. An explicit `:source_url_pattern` supplies the full file URL, including any subdirectory.
+
+If the release and its documentation don't identify the repository, Hex.pm looks for a single GitHub or GitLab project labeled `GitHub`, `GitLab`, `Repository`, `Source` or `Source Code` in your package links. It ignores capitalization in these labels.
 
 On [GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes#relative-links-and-image-paths-in-markdown-files), relative links follow the branch you're viewing. Hex.pm uses the revision it can identify for the release, which may be the default branch. The file may have moved or been deleted. If a link uses `../` to leave the package directory, Hex.pm needs to know where that directory sits in the repository. If Hex.pm can't determine a destination, it displays the link text without a link.
 

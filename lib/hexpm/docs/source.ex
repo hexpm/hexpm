@@ -5,13 +5,15 @@ defmodule Hexpm.Docs.Source do
   """
   alias Hexpm.Docs.LinkPath
 
+  @max_pattern_size 2048
   @routes [
     {:github, ~r{\Ahttps://github\.com/([\w.-]+/[\w.-]+)/blob/([^/]+)/(.+)\z}},
     {:gitlab, ~r{\Ahttps://gitlab\.com/([\w.-]+(?:/[\w.-]+)+)/-/blob/([^/]+)/(.+)\z}},
     {:bitbucket, ~r{\Ahttps://bitbucket\.org/([\w.-]+/[\w.-]+)/src/([^/]+)/(.+)\z}}
   ]
 
-  def valid_pattern?(pattern) when is_binary(pattern) and byte_size(pattern) <= 2048 do
+  def valid_pattern?(pattern)
+      when is_binary(pattern) and byte_size(pattern) <= @max_pattern_size do
     with [prefix, suffix] <- String.split(pattern, "%{path}"),
          true <- String.contains?(URI.parse(pattern).path || "", "%{path}"),
          true <- valid_url?(prefix <> "file" <> suffix) do
@@ -25,6 +27,12 @@ defmodule Hexpm.Docs.Source do
   end
 
   def valid_pattern?(_), do: false
+
+  def valid_repository?(url) when is_binary(url) and byte_size(url) <= 2048 do
+    valid_url?(url)
+  end
+
+  def valid_repository?(_), do: false
 
   def valid_url?(url) do
     with {:ok,
@@ -66,21 +74,71 @@ defmodule Hexpm.Docs.Source do
 
   def rooted?(_), do: false
 
+  defp repository("https://github.com/" <> repo) do
+    if Regex.match?(~r{\A[\w.-]+/[\w.-]+\z}, repo), do: {:github, repo}
+  end
+
+  defp repository("https://gitlab.com/" <> repo) do
+    if Regex.match?(~r{\A[\w.-]+(?:/[\w.-]+)+\z}, repo), do: {:gitlab, repo}
+  end
+
+  defp repository("https://bitbucket.org/" <> repo) do
+    if Regex.match?(~r{\A[\w.-]+/[\w.-]+\z}, repo), do: {:bitbucket, repo}
+  end
+
+  defp repository(_), do: nil
+
+  # Keep the ref and directory separate. Either can contain slashes.
+  defp structured(meta) do
+    with {host, repo} <- repository(meta.source_url),
+         ref when is_binary(ref) <- meta.source_ref || if(host != :bitbucket, do: "HEAD") do
+      directory =
+        if meta.source_directory, do: LinkPath.encode(meta.source_directory) <> "/", else: ""
+
+      {host, repo, LinkPath.encode(ref), directory <> "%{path}"}
+    end
+  end
+
+  defp source(meta) do
+    route = structured(meta)
+
+    pattern = route && file_pattern(route)
+
+    if route && (is_nil(meta.source_url_pattern) or meta.source_url_pattern == pattern) do
+      %{route: route, rooted?: true, pattern: pattern}
+    else
+      from_pattern(meta.source_url_pattern)
+    end
+  end
+
+  defp file_pattern({host, repo, ref, path}), do: build(host, repo, ref, path, :file)
+
+  defp from_pattern(nil), do: nil
+
+  defp from_pattern(pattern) do
+    route = route(pattern)
+    %{route: route, rooted?: rooted?(route), pattern: pattern}
+  end
+
+  def supports_paths?(meta), do: match?(%{rooted?: true}, source(meta))
+
   def new(package, release, inferred, filename) do
     meta = release.meta
-    pattern = meta.source_url_pattern || inferred || fallback(package.meta.links)
 
-    if pattern do
-      route = route(pattern)
+    source = source(meta) || from_pattern(inferred) || legacy_source(meta, package)
 
+    if source && byte_size(source.pattern) <= @max_pattern_size do
       paths =
         for [^filename, target, path, type] <- meta.source_paths || [],
             into: %{},
             do: {target, {path, type}}
 
-      %{pattern: pattern, route: pin(route, release.oidc_claims), paths: paths}
+      source |> Map.update!(:route, &pin(&1, release.oidc_claims)) |> Map.put(:paths, paths)
     end
   end
+
+  defp legacy_source(%{source_url: nil}, package), do: from_pattern(fallback(package.meta.links))
+  defp legacy_source(_, _), do: nil
 
   @source_labels ["github", "gitlab", "repository", "source", "source code"]
 
@@ -121,7 +179,7 @@ defmodule Hexpm.Docs.Source do
 
   def url(%{route: nil}, _, _), do: nil
 
-  def url(%{route: {host, repo, ref, template} = route, paths: paths}, path, kind) do
+  def url(%{route: {host, repo, ref, template}, rooted?: rooted?, paths: paths}, path, kind) do
     case Map.get(paths, path) do
       {_, "directory"} when kind == :image ->
         nil
@@ -133,18 +191,18 @@ defmodule Hexpm.Docs.Source do
         build(host, repo, ref, LinkPath.encode(target), kind)
 
       nil ->
-        if target = source_path(route, template, path) do
+        if target = source_path(rooted?, template, path) do
           build(host, repo, ref, target, kind)
         end
     end
   end
 
-  defp source_path(route, template, path) do
+  defp source_path(rooted?, template, path) do
     cond do
       LinkPath.relative?(path) ->
         String.replace(template, "%{path}", LinkPath.encode(path))
 
-      rooted?(route) ->
+      rooted? ->
         base = String.replace_suffix(template, "%{path}", "")
         target = LinkPath.normalize(URI.decode(base) <> path)
         if LinkPath.relative?(target), do: LinkPath.encode(target)

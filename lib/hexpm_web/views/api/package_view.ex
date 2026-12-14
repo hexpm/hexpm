@@ -35,12 +35,18 @@ defmodule HexpmWeb.API.PackageView do
         "rebar.config": PackageView.dep_snippet(:rebar, package, release),
         "erlang.mk": PackageView.dep_snippet(:erlang_mk, package, release)
       },
-      meta: %{
-        description: package.meta.description,
-        licenses: package.meta.licenses || [],
-        links: package.meta.links || %{},
-        maintainers: package.meta.maintainers || []
-      }
+      meta:
+        %{
+          description: package.meta.description,
+          licenses: package.meta.licenses || [],
+          links: package.meta.links || %{},
+          maintainers: package.meta.maintainers || []
+        }
+        |> Map.merge(
+          package.meta
+          |> Map.take(~w(source_url)a)
+          |> Map.reject(fn {_, value} -> is_nil(value) end)
+        )
     }
     |> ViewHelpers.include_if_loaded(
       :releases,

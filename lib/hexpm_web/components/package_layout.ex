@@ -66,7 +66,7 @@ defmodule HexpmWeb.Components.PackageLayout do
   def package_layout(assigns) do
     tools = [mix: "mix.exs", rebar: "rebar.config", gleam: "Gleam", erlang_mk: "erlang.mk"]
 
-    links = Enum.to_list(assigns.package.meta.links || [])
+    links = package_links(assigns.package.meta)
 
     assigns =
       assigns
@@ -566,6 +566,23 @@ defmodule HexpmWeb.Components.PackageLayout do
       </div>
     </div>
     """
+  end
+
+  defp package_links(meta) do
+    links = Enum.to_list(meta.links || [])
+
+    if url = meta.source_url do
+      links =
+        Enum.reject(links, fn {_, link} ->
+          root = String.trim_trailing(link, "/")
+          root == url or root == url <> ".git"
+        end)
+
+      label = if List.keymember?(links, "Source", 0), do: "Source repository", else: "Source"
+      [{label, url} | links]
+    else
+      links
+    end
   end
 
   @download_views [

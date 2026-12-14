@@ -1,18 +1,24 @@
 defmodule Hexpm.Repository.PackageMetadata do
   use Hexpm.Schema
 
+  alias Hexpm.Docs.Source
+
   @derive {HexpmWeb.Stale, last_modified: nil}
 
   embedded_schema do
     field :description, :string
     field :licenses, {:array, :string}
+    field :source_url, :string
     field :links, {:map, :string}
     field :maintainers, {:array, :string}
     field :extra, :map
   end
 
   def changeset(meta, params, package) do
-    cast(meta, params, ~w(description licenses links maintainers extra)a)
+    cast(meta, params, ~w(description licenses source_url links maintainers extra)a)
+    |> validate_change(:source_url, fn field, url ->
+      if Source.valid_repository?(url), do: [], else: [{field, "is invalid"}]
+    end)
     |> validate_required_meta(package)
     |> validate_length(:description, count: :codepoints, max: 4096)
     |> validate_length(:licenses, max: 32)
