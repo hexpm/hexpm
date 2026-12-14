@@ -67,7 +67,7 @@ A package can have several workload identities, for example for several workflow
 
 ### GitHub Actions workflow
 
-The workflow grants the `id-token: write` permission and publishes. Mix and Rebar3 perform the exchange:
+The workflow grants the `id-token: write` permission and publishes. Mix and Rebar3 perform the exchange. Every action in the job can request the job's OIDC token and exchange it for a Hex token when the job matches a workload identity. Pin each action to a full commit SHA so moving a tag or branch can't give different action code access to the workload identity. A full commit SHA is the only immutable action reference, as described in GitHub's [secure use reference](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
 
 ```yaml
 name: Release
@@ -88,9 +88,9 @@ jobs:
     # repository.
     environment: release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: erlef/setup-beam@v1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           otp-version: '27'
           elixir-version: '1.17'
@@ -194,7 +194,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Exchange a fetch token
         env:
