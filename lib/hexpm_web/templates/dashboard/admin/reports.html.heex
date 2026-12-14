@@ -16,17 +16,20 @@
             Reports are also emailed to support@hex.pm. Vulnerability reports go to the EEF CNA instead, which triages them.
           </p>
 
-          <nav id="report-filters" class="flex flex-wrap gap-2 mb-6">
+          <nav
+            id="report-filters"
+            class="flex items-center border-b border-grey-200 dark:border-grey-700 overflow-x-auto overflow-y-hidden mb-6"
+          >
             <a
               :for={{id, label} <- report_filters()}
               href={~p"/dashboard/admin/reports?#{[status: id]}"}
+              aria-current={id == @filter && "page"}
               class={[
-                "px-3 py-1.5 rounded-lg text-sm",
+                "px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors",
                 if(id == @filter,
-                  do:
-                    "bg-purple-50 dark:bg-primary-900/40 text-purple-600 dark:text-primary-200 font-medium",
+                  do: "text-grey-900 dark:text-white border-primary-default dark:border-white",
                   else:
-                    "text-grey-600 dark:text-grey-300 hover:text-grey-900 dark:hover:text-white"
+                    "text-grey-500 dark:text-grey-300 border-transparent hover:text-grey-700 dark:hover:text-grey-200"
                 )
               ]}
             >

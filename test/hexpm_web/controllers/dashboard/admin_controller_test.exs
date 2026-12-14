@@ -1133,6 +1133,20 @@ defmodule HexpmWeb.Dashboard.AdminControllerTest do
       assert html =~ "sent to the CNA"
     end
 
+    test "marks the selected filter as the current page", c do
+      current = fn path ->
+        get_page(c, path)
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query(~s(#report-filters a[aria-current="page"]))
+        |> LazyHTML.text()
+        |> String.trim()
+      end
+
+      assert current.("/dashboard/admin/reports") == "Open and in progress"
+      assert current.("/dashboard/admin/reports?status=dismissed") == "Dismissed"
+    end
+
     test "falls back to the open reports for an unknown filter", c do
       insert(:package_report, summary: "Open one")
 
