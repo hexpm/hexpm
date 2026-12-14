@@ -101,6 +101,8 @@ Only Hex packages may be used as dependencies of the package. It is not possible
 
 #### Documentation 
 
+Include your README in the package along with any images or other files you want to keep available with that version. See [Package pages](/docs/package-pages) for supported filenames and how Hex.pm handles links and images.
+
 rebar3_hex by default expects you to configure a documentation provider. We recommend using 
 [rebar3_ex_doc](https://hexdocs.pm/rebar3_ex_doc/) for publishing documentation along with your package for a consistent 
 format and style on [hex.pm](https://hex.pm/). 

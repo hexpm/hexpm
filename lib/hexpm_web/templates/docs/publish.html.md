@@ -69,6 +69,8 @@ Only Hex packages may be used as dependencies of the package. It is not possible
 
 #### Documentation
 
+Include your README in the package along with any images or other files you want to keep available with that version. See [Package pages](/docs/package-pages) for supported filenames and how Hex.pm handles links and images.
+
 Documentation is automatically published to [hexdocs.pm](https://hexdocs.pm) when you publish your package. If you only want to publish the package itself you can run `mix hex.publish package`, similarly if you want to (re)publish the documentation of an existing package version you can run `mix hex.publish docs`.
 
 Before publishing documentation, Hex will build the documentation by running the `mix docs` task to make sure it is up to date. The main documentation tool for Elixir, `ex_doc` provides this task so if you add it as a dependency you don't have to do anything else to get automatic documentation builds when you publish your package. Check out the [documentation for ex_doc](https://hexdocs.pm/ex_doc/readme.html) for information on how to configure your docs, we recommend building your docs locally with `mix docs` before publishing them to Hex. Finally also take a look at the [Elixir guide for writing documentation](https://hexdocs.pm/elixir/writing-documentation.html) for suggestions and best practices.

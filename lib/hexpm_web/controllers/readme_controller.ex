@@ -3,7 +3,7 @@ defmodule HexpmWeb.ReadmeController do
 
   alias Hexpm.Docs.Files
   alias Hexpm.Preview
-  alias HexpmWeb.Readme.Renderer
+  alias HexpmWeb.Readme.{LinkResolver, Renderer}
   alias HexpmWeb.ReadmeToken
 
   plug :put_root_layout, false
@@ -31,8 +31,8 @@ defmodule HexpmWeb.ReadmeController do
 
     with :ok <- ReadmeToken.verify(token, repository, name, version),
          package when not is_nil(package) <- Packages.get(repository, name),
-         release when not is_nil(release) <-
-           Enum.find(Releases.all(package), &(to_string(&1.version) == version)) do
+         {:ok, parsed} <- Version.parse(version),
+         release when not is_nil(release) <- Releases.get(package, parsed) do
       serve_readme(conn, repository, package, release, kind, @private_cache_control)
     else
       _ -> send_no_readme(conn, @private_cache_control)
@@ -48,8 +48,8 @@ defmodule HexpmWeb.ReadmeController do
     kind = conn.assigns.doc_kind
 
     with package when not is_nil(package) <- Packages.get("hexpm", name),
-         release when not is_nil(release) <-
-           Enum.find(Releases.all(package), &(to_string(&1.version) == version)) do
+         {:ok, parsed} <- Version.parse(version),
+         release when not is_nil(release) <- Releases.get(package, parsed) do
       serve_readme(conn, "hexpm", package, release, kind, "public, max-age=86400")
     else
       _ -> send_no_readme(conn)
@@ -77,8 +77,9 @@ defmodule HexpmWeb.ReadmeController do
     version = to_string(release.version)
 
     case Preview.doc(repository, package.name, version, kind) do
-      {:ok, filename, content} ->
-        html = Renderer.render(repository, filename, content, package.name, version)
+      {:ok, doc} ->
+        load_links = fn -> LinkResolver.new(package, release, doc, doc_index(release)) end
+        html = Renderer.render(doc, package.name, version, load_links)
 
         conn
         |> put_resp_header("cache-control", cache_control)
@@ -97,6 +98,14 @@ defmodule HexpmWeb.ReadmeController do
       :error ->
         send_no_readme(conn, cache_control)
     end
+  end
+
+  defp doc_index(%{has_docs: true, id: id}), do: Releases.doc_links(id) || enqueue_backfill(id)
+  defp doc_index(_), do: %{}
+
+  defp enqueue_backfill(id) do
+    if Hexpm.Repo.write_mode?(), do: Hexpm.Hexdocs.Workers.BackfillLinks.enqueue_on_demand(id)
+    %{}
   end
 
   defp send_no_readme(conn, cache_control \\ "public, max-age=3600") do

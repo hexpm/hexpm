@@ -1,5 +1,9 @@
 defmodule HexpmWeb.ReadmeControllerTest do
   use HexpmWeb.ConnCase, async: true
+  use Oban.Testing, repo: Hexpm.RepoBase
+
+  alias Hexpm.Repository.Releases
+  alias Hexpm.Hexdocs.Workers.BackfillLinks
 
   setup do
     package = insert(:package, name: "my_package")
@@ -45,10 +49,173 @@ defmodule HexpmWeb.ReadmeControllerTest do
     |> get(path)
   end
 
+  test "a missing index queues one job and the same release uses it on the next request", %{
+    package: package
+  } do
+    release =
+      Releases.get(package, "1.0.0") |> Ecto.Changeset.change(has_docs: true) |> Repo.update!()
+
+    mock_file_list_and_readme(package.name, "1.0.0", "README.md", "[Registry](REGISTRY.md)")
+    mock_file_list(package.name, "1.0.0", ["README.md", "REGISTRY.md"])
+    path = "/#{package.name}/1.0.0"
+
+    for _ <- 1..2 do
+      assert html_response(readme_get(path), 200) =~ "/preview/my_package/1.0.0/REGISTRY.md"
+    end
+
+    assert [_] = all_enqueued(worker: BackfillLinks, args: %{release_id: release.id})
+
+    pages =
+      for {page, file} <- [{"readme.html", "README.md"}, {"registry.html", "REGISTRY.md"}] do
+        html =
+          ~s(<div id="top-content"><div class="top-heading"><a title="View Source" href="https://github.com/acme/demo/blob/v1/#{file}#L1">Source</a></div></div>)
+
+        {page, html}
+      end
+
+    Hexpm.Store.put(:repo_bucket, "docs/#{package.name}-1.0.0.tar.gz", create_docs_tar(pages))
+
+    for {page, html} <- pages do
+      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/#{page}", html)
+    end
+
+    assert %{success: 1, failure: 0} = Oban.drain_queue(queue: :heavy)
+
+    assert html_response(readme_get(path), 200) =~
+             "http://my-package.localhost:5002/1.0.0/registry.html"
+  end
+
+  test "requests don't restart a discarded backfill, but an operator scan can", %{
+    package: package
+  } do
+    release = insert(:release, package: package, version: "2.0.0", has_docs: true)
+    Releases.put_doc_files("hexpm", package.name, "2.0.0", ["README.md"])
+    mock_file_list_and_readme(package.name, "2.0.0", "README.md", "[Example](guide.html)")
+    path = "/#{package.name}/2.0.0"
+    args = %{release_id: release.id}
+
+    assert html_response(readme_get(path), 200) =~ "Example"
+    assert [job] = all_enqueued(worker: BackfillLinks, args: args)
+
+    assert_raise RuntimeError, ~r/Hexdocs archive not found/, fn ->
+      perform_job(BackfillLinks, args)
+    end
+
+    job
+    |> Ecto.Changeset.change(state: "discarded", discarded_at: DateTime.utc_now())
+    |> Repo.update!()
+
+    assert html_response(readme_get(path), 200) =~ "Example"
+    refute_enqueued(worker: BackfillLinks, args: args)
+
+    assert {:ok, %{enqueued: 1}} = Hexpm.AdminTasks.backfill_doc_links()
+    assert_enqueued(worker: BackfillLinks, args: args)
+  end
+
+  test "requests don't repeat a cancelled backfill for missing published docs", %{
+    package: package
+  } do
+    release = insert(:release, package: package, version: "2.0.0", has_docs: true)
+    mock_file_list_and_readme(package.name, "2.0.0", "README.md", "[Guide](guide.html)")
+    path = "/#{package.name}/2.0.0"
+    args = %{release_id: release.id}
+    tar = create_docs_tar([{"guide.html", "page"}])
+    Hexpm.Store.put(:repo_bucket, "docs/#{package.name}-2.0.0.tar.gz", tar)
+
+    assert html_response(readme_get(path), 200) =~ "Guide"
+    assert_enqueued(worker: BackfillLinks, args: args)
+    assert %{cancelled: 1, failure: 0} = Oban.drain_queue(queue: :heavy)
+
+    refute html_response(readme_get(path), 200) =~ "guide.html"
+    refute_enqueued(worker: BackfillLinks, args: args)
+    refute Releases.doc_links(release.id)
+  end
+
+  test "plain text and releases without docs skip the index", %{package: package} do
+    insert(:release, package: package, version: "2.0.0", has_docs: true)
+
+    for {version, filename} <- [{"1.0.0", "README.md"}, {"2.0.0", "README.txt"}] do
+      mock_file_list_and_readme(package.name, version, filename, "Hello")
+
+      queries =
+        capture_queries(fn ->
+          assert html_response(readme_get("/#{package.name}/#{version}"), 200) =~ "Hello"
+        end)
+
+      refute Enum.any?(queries, &(&1 =~ "release_doc_links"))
+      refute_enqueued(worker: BackfillLinks)
+    end
+  end
+
+  test "Markdown without relative paths skips the index and backfill", %{package: package} do
+    insert(:release, package: package, version: "2.0.0", has_docs: true)
+
+    content = """
+    # Example
+
+    [Local](#example) [External](https://hex.pm) ![Logo](//example.com/logo.png)
+    <script src="ignored.js"></script>
+    """
+
+    mock_file_list_and_readme(package.name, "2.0.0", "README.md", content)
+
+    queries =
+      capture_queries(fn ->
+        html = html_response(readme_get("/#{package.name}/2.0.0"), 200)
+        assert html =~ "#user-content-example"
+        assert html =~ "https://hex.pm"
+        assert html =~ "/img/fetch/"
+      end)
+
+    refute Enum.any?(queries, &(&1 =~ "release_doc_links"))
+    refute_enqueued(worker: BackfillLinks)
+  end
+
+  test "the selected release's index is loaded once regardless of link count", %{package: package} do
+    release = insert(:release, package: package, version: "2.0.0", has_docs: true)
+    Releases.insert_doc_links(release.id, %{"pages" => ["guide.html"]})
+
+    for count <- [1, 100] do
+      content = String.duplicate("[Guide](guide.html) ", count)
+      mock_file_list_and_readme(package.name, "2.0.0", "README.md", content)
+      session = :trace.session_create(:readme_storage, self(), [])
+      reads = [{{Hexpm.Store, :get, 3}, 2}, {{Hexpm.Store, :size, 2}, 1}]
+
+      try do
+        1 = :trace.process(session, self(), true, [:call])
+        for {call, _} <- reads, do: 1 = :trace.function(session, call, true, [:call_time])
+
+        queries =
+          capture_queries(fn ->
+            html = html_response(readme_get("/#{package.name}/2.0.0"), 200)
+
+            assert Enum.count(LazyHTML.query(LazyHTML.from_document(html), "article a")) == count
+            assert html =~ "http://my-package.localhost:5002/2.0.0/guide.html"
+          end)
+
+        assert Enum.count(queries, &(&1 =~ ~s(FROM "release_doc_links"))) == 1
+
+        for {call, expected} <- reads do
+          assert {:call_time, [{_, ^expected, _, _}]} = :trace.info(session, call, :call_time)
+        end
+      after
+        :trace.session_destroy(session)
+      end
+    end
+
+    refute_enqueued(worker: BackfillLinks)
+  end
+
   describe "show/2 for private packages" do
     setup do
       repository = insert(:repository)
-      package = insert(:package, repository_id: repository.id, name: "private_readme")
+
+      package =
+        insert(:package,
+          repository_id: repository.id,
+          name: "private_readme",
+          meta: build(:package_metadata, links: %{"GitHub" => "https://github.com/acme/demo"})
+        )
 
       insert(
         :release,
@@ -70,6 +237,97 @@ defmodule HexpmWeb.ReadmeControllerTest do
       )
 
       %{repository: repository, private_package: package}
+    end
+
+    test "links stay within the private release without exposing the iframe token", %{
+      repository: repo,
+      private_package: package
+    } do
+      meta =
+        build(:release_metadata,
+          source_url_pattern: "https://github.com/acme/demo/blob/HEAD/%{path}"
+        )
+
+      release = insert(:release, package: package, version: "2.0.0", meta: meta, has_docs: true)
+
+      Releases.insert_doc_links(release.id, %{
+        "pages" => ["guide.html"],
+        "pattern" => "https://github.com/acme/demo/blob/v2/%{path}"
+      })
+
+      prefix = "repos/#{repo.name}"
+
+      Hexpm.Store.put(
+        :preview_bucket,
+        "#{prefix}/file_lists/#{package.name}-2.0.0.json",
+        JSON.encode!(~w(README.md CHANGELOG.md mix.exs))
+      )
+
+      Hexpm.Store.put(
+        :preview_bucket,
+        "#{prefix}/files/#{package.name}/2.0.0/README.md",
+        "[Notes](CHANGELOG.md) [Code](mix.exs) [Guide](guide.html#setup) [Secret](absent.md) ![Hidden](absent.png)"
+      )
+
+      token = HexpmWeb.ReadmeToken.sign(repo.name, package.name, "2.0.0")
+
+      html =
+        readme_get("/#{repo.name}/#{package.name}/2.0.0?token=#{token}") |> html_response(200)
+
+      assert html =~ "/packages/#{repo.name}/#{package.name}/2.0.0/changelog"
+      assert html =~ "/packages/#{repo.name}/#{package.name}/2.0.0/raw/mix.exs"
+
+      assert html =~
+               "http://#{Hexpm.Utils.name_to_subdomain(repo.name)}.localhost:5002/#{package.name}/2.0.0/guide.html#setup"
+
+      refute html =~ token
+      refute html =~ "github.com"
+      refute html =~ "/img/fetch/"
+      refute html =~ "absent.md"
+    end
+
+    test "the signed proxy can load a packaged image with an existing query", %{
+      repository: repo,
+      private_package: package
+    } do
+      prefix = "repos/#{repo.name}"
+      root = "#{package.name}/1.0.0"
+
+      Hexpm.Store.put(
+        :preview_bucket,
+        "#{prefix}/file_lists/#{package.name}-1.0.0.json",
+        JSON.encode!(~w(README.md docs/logo.png))
+      )
+
+      Hexpm.Store.put(:preview_bucket, "#{prefix}/files/#{root}/docs/logo.png", "logo")
+
+      Hexpm.Store.put(
+        :preview_bucket,
+        "#{prefix}/files/#{root}/README.md",
+        "![Logo](docs/logo.png?v=2&token=abc#gh-light-mode-only)"
+      )
+
+      token = HexpmWeb.ReadmeToken.sign(repo.name, package.name, "1.0.0")
+      html = readme_get("/#{repo.name}/#{root}?token=#{token}") |> html_response(200)
+
+      [proxy] =
+        html
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("img.color-scheme-light")
+        |> LazyHTML.attribute("src")
+
+      url = proxy |> String.split("/") |> List.last() |> Base.decode16!(case: :lower)
+      assert proxy == HexpmWeb.Readme.URLRewriter.proxy_image_url(url)
+
+      assert String.starts_with?(
+               url,
+               "https://localhost:5000/packages/#{repo.name}/#{root}/readme-image/docs/logo.png?"
+             )
+
+      uri = URI.parse(url)
+      assert URI.decode_query(uri.query)["v"] == "2"
+      assert is_nil(uri.fragment)
+      assert build_conn() |> get(uri.path <> "?" <> uri.query) |> response(200) == "logo"
     end
 
     test "renders README with a valid token", %{

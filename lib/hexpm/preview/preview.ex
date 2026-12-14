@@ -47,32 +47,41 @@ defmodule Hexpm.Preview do
   end
 
   @doc """
-  Reads the documentation file of `kind`.
+  Reads the documentation file of the requested kind and returns the
+  release file list and selected tab filenames for resolving links.
 
   Returns `{:too_large, filename, size}` without reading the file when it's
   larger than #{@max_doc_size} bytes.
   """
   def doc(repository, package, version, kind) do
     with files when is_list(files) <- Bucket.get_file_list(repository, package, version),
-         filename when is_binary(filename) <- Files.resolve(kind, files),
+         tabs = Files.resolve_all(files),
+         filename when is_binary(filename) <- tabs[kind],
          size when is_integer(size) <- Bucket.file_size(repository, package, version, filename) do
-      read_doc(repository, package, version, filename, size)
+      read_doc(
+        repository,
+        package,
+        version,
+        %{filename: filename, files: files, tabs: tabs},
+        size
+      )
     else
       _ -> :error
     end
   end
 
-  defp read_doc(_repository, _package, _version, filename, size) when size > @max_doc_size do
+  defp read_doc(_repository, _package, _version, %{filename: filename}, size)
+       when size > @max_doc_size do
     {:too_large, filename, size}
   end
 
-  defp read_doc(repository, package, version, filename, _size) do
+  defp read_doc(repository, package, version, %{filename: filename} = doc, _size) do
     case Bucket.get_file(repository, package, version, filename) do
       contents when byte_size(contents) > @max_doc_size ->
         {:too_large, filename, byte_size(contents)}
 
       contents when is_binary(contents) ->
-        {:ok, filename, contents}
+        {:ok, Map.put(doc, :contents, contents)}
 
       nil ->
         :error

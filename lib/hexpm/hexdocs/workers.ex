@@ -182,9 +182,23 @@ defmodule Hexpm.Hexdocs.Workers.BackfillLinks do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"release_id" => id}}) do
-    Hexpm.Hexdocs.backfill_links(id)
+    case Hexpm.Hexdocs.backfill_links(id) do
+      :ok -> :ok
+      :missing -> {:cancel, :missing_published_docs}
+    end
   rescue
     Hexpm.Hexdocs.StaleArchiveError -> {:snooze, 15}
     Hexpm.Hexdocs.LockedError -> {:snooze, 30}
+  end
+
+  def enqueue_on_demand(id) do
+    args = %{release_id: id}
+    states = [:cancelled, :discarded | Oban.Job.unique_states(:incomplete)]
+
+    # Oban includes the unique states in its lock key. Use the same insert
+    # as the operator scan, which can retry cancelled and discarded jobs.
+    unless Hexpm.Repo.exists?(Oban.Job.query(worker: __MODULE__, args: args, state: states)) do
+      args |> new() |> Oban.insert!()
+    end
   end
 end

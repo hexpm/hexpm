@@ -57,7 +57,9 @@ defmodule Hexpm.PreviewTest do
       {"CHANGELOG.md", String.duplicate("a", 1_000_001)}
     ])
 
-    assert {:ok, "README.md", contents} = Preview.readme("hexpm", "large_readme", "1.0.0")
+    assert {:ok, %{filename: "README.md", contents: contents}} =
+             Preview.readme("hexpm", "large_readme", "1.0.0")
+
     assert byte_size(contents) == 1_000_000
 
     assert Preview.doc("hexpm", "large_readme", "1.0.0", :changelog) ==
@@ -71,7 +73,13 @@ defmodule Hexpm.PreviewTest do
     ])
 
     assert Preview.readme("hexpm", "readme_package", "1.0.0") ==
-             {:ok, "README.md", "preferred"}
+             {:ok,
+              %{
+                filename: "README.md",
+                contents: "preferred",
+                tabs: %{readme: "README.md"},
+                files: ~w(readme.txt README.md)
+              }}
   end
 
   test "source defaults to README, mix, rebar, Makefile, and the first file in order" do
@@ -100,7 +108,15 @@ defmodule Hexpm.PreviewTest do
     assert {:ok, source} = Preview.source("acme", "scoped", "1.0.0", "mix.exs")
     assert source.contents == "private mix"
 
-    assert Preview.readme("acme", "scoped", "1.0.0") == {:ok, "README.md", "private readme"}
+    assert Preview.readme("acme", "scoped", "1.0.0") ==
+             {:ok,
+              %{
+                filename: "README.md",
+                contents: "private readme",
+                tabs: %{readme: "README.md"},
+                files: ~w(mix.exs README.md)
+              }}
+
     assert Preview.raw_file("acme", "scoped", "1.0.0", "mix.exs") == {:ok, "private mix"}
 
     assert Preview.source("hexpm", "scoped", "1.0.0", "mix.exs") == :error
@@ -147,7 +163,13 @@ defmodule Hexpm.PreviewTest do
       ])
 
       assert Preview.doc("hexpm", "doc_package", "1.0.0", :changelog) ==
-               {:ok, "CHANGELOG.md", "changelog contents"}
+               {:ok,
+                %{
+                  filename: "CHANGELOG.md",
+                  contents: "changelog contents",
+                  tabs: %{readme: "README.md", changelog: "CHANGELOG.md"},
+                  files: ~w(README.md CHANGELOG.md)
+                }}
     end
 
     test "returns :error for a kind the release does not have" do

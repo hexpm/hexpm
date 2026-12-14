@@ -94,6 +94,17 @@ defmodule HexpmWeb.DocsController do
     )
   end
 
+  def package_pages(conn, _params) do
+    render(
+      conn,
+      "layout.html",
+      view: "package_pages.html",
+      view_name: :package_pages,
+      title: "Package pages",
+      container: "flex-1 flex flex-col"
+    )
+  end
+
   def keys(conn, _params) do
     render(
       conn,

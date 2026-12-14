@@ -12,7 +12,7 @@ defmodule Hexpm.Hexdocs do
     Utils
   }
 
-  alias Hexpm.Repository.{Assets, Packages, Releases, Sitemaps}
+  alias Hexpm.Repository.{Assets, Packages, Releases, Repositories, Sitemaps, StagedReleases}
 
   @special_packages Application.compile_env!(:hexpm, :hexdocs_special_packages)
   @special_package_names Map.keys(@special_packages)
@@ -58,12 +58,12 @@ defmodule Hexpm.Hexdocs do
       locked(repository, package, fn ->
         case archive_state(key, checksum) do
           :current ->
-            {all_versions, retired_versions} = versions(repository, package)
+            {all_versions, retired_versions} = upload_versions(repository, package, version)
             latest? = Utils.latest_version?(package, version, all_versions)
             Bucket.upload_versioned(repository, package, version, dir, files)
 
             if links do
-              Releases.update_doc_links(repository, package, version, checksum, links)
+              Releases.upsert_doc_links(repository, package, version, links)
             end
 
             if latest? do
@@ -108,6 +108,24 @@ defmodule Hexpm.Hexdocs do
     :ok
   end
 
+  # The object notification can arrive before the first publish commits
+  # has_docs. Both direct and staged publishers hold the name lock until then.
+  defp upload_versions(repository, package, version) do
+    {all_versions, _} = current = versions(repository, package)
+
+    if package not in @special_package_names and version not in all_versions do
+      repo = Repositories.get(repository)
+
+      if repo && not StagedReleases.try_lock_name(repo, package) do
+        raise LockedError, repository: repository, package: package
+      end
+
+      versions(repository, package)
+    else
+      current
+    end
+  end
+
   def backfill_links(id) do
     if archive = Releases.missing_doc_archive(id) do
       {repository, package, version} = archive
@@ -118,19 +136,27 @@ defmodule Hexpm.Hexdocs do
       locked(repository, package, fn ->
         if Releases.missing_doc_archive(id) == archive do
           read = &Bucket.get_versioned(repository, package, version, &1)
-          published? = LinkIndex.published?(links, dir, files, package, version, read)
+          status = LinkIndex.publication_status(links, dir, files, package, version, read)
           ensure_archive_current!(key, checksum)
 
-          unless published? do
-            raise "Versioned documentation doesn't match the archive: #{key}"
-          end
+          case status do
+            :published ->
+              Releases.insert_doc_links(id, links)
+              :ok
 
-          Releases.insert_doc_links(id, checksum, links)
+            :missing ->
+              :missing
+
+            :mismatch ->
+              raise "Versioned documentation doesn't match the archive: #{key}"
+          end
+        else
+          :ok
         end
       end)
+    else
+      :ok
     end
-
-    :ok
   end
 
   def search(key) do
@@ -252,7 +278,7 @@ defmodule Hexpm.Hexdocs do
 
         Bucket.promote(repository, package, version, new_latest, dir, files)
         ensure_archive_current!(key, checksum)
-        Releases.update_doc_links(repository, package, new_latest, checksum, links)
+        Releases.upsert_doc_links(repository, package, new_latest, links)
 
       latest? ->
         Bucket.delete(repository, package, version, :both)

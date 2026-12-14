@@ -33,7 +33,10 @@ defmodule HexpmWeb.DocsView do
          %{external: true, label: "Tasks", href: "https://gleam.run/command-line-reference/"}
        ]},
       {"Hex",
-       [%{view: :keys, label: "Keys", href: ~p"/docs/keys"}] ++
+       [
+         %{view: :package_pages, label: "Package pages", href: ~p"/docs/package-pages"},
+         %{view: :keys, label: "Keys", href: ~p"/docs/keys"}
+       ] ++
          organization_sso_link() ++
          organization_tfa_link() ++
          workload_identity_link() ++

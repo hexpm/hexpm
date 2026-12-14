@@ -1,77 +1,43 @@
 defmodule HexpmWeb.Readme.URLRewriter do
   @moduledoc """
-  Rewrites URLs in README HTML.
-
-  - Resolves relative paths using the preview service (repo.hex.pm/preview/)
-  - Rewrites all image URLs to go through the img.hex.pm HMAC-signed proxy,
-    upgrading HTTP URLs to HTTPS
-
-  Private packages resolve relative links against the authenticated raw
-  endpoint on the main host (session auth works when the user clicks), and
-  relative images against a token-signed image endpoint. The image proxy
-  fetches images anonymously, so the token — not the session cookie — is what
-  authorizes the fetch.
+  Applies package document link resolution to sanitized HTML and signs image URLs.
   """
 
-  alias HexpmWeb.ReadmeToken
+  alias HexpmWeb.Readme.LinkResolver
 
-  @doc """
-  Rewrites URLs in an HTML tree.
-  """
-  def rewrite(tree, "hexpm", package_name, version) do
-    cdn_url = Application.fetch_env!(:hexpm, :cdn_url)
-    base_url = "#{cdn_url}/preview/#{package_name}/#{version}"
-    rewrite_nodes(tree, %{link: base_url, image: base_url, image_token: nil})
+  def rewrite(tree, load_links) do
+    {tree, _} = LazyHTML.Tree.postwalk(tree, load_links, &rewrite_node/2)
+    tree
   end
-
-  def rewrite(tree, repository, package_name, version) do
-    base_url = HexpmWeb.Endpoint.url() <> "/packages/#{repository}/#{package_name}/#{version}"
-
-    rewrite_nodes(tree, %{
-      link: "#{base_url}/raw",
-      image: "#{base_url}/readme-image",
-      image_token: ReadmeToken.sign(repository, package_name, version)
-    })
-  end
-
-  defp rewrite_nodes(nodes, urls) when is_list(nodes) do
-    Enum.map(nodes, &rewrite_node(&1, urls))
-  end
-
-  defp rewrite_node({tag, attrs, children}, urls) do
-    attrs = rewrite_attrs(tag, attrs, urls)
-    children = rewrite_nodes(children, urls)
-    {tag, attrs, children}
-  end
-
-  defp rewrite_node(other, _urls), do: other
 
   @color_scheme_fragments %{
     "gh-light-mode-only" => "color-scheme-light",
     "gh-dark-mode-only" => "color-scheme-dark"
   }
 
-  defp rewrite_attrs("img", attrs, urls) do
-    case List.keytake(attrs, "src", 0) do
-      {{"src", src_value}, attrs} ->
-        src_value = resolve_image_url(src_value, urls)
-        {class, src_value} = extract_color_scheme_class(src_value)
-        attrs = [{"src", proxy_image_url(src_value)} | attrs]
-        if class, do: [{"class", class} | attrs], else: attrs
+  defp rewrite_node({tag, attrs, children} = node, ctx) when tag in ["a", "img"] do
+    {attr, kind} = if tag == "a", do: {"href", :link}, else: {"src", :image}
+
+    case List.keytake(attrs, attr, 0) do
+      {{_, value}, attrs} ->
+        {url, ctx} = LinkResolver.resolve(ctx, value, kind)
+        {{tag, put_url(attrs, kind, url), children}, ctx}
 
       nil ->
-        attrs
+        {node, ctx}
     end
   end
 
-  defp rewrite_attrs("a", attrs, urls) do
-    Enum.map(attrs, fn
-      {"href", href} -> {"href", resolve_url(href, urls.link)}
-      attr -> attr
-    end)
-  end
+  defp rewrite_node(node, ctx), do: {node, ctx}
 
-  defp rewrite_attrs(_tag, attrs, _urls), do: attrs
+  defp put_url(attrs, _, nil), do: attrs
+  defp put_url(attrs, :link, url), do: [{"href", url} | attrs]
+
+  defp put_url(attrs, :image, url) do
+    {class, url} = extract_color_scheme_class(url)
+    attrs = [{"src", proxy_image_url(url)} | attrs]
+    if class, do: [{"class", class} | attrs], else: attrs
+  end
 
   defp extract_color_scheme_class(url) do
     uri = URI.parse(url)
@@ -79,50 +45,6 @@ defmodule HexpmWeb.Readme.URLRewriter do
     case Map.get(@color_scheme_fragments, uri.fragment) do
       nil -> {nil, url}
       class -> {class, %{uri | fragment: nil} |> URI.to_string()}
-    end
-  end
-
-  defp resolve_image_url(url, urls) do
-    resolved = resolve_url(url, urls.image)
-
-    if urls.image_token && String.starts_with?(resolved, urls.image) do
-      resolved <> "?token=" <> urls.image_token
-    else
-      resolved
-    end
-  end
-
-  defp resolve_url(url, _base_url) when url == "" or is_nil(url), do: url
-
-  defp resolve_url(url, base_url) do
-    uri = URI.parse(url)
-
-    cond do
-      uri.scheme != nil ->
-        url
-
-      String.starts_with?(url, "//") ->
-        "https:" <> url
-
-      url == "#" ->
-        url
-
-      Regex.match?(~r/^#fn(ref)?-.+$/, url) ->
-        url
-
-      String.starts_with?(url, "#") ->
-        "#user-content-" <> String.trim_leading(url, "#")
-
-      true ->
-        path =
-          url
-          |> String.trim_leading("/")
-          |> String.trim_leading("./")
-
-        case Path.safe_relative(path) do
-          {:ok, safe_path} -> "#{base_url}/#{safe_path}"
-          :error -> url
-        end
     end
   end
 

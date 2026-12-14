@@ -14,33 +14,37 @@ defmodule HexpmWeb.Readme.Renderer do
 
   @header_tags [1, 2, 3, 4, 5, 6]
 
+  defp markdown?(filename), do: String.downcase(Path.extname(filename)) in [".md", ".markdown"]
+
   @doc """
   Converts README content to sanitized, URL-rewritten HTML.
   """
   def render(
-        repository,
-        filename,
-        content,
+        %{filename: filename, contents: content},
         package_name,
         version,
+        load_links,
         syntax_highlight_budget \\ SyntaxHighlight.budget(),
         markdown_budget \\ [parse_time: 1_000, parse_memory: 4_000_000]
       ) do
-    ext = Path.extname(filename) |> String.downcase()
     content = scrub_invalid_utf8(content)
 
     tree =
-      case ext do
-        ext when ext in [".md", ".markdown"] ->
-          markdown_tree(content, package_name, version, syntax_highlight_budget, markdown_budget)
-
-        _ ->
-          plain_tree(content)
+      if markdown?(filename) do
+        markdown_tree(
+          content,
+          package_name,
+          version,
+          syntax_highlight_budget,
+          markdown_budget
+        )
+      else
+        plain_tree(content)
       end
 
     tree
     |> Sanitizer.sanitize()
-    |> URLRewriter.rewrite(repository, package_name, version)
+    |> URLRewriter.rewrite(load_links)
     |> LazyHTML.Tree.postwalk(&preserve_pre_newline/1)
     |> LazyHTML.Tree.to_html()
   end

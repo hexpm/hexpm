@@ -1,17 +1,39 @@
 defmodule HexpmWeb.Readme.URLRewriterTest do
   use ExUnit.Case, async: true
 
-  alias HexpmWeb.Readme.URLRewriter
+  alias HexpmWeb.Readme.{LinkResolver, URLRewriter}
+
+  defp links(repo, name, version) do
+    id = if repo == "hexpm", do: 1, else: 2
+
+    package =
+      Hexpm.Factory.build(:package,
+        name: name,
+        repository_id: id,
+        repository: %Hexpm.Repository.Repository{name: repo, id: id}
+      )
+
+    release = Hexpm.Factory.build(:release, version: version)
+
+    doc = %{
+      filename: "README.md",
+      contents: "",
+      tabs: %{readme: "README.md"},
+      files: ~w(README.md NOTES.md docs/logo.png images/logo.png images/examples.png bar/baz)
+    }
+
+    LinkResolver.new(package, release, doc, %{})
+  end
 
   defp rewrite(html, package, version) do
     html
     |> LazyHTML.from_fragment()
     |> LazyHTML.to_tree()
-    |> URLRewriter.rewrite("hexpm", package, version)
+    |> URLRewriter.rewrite(fn -> links("hexpm", package, version) end)
     |> LazyHTML.Tree.to_html()
   end
 
-  describe "rewrite/3" do
+  describe "rewrite/2" do
     test "rewrites absolute image URLs to proxy" do
       html = ~s[<img src="https://example.com/logo.png">]
       result = rewrite(html, "my_package", "1.0.0")
@@ -30,24 +52,24 @@ defmodule HexpmWeb.Readme.URLRewriterTest do
     end
 
     test "resolves relative link paths to preview URL" do
-      html = ~s[<a href="CHANGELOG.md">Changelog</a>]
+      html = ~s[<a href="NOTES.md">Changelog</a>]
       result = rewrite(html, "my_package", "1.0.0")
 
-      assert result =~ "http://localhost:5000/preview/my_package/1.0.0/CHANGELOG.md"
+      assert result =~ "http://localhost:5000/preview/my_package/1.0.0/NOTES.md"
     end
 
     test "resolves private package relative links to the raw endpoint" do
-      html = ~s[<a href="CHANGELOG.md">Changelog</a>]
+      html = ~s[<a href="NOTES.md">Changelog</a>]
 
       result =
         html
         |> LazyHTML.from_fragment()
         |> LazyHTML.to_tree()
-        |> URLRewriter.rewrite("acme", "my_package", "1.0.0")
+        |> URLRewriter.rewrite(fn -> links("acme", "my_package", "1.0.0") end)
         |> LazyHTML.Tree.to_html()
 
       assert result =~
-               HexpmWeb.Endpoint.url() <> "/packages/acme/my_package/1.0.0/raw/CHANGELOG.md"
+               HexpmWeb.Endpoint.url() <> "/packages/acme/my_package/1.0.0/raw/NOTES.md"
     end
 
     test "resolves private package relative images to a tokenized image endpoint via the proxy" do
@@ -57,7 +79,7 @@ defmodule HexpmWeb.Readme.URLRewriterTest do
         html
         |> LazyHTML.from_fragment()
         |> LazyHTML.to_tree()
-        |> URLRewriter.rewrite("acme", "my_package", "1.0.0")
+        |> URLRewriter.rewrite(fn -> links("acme", "my_package", "1.0.0") end)
         |> LazyHTML.Tree.to_html()
 
       [proxied] =
@@ -185,7 +207,7 @@ defmodule HexpmWeb.Readme.URLRewriterTest do
       result = rewrite(html, "my_package", "1.0.0")
 
       refute result =~ "preview"
-      assert result =~ ~s[href="../../etc/passwd"]
+      refute result =~ "href="
     end
 
     test "resolves absolute image paths to preview URL and proxies them" do
