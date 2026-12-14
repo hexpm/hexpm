@@ -48,32 +48,51 @@ defmodule Hexpm.Hexdocs.LinkIndex do
   # An older upload can finish after a replacement archive arrives. Compare
   # the link evidence in the served pages, since HTML rewriting can change
   # unrelated markup between releases.
-  def published?(links, dir, files, package, version, read) do
+  def publication_status(links, dir, files, package, version, read) do
     prefix = "https://preview.hex.pm/preview/#{package}/#{version}/show/"
 
-    manifest_matches?(dir, files, read) and
+    with :published <- manifest_status(dir, files, read) do
       (links["pages"] || [])
       |> Task.async_stream(
         fn path ->
-          archived = File.read!(Path.join(dir, path))
-          served = read.(path)
+          case read.(path) do
+            nil ->
+              :missing
 
-          is_binary(served) and
-            (archived == served or
-               extract(path, archived, prefix) == extract(path, served, prefix))
+            served ->
+              archived = File.read!(Path.join(dir, path))
+
+              if archived == served or
+                   extract(path, archived, prefix) == extract(path, served, prefix),
+                 do: :published,
+                 else: :mismatch
+          end
         end,
         max_concurrency: 8,
         timeout: 60_000
       )
       |> Hexpm.Utils.raise_async_stream_error()
-      |> Enum.all?(fn {:ok, matches?} -> matches? end)
+      |> Enum.reduce_while(:published, fn
+        {:ok, :published}, acc -> {:cont, acc}
+        {:ok, status}, _ -> {:halt, status}
+      end)
+    end
   end
 
-  defp manifest_matches?(dir, files, read) do
+  defp manifest_status(dir, files, read) do
     path = Path.join(dir, @manifest)
 
-    @manifest not in files or File.stat!(path).size > @max_manifest or
-      File.read!(path) == read.(@manifest)
+    if @manifest in files and File.stat!(path).size <= @max_manifest do
+      archived = File.read!(path)
+
+      case read.(@manifest) do
+        nil -> :missing
+        ^archived -> :published
+        _ -> :mismatch
+      end
+    else
+      :published
+    end
   end
 
   defp extract(path, html, prefix) when byte_size(html) <= @max_page do

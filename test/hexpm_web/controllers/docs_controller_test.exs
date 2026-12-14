@@ -25,6 +25,29 @@ defmodule HexpmWeb.DocsControllerTest do
     """
   ]
 
+  test "links to package pages from the publishing guides and the Hex navigation" do
+    for path <- ["/docs/publish", "/docs/rebar3-publish"] do
+      guide = build_conn() |> get(path) |> html_response(200) |> LazyHTML.from_document()
+
+      assert [_] =
+               LazyHTML.query(guide, ~s(.docs-content a[href="/docs/package-pages"]))
+               |> Enum.to_list()
+    end
+
+    document =
+      build_conn()
+      |> get("/docs/package-pages")
+      |> html_response(200)
+      |> LazyHTML.from_document()
+
+    assert [link] =
+             LazyHTML.query(document, ~s(#docs-nav a[href="/docs/package-pages"]))
+             |> Enum.to_list()
+
+    assert LazyHTML.attribute(link, "class") |> List.first() =~ "bg-blue-50"
+    assert [_] = LazyHTML.query(document, "#relative-links-and-images") |> Enum.to_list()
+  end
+
   test "the public keys page lists the configured keys with the fingerprints that Hex clients print" do
     Application.put_env(:hexpm, :registry_root_keys, Enum.map(@root_keys, &String.trim/1))
     on_exit(fn -> Application.put_env(:hexpm, :registry_root_keys, []) end)

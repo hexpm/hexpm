@@ -107,6 +107,9 @@ defmodule Hexpm.Repository.StagedReleases do
   def lock_name(repository, name),
     do: Repo.advisory_xact_lock(:staged_publish, sub_key: name_lock_key(repository.id, name))
 
+  def try_lock_name(repository, name),
+    do: Repo.try_advisory_xact_lock?(:staged_publish, sub_key: name_lock_key(repository.id, name))
+
   defp name_lock_key(repository_id, name), do: :erlang.phash2({repository_id, name})
 
   def check_reservation(repository, meta, allowed_id) do

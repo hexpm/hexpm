@@ -122,24 +122,18 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       %{package: package, release: release, key: key, tar: tar}
     end
 
-    test "only backfill creates rows, regardless of which worker uploads first", %{
-      package: package,
+    test "an upload indexes a release after a backfill skips unpublished pages", %{
       release: release,
-      key: key
+      key: key,
+      tar: tar
     } do
-      # An upload by a worker that doesn't maintain the index.
-      path = "#{package.name}/1.0.0/old.html"
-      Hexpm.Store.put(:docs_bucket, path, "old")
-      assert :ok = perform_job(Workers.Upload, %{key: key})
-      refute Releases.doc_links(release.id)
+      assert {:cancel, :missing_published_docs} =
+               perform_job(Workers.BackfillLinks, %{release_id: release.id})
 
-      tar = create_docs_tar([{"new.html", "new"}])
-      Hexpm.Store.put(:repo_bucket, key, tar)
-      Hexpm.Store.delete(:docs_bucket, path)
-      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/new.html", "new")
-      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
+      refute Releases.doc_links(release.id)
+      assert :ok = perform_job(Workers.Upload, %{key: key})
       assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, tar)
-      assert Releases.doc_links(release.id)["pages"] == ["new.html"]
+      assert Releases.doc_links(release.id)["pages"] == ["old.html"]
     end
 
     test "upload replaces pages and a stale deletion restores the published index", %{
@@ -148,7 +142,6 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       tar: tar
     } do
       assert :ok = perform_job(Workers.Upload, %{key: key})
-      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
       assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, tar)
       assert Releases.doc_links(release.id)["pages"] == ["old.html"]
 
@@ -174,7 +167,6 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       key: key
     } do
       assert :ok = perform_job(Workers.Upload, %{key: key})
-      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
       Hexpm.Store.put(:repo_bucket, key, create_docs_tar([{"new.html", "new"}]))
       app_env(:hexpm, :docs_bucket, {FailingStore, "docs_bucket"})
       on_exit(&FailingStore.clear/0)
@@ -192,9 +184,8 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       assert Releases.doc_links(release.id)["pages"] == ["old.html"]
       Repo.delete!(Repo.get!(ReleaseDocLinks, release.id))
 
-      assert_raise RuntimeError, ~r/Versioned documentation/, fn ->
-        perform_job(Workers.BackfillLinks, %{release_id: release.id})
-      end
+      assert {:cancel, :missing_published_docs} =
+               perform_job(Workers.BackfillLinks, %{release_id: release.id})
 
       refute Releases.doc_links(release.id)
     end
@@ -236,9 +227,7 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       path = "#{package.name}/1.0.0/old.html"
 
       missing = fn ->
-        assert_raise RuntimeError, ~r/Versioned documentation/, fn ->
-          perform_job(Workers.BackfillLinks, args)
-        end
+        assert {:cancel, :missing_published_docs} = perform_job(Workers.BackfillLinks, args)
 
         refute Releases.doc_links(release.id)
       end
@@ -252,7 +241,12 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       Hexpm.Store.put(:repo_bucket, key, tar)
       index = "#{package.name}/1.0.0/index.html"
       Hexpm.Store.put(:docs_bucket, index, "index")
-      missing.()
+
+      assert_raise RuntimeError, ~r/Versioned documentation/, fn ->
+        perform_job(Workers.BackfillLinks, args)
+      end
+
+      refute Releases.doc_links(release.id)
       assert Hexpm.Store.get(:docs_bucket, path) == "old"
 
       Hexpm.Store.put(:docs_bucket, path, replacement)
@@ -303,6 +297,11 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       new = create_docs_tar([{"guide.html", "page"}, {"hexdocs-links.json", manifest}])
       Hexpm.Store.put(:repo_bucket, key, new)
       Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/guide.html", "page")
+
+      assert {:cancel, :missing_published_docs} =
+               perform_job(Workers.BackfillLinks, %{release_id: release.id})
+
+      refute Releases.doc_links(release.id)
       Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/hexdocs-links.json", "{}")
 
       assert_raise RuntimeError, ~r/Versioned documentation/, fn ->
@@ -311,7 +310,6 @@ defmodule Hexpm.Hexdocs.WorkersTest do
 
       refute Releases.doc_links(release.id)
       assert :ok = perform_job(Workers.Upload, %{key: key})
-      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
       assert Releases.doc_links(release.id)["guides"] == %{"NEW.md" => "guide.html"}
     end
 
@@ -321,7 +319,6 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       key: key
     } do
       assert :ok = perform_job(Workers.Upload, %{key: key})
-      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
       assert Releases.doc_links(release.id)["pages"] == ["old.html"]
 
       insert(:release, package: package, version: "2.0.0", has_docs: false)
@@ -341,9 +338,10 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       Hexpm.Store.put(:repo_bucket, key, create_docs_tar([{"index.html", "private"}]))
       Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/index.html", "public")
 
-      assert_raise RuntimeError, ~r/Versioned documentation/, fn ->
-        perform_job(Workers.BackfillLinks, %{release_id: release.id})
-      end
+      assert {:cancel, :missing_published_docs} =
+               perform_job(Workers.BackfillLinks, %{release_id: release.id})
+
+      refute Releases.doc_links(release.id)
 
       Hexpm.Store.put(
         :docs_private_bucket,
@@ -362,7 +360,6 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       assert {:snooze, 15} = perform_job(Workers.BackfillLinks, %{release_id: release.id})
       refute Releases.doc_links(release.id)
       assert :ok = perform_job(Workers.Upload, %{key: key})
-      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
       assert Releases.doc_links(release.id)["pages"] == ["new.html"]
     end
 
@@ -393,6 +390,14 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       refute Releases.doc_links(release.id)
     end
 
+    test "page requests and operator scans use the same Oban uniqueness lock", %{release: release} do
+      job = Workers.BackfillLinks.enqueue_on_demand(release.id)
+      scan = Workers.BackfillLinks.new(%{release_id: release.id})
+
+      assert job.unique == Ecto.Changeset.get_change(scan, :unique)
+      assert %Oban.Job{conflict?: true} = Oban.insert!(scan)
+    end
+
     test "scan selects default releases with Markdown and skips completed rows", %{
       package: package,
       release: release
@@ -407,7 +412,6 @@ defmodule Hexpm.Hexdocs.WorkersTest do
 
       assert Releases.missing_doc_links(0, 10) == [release.id, pre.id]
       assert :ok = perform_job(Workers.Upload, %{key: "docs/#{package.name}-1.0.0.tar.gz"})
-      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
       assert Releases.missing_doc_links(0, 10) == [pre.id]
       Releases.put_doc_files("hexpm", other.name, "1.0.0-rc.1", ["README.txt"])
       assert Releases.missing_doc_links(0, 10) == []
@@ -945,6 +949,24 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       release(holder)
     end
 
+    test "first upload waits for the publisher to commit has_docs", %{
+      package: package,
+      release: release,
+      key: key
+    } do
+      release = Ecto.Changeset.change(release, has_docs: false) |> Repo.update!()
+      holder = hold_lock(:staged_publish, {package.repository_id, package.name})
+
+      assert {:snooze, 30} = perform_job(Workers.Upload, %{key: key})
+      refute Hexpm.Store.get(:docs_bucket, "#{package.name}/1.0.0/index.html")
+      refute Releases.doc_links(release.id)
+
+      Ecto.Changeset.change(release, has_docs: true) |> Repo.update!()
+      release(holder)
+      assert :ok = perform_job(Workers.Upload, %{key: key})
+      assert Releases.doc_links(release.id)["pages"] == ["index.html"]
+    end
+
     test "upload snoozes while another job holds the package", %{package: package, key: key} do
       holder = hold_package(package.name)
 
@@ -1005,9 +1027,11 @@ defmodule Hexpm.Hexdocs.WorkersTest do
 
   # Holds the package's lock on its own connection until released. A session
   # lock, so it is free by the time the holder replies.
-  defp hold_package(package) do
+  defp hold_package(package), do: hold_lock(:hexdocs, {"hexpm", package})
+
+  defp hold_lock(lock, key) do
     parent = self()
-    params = [Hexpm.RepoBase.advisory_lock_key(:hexdocs), :erlang.phash2({"hexpm", package})]
+    params = [Hexpm.RepoBase.advisory_lock_key(lock), :erlang.phash2(key)]
 
     holder =
       spawn_link(fn ->

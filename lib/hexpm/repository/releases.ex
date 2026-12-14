@@ -155,23 +155,22 @@ defmodule Hexpm.Repository.Releases do
     Repo.one(from d in ReleaseDocLinks, where: d.release_id == ^release_id, select: d.links)
   end
 
-  # During a rolling upgrade, only the operator-initiated backfill can
-  # create rows. Every worker must maintain them before that scan starts.
-  def update_doc_links(repository, package, version, checksum, links) do
-    ids =
-      from(r in release_query(repository, package, version), where: r.has_docs, select: r.id)
-
-    Repo.update_all(from(d in ReleaseDocLinks, where: d.release_id in subquery(ids)),
-      set: [checksum: checksum, links: links, updated_at: DateTime.utc_now()]
-    )
+  def upsert_doc_links(repository, package, version, checksum, links) do
+    query = release_query(repository, package, version)
+    write_doc_links(query, checksum, links, {:replace, [:checksum, :links, :updated_at]})
   end
 
   def insert_doc_links(id, checksum, links) do
+    query = from(r in Release, where: r.id == ^id)
+    write_doc_links(query, checksum, links, :nothing)
+  end
+
+  defp write_doc_links(query, checksum, links, on_conflict) do
     now = DateTime.utc_now()
 
-    query =
-      from(r in Release,
-        where: r.id == ^id and r.has_docs,
+    rows =
+      from(r in query,
+        where: r.has_docs,
         select: %{
           release_id: r.id,
           checksum: type(^checksum, :binary),
@@ -181,7 +180,7 @@ defmodule Hexpm.Repository.Releases do
         }
       )
 
-    Repo.insert_all(ReleaseDocLinks, query, on_conflict: :nothing, conflict_target: :release_id)
+    Repo.insert_all(ReleaseDocLinks, rows, on_conflict: on_conflict, conflict_target: :release_id)
   end
 
   def delete_doc_links(repository, package, version) do
