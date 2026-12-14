@@ -735,6 +735,33 @@ defmodule Hexpm.AdminTasksTest do
     end
   end
 
+  describe "backfill_doc_links/1" do
+    test "queues one bounded batch, skips duplicates and resumes at its cursor" do
+      [first, second] =
+        for _ <- 1..2 do
+          package = insert(:package)
+          release = insert(:release, package: package, version: "1.0.0", has_docs: true)
+          Hexpm.Repository.Releases.put_doc_files("hexpm", package.name, "1.0.0", ["README.md"])
+          release.id
+        end
+
+      assert {:ok, %{enqueued: 1, after_id: ^first}} = AdminTasks.backfill_doc_links(limit: 1)
+      assert {:ok, %{enqueued: 0, after_id: ^first}} = AdminTasks.backfill_doc_links(limit: 1)
+      worker = Hexpm.Hexdocs.Workers.BackfillLinks
+      assert_enqueued(worker: worker, args: %{release_id: first})
+      refute_enqueued(worker: worker, args: %{release_id: second})
+
+      assert {:ok, %{enqueued: 1, after_id: nil}} = AdminTasks.backfill_doc_links(after_id: first)
+      assert_enqueued(worker: worker, args: %{release_id: second})
+    end
+
+    test "rejects an invalid batch size or cursor" do
+      for opts <- [[after_id: -1], [limit: 0], [limit: 51]] do
+        assert_raise ArgumentError, fn -> AdminTasks.backfill_doc_links(opts) end
+      end
+    end
+  end
+
   describe "allow_republish/3" do
     test "resets inserted_at timestamp for release" do
       package = insert(:package)

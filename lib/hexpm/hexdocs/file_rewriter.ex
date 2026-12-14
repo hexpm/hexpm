@@ -28,7 +28,7 @@ defmodule Hexpm.Hexdocs.FileRewriter do
     :ok
   end
 
-  defp html?(path), do: MIME.from_path(path) == "text/html"
+  def html?(path), do: MIME.from_path(path) == "text/html"
 
   defp add_elixir_org_link(content) do
     if String.contains?(content, @link_addition) do

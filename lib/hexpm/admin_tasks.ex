@@ -1992,6 +1992,32 @@ defmodule Hexpm.AdminTasks do
   end
 
   @doc """
+  Queues one batch of default releases with Markdown package pages.
+  Pass the returned cursor as :after_id to continue. A nil cursor marks
+  the end of the scan. Use :limit (1 to 50) for smaller batches.
+  """
+  def backfill_doc_links(opts \\ []) do
+    after_id = Keyword.get(opts, :after_id, 0)
+    limit = Keyword.get(opts, :limit, 50)
+
+    unless is_integer(after_id) and after_id >= 0 and limit in 1..50 do
+      raise ArgumentError, "expected a non-negative after_id and a limit between 1 and 50"
+    end
+
+    audited(:backfill_doc_links, %{after_id: after_id, limit: limit}, opts, fn ->
+      ids = Hexpm.Repository.Releases.missing_doc_links(after_id, limit)
+
+      jobs =
+        for id <- ids do
+          %{release_id: id} |> Hexpm.Hexdocs.Workers.BackfillLinks.new() |> Oban.insert!()
+        end
+
+      cursor = if length(ids) == limit, do: List.last(ids)
+      {:ok, %{enqueued: Enum.count(jobs, &(not &1.conflict?)), after_id: cursor}}
+    end)
+  end
+
+  @doc """
   Sends an email with an arbitrary subject and body.
 
   Every recipient gets a separate email so addresses are not disclosed between
