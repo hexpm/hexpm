@@ -163,7 +163,13 @@ defmodule HexpmWeb.ApiSpec.Schemas do
         version: %Schema{type: :string, example: "1.0.0"},
         url: %Schema{type: :string, format: :uri},
         has_docs: %Schema{type: :boolean},
-        inserted_at: %Schema{type: :string, format: :"date-time"}
+        inserted_at: %Schema{type: :string, format: :"date-time"},
+        downloads: %Schema{
+          type: :object,
+          description:
+            "Download counts, by period: `all`, `recent` (last 90 days), `week` and `day`",
+          additionalProperties: %Schema{type: :integer}
+        }
       },
       required: [:version, :url, :has_docs, :inserted_at]
     })
