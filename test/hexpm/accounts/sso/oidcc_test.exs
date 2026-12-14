@@ -234,6 +234,19 @@ defmodule Hexpm.Accounts.SSO.OIDC.OidccTest do
     assert {:error, %Error{stage: :jwks, code: :invalid_document}} = Oidcc.discover(@issuer)
   end
 
+  test "rejects provider documents nested deeper than a provider has reason to", context do
+    nested = Enum.reduce(1..40, "leaf", fn _level, inner -> [inner] end)
+    discovery_document = Map.put(context.discovery_document, "extension", nested)
+    expect_json_get(@issuer <> "/.well-known/openid-configuration", discovery_document)
+
+    assert {:error, %Error{stage: :discovery, code: :invalid_document}} = Oidcc.discover(@issuer)
+
+    expect_json_get(@issuer <> "/.well-known/openid-configuration", context.discovery_document)
+    expect_json_get(@jwks_uri, Map.put(context.jwks_document, "extension", nested))
+
+    assert {:error, %Error{stage: :jwks, code: :invalid_document}} = Oidcc.discover(@issuer)
+  end
+
   test "rejects a provider that publishes no signing keys", context do
     expect_json_get(
       @issuer <> "/.well-known/openid-configuration",
