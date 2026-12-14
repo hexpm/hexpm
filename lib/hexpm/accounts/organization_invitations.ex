@@ -506,7 +506,8 @@ defmodule Hexpm.Accounts.OrganizationInvitations do
           do: OrganizationInvitation.normalize_email(email.email)
 
     from(invitation in pending_query(organization),
-      where: invitation.user_id == ^user.id or invitation.email in ^emails
+      where: invitation.user_id == ^user.id or invitation.email in ^emails,
+      lock: "FOR UPDATE"
     )
     |> Repo.all()
     |> Enum.each(fn invitation ->

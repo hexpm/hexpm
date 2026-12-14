@@ -340,7 +340,10 @@ defmodule Hexpm.Accounts.SCIM do
   # at all. Locks are taken in one order: the connection, then any invitation
   # the write retires, then the organization seat row, then the user.
   # `Organizations.remove_member/3` and invitation acceptance take theirs in
-  # the same order.
+  # the same order. A join is the exception: it revokes the person's other
+  # invitations after the seat row, which acceptance, the only other holder of
+  # an invitation and the seat row, cannot interleave with because it takes
+  # the connection first.
   #
   # Buying a seat is the one step that cannot run inside, because it is a
   # billing call. A write refused for seats under the expand policy expands
