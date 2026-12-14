@@ -90,7 +90,7 @@ defmodule HexpmWeb.ReadmeControllerTest do
   } do
     release = insert(:release, package: package, version: "2.0.0", has_docs: true)
     Releases.put_doc_files("hexpm", package.name, "2.0.0", ["README.md"])
-    mock_file_list_and_readme(package.name, "2.0.0", "README.md", "Example")
+    mock_file_list_and_readme(package.name, "2.0.0", "README.md", "[Example](guide.html)")
     path = "/#{package.name}/2.0.0"
     args = %{release_id: release.id}
 
@@ -145,6 +145,30 @@ defmodule HexpmWeb.ReadmeControllerTest do
       refute Enum.any?(queries, &(&1 =~ "release_doc_links"))
       refute_enqueued(worker: BackfillLinks)
     end
+  end
+
+  test "Markdown without relative paths skips the index and backfill", %{package: package} do
+    insert(:release, package: package, version: "2.0.0", has_docs: true)
+
+    content = """
+    # Example
+
+    [Local](#example) [External](https://hex.pm) ![Logo](//example.com/logo.png)
+    <script src="ignored.js"></script>
+    """
+
+    mock_file_list_and_readme(package.name, "2.0.0", "README.md", content)
+
+    queries =
+      capture_queries(fn ->
+        html = html_response(readme_get("/#{package.name}/2.0.0"), 200)
+        assert html =~ "#user-content-example"
+        assert html =~ "https://hex.pm"
+        assert html =~ "/img/fetch/"
+      end)
+
+    refute Enum.any?(queries, &(&1 =~ "release_doc_links"))
+    refute_enqueued(worker: BackfillLinks)
   end
 
   test "the selected release's index is loaded once regardless of link count", %{package: package} do

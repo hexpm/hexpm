@@ -5,52 +5,39 @@ defmodule HexpmWeb.Readme.URLRewriter do
 
   alias HexpmWeb.Readme.LinkResolver
 
-  def rewrite(tree, links), do: rewrite_nodes(tree, links)
-
-  defp rewrite_nodes(nodes, urls) when is_list(nodes) do
-    Enum.map(nodes, &rewrite_node(&1, urls))
+  def rewrite(tree, load_links) do
+    {tree, _} = LazyHTML.Tree.postwalk(tree, load_links, &rewrite_node/2)
+    tree
   end
-
-  defp rewrite_node({tag, attrs, children}, urls) do
-    attrs = rewrite_attrs(tag, attrs, urls)
-    children = rewrite_nodes(children, urls)
-    {tag, attrs, children}
-  end
-
-  defp rewrite_node(other, _urls), do: other
 
   @color_scheme_fragments %{
     "gh-light-mode-only" => "color-scheme-light",
     "gh-dark-mode-only" => "color-scheme-dark"
   }
 
-  defp rewrite_attrs("img", attrs, urls) do
-    case List.keytake(attrs, "src", 0) do
-      {{"src", src_value}, attrs} ->
-        if url = LinkResolver.resolve(urls, src_value, :image) do
-          {class, url} = extract_color_scheme_class(url)
-          attrs = [{"src", proxy_image_url(url)} | attrs]
-          if class, do: [{"class", class} | attrs], else: attrs
-        else
-          attrs
-        end
+  defp rewrite_node({tag, attrs, children} = node, ctx) when tag in ["a", "img"] do
+    {attr, kind} = if tag == "a", do: {"href", :link}, else: {"src", :image}
+
+    case List.keytake(attrs, attr, 0) do
+      {{_, value}, attrs} ->
+        {url, ctx} = LinkResolver.resolve(ctx, value, kind)
+        {{tag, put_url(attrs, kind, url), children}, ctx}
 
       nil ->
-        attrs
+        {node, ctx}
     end
   end
 
-  defp rewrite_attrs("a", attrs, urls) do
-    Enum.flat_map(attrs, fn
-      {"href", href} ->
-        if url = LinkResolver.resolve(urls, href, :link), do: [{"href", url}], else: []
+  defp rewrite_node(node, ctx), do: {node, ctx}
 
-      attr ->
-        [attr]
-    end)
+  defp put_url(attrs, _, nil), do: attrs
+  defp put_url(attrs, :link, url), do: [{"href", url} | attrs]
+
+  defp put_url(attrs, :image, url) do
+    {class, url} = extract_color_scheme_class(url)
+    attrs = [{"src", proxy_image_url(url)} | attrs]
+    if class, do: [{"class", class} | attrs], else: attrs
   end
-
-  defp rewrite_attrs(_tag, attrs, _urls), do: attrs
 
   defp extract_color_scheme_class(url) do
     uri = URI.parse(url)

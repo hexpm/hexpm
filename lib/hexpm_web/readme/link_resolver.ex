@@ -1,7 +1,7 @@
 defmodule HexpmWeb.Readme.LinkResolver do
   @moduledoc """
   Resolves sanitized package page links from the selected release's file list,
-  docs index and source metadata. All lookups during traversal are local.
+  docs index and source metadata. The first relative path loads the resolver.
   """
   alias Hexpm.Docs.{LinkPath, Source}
   alias Hexpm.Hexdocs.LinkIndex
@@ -22,7 +22,6 @@ defmodule HexpmWeb.Readme.LinkResolver do
           {filename, Endpoint.url() <> ViewHelpers.path_for_doc(package, version, kind)}
         end),
       files: MapSet.new(doc.files),
-      directories: Enum.reduce(doc.files, MapSet.new(), &add_parents/2),
       pages: MapSet.new(index["pages"] || []),
       guides: LinkIndex.guides(index, Map.values(doc.tabs)),
       outgoing: LinkIndex.outgoing(index, doc.filename, doc.contents),
@@ -37,32 +36,27 @@ defmodule HexpmWeb.Readme.LinkResolver do
     }
   end
 
-  defp add_parents(path, dirs) do
-    parent = Path.dirname(path)
-
-    if parent == "." or parent == path or parent in dirs do
-      dirs
-    else
-      add_parents(parent, MapSet.put(dirs, parent))
-    end
-  end
-
-  def resolve(_, "", _), do: ""
-  def resolve(_, "//" <> _ = url, _), do: "https:" <> url
-  def resolve(_, "#" <> fragment, _), do: "#" <> heading(fragment)
+  def resolve(ctx, "", _), do: {"", ctx}
+  def resolve(ctx, "//" <> _ = url, _), do: {"https:" <> url, ctx}
+  def resolve(ctx, "#" <> fragment, _), do: {"#" <> heading(fragment), ctx}
 
   def resolve(ctx, url, kind) do
     uri = URI.parse(url)
 
-    if uri.scheme do
-      url
-    else
-      if path = LinkPath.decode(uri.path) do
+    cond do
+      uri.scheme ->
+        {url, ctx}
+
+      path = LinkPath.decode(uri.path) ->
+        ctx = if is_function(ctx, 0), do: ctx.(), else: ctx
+
         case kind do
-          :link -> link(ctx, path, uri, url)
-          :image -> image(ctx, path, uri)
+          :link -> {link(ctx, path, uri, url), ctx}
+          :image -> {image(ctx, path, uri), ctx}
         end
-      end
+
+      true ->
+        {nil, ctx}
     end
   end
 
@@ -83,15 +77,8 @@ defmodule HexpmWeb.Readme.LinkResolver do
       path in ctx.files ->
         "#{ctx.preview}/#{LinkPath.encode(path)}" <> suffix(uri)
 
-      path == "LICENSE.md" && ctx.tabs["LICENSE"] ->
-        tab_url(ctx.tabs["LICENSE"], uri)
-
-      String.starts_with?(path, "`") ->
-        nil
-
       true ->
-        kind = if path in ctx.directories, do: :directory, else: :file
-        if source = Source.url(ctx.source, path, kind), do: source <> suffix(uri)
+        if source = Source.url(ctx.source, path, :file), do: source <> suffix(uri)
     end
   end
 
@@ -114,9 +101,6 @@ defmodule HexpmWeb.Readme.LinkResolver do
 
       path in ctx.files ->
         "#{ctx.preview}/#{LinkPath.encode(path)}" <> suffix(uri)
-
-      path in ctx.directories ->
-        nil
 
       true ->
         if source = Source.url(ctx.source, path, :image), do: source <> suffix(uri)

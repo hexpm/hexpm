@@ -51,13 +51,15 @@ The link opens the Changelog tab for the version you're viewing. The image comes
 
 A link to a file displayed in a tab opens that tab. For other links, Hex.pm checks the selected version's HexDocs pages. You can link directly to a published HTML file such as `setup.html`. If Hex.pm can match a source file to a published guide, `[Guide](guides/setup.md)` opens the rendered guide even when the package includes its Markdown source.
 
-If there's no matching page, Hex.pm looks for the exact file in the package. If `LICENSE.md` is missing and the License tab displays `LICENSE`, a link to `LICENSE.md` opens that tab.
+If there's no matching page, Hex.pm looks for the exact file in the package.
 
-For public packages, Hex.pm can also link to a file or directory in the source repository. On [GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes#relative-links-and-image-paths-in-markdown-files), relative links follow the branch you're viewing. Hex.pm uses the revision it can identify for the release, which may be the default branch. The file may have moved or been deleted. If a link uses `../` to leave the package directory, Hex.pm needs to know where that directory sits in the repository. If Hex.pm can't determine a destination, it displays the link text without a link.
+For public packages, Hex.pm can also link to the source repository. If the release and its documentation don't identify the repository, Hex.pm looks for a single GitHub or GitLab project labeled `GitHub`, `GitLab`, `Repository`, `Source` or `Source Code` in your package links. It ignores capitalization in these labels.
+
+On [GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes#relative-links-and-image-paths-in-markdown-files), relative links follow the branch you're viewing. Hex.pm uses the revision it can identify for the release, which may be the default branch. The file may have moved or been deleted. If a link uses `../` to leave the package directory, Hex.pm needs to know where that directory sits in the repository. If Hex.pm can't determine a destination, it displays the link text without a link.
 
 For private packages, Hex.pm skips the source repository lookup. Readers need access to the package to open its files.
 
-Use a full HTTPS URL to choose a specific destination. For example, this link opens [Tesla's Client guide](https://tesla.hexdocs.pm/1.23.0/0-client.html) for version 1.23.0 even after a new version comes out.
+Use a full HTTPS URL to link to a directory or choose a specific destination. For example, this link opens [Tesla's Client guide](https://tesla.hexdocs.pm/1.23.0/0-client.html) for version 1.23.0 even after a new version comes out.
 
 ```markdown
 [Client guide](https://tesla.hexdocs.pm/1.23.0/0-client.html)

@@ -82,9 +82,12 @@ defmodule Hexpm.Docs.Source do
     end
   end
 
+  @source_labels ["github", "gitlab", "repository", "source", "source code"]
+
   defp fallback(links) do
     roots =
-      for {_, url} when is_binary(url) <- links || %{},
+      for {label, url} when is_binary(url) <- links || %{},
+          String.downcase(String.trim(label)) in @source_labels,
           [_, host, project] <- [
             Regex.run(~r{\Ahttps://(github|gitlab)\.com/([\w.-]+/[\w.-]+)/?\z}, url)
           ],

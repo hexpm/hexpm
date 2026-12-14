@@ -38,8 +38,10 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
     LinkResolver.new(package, release, doc, opts[:index] || %{})
   end
 
-  defp link(ctx, href), do: LinkResolver.resolve(ctx, href, :link)
-  defp image(ctx, src), do: LinkResolver.resolve(ctx, src, :image)
+  defp link(ctx, href), do: elem(LinkResolver.resolve(ctx, href, :link), 0)
+  defp image(ctx, src), do: elem(LinkResolver.resolve(ctx, src, :image), 0)
+
+  defp render(doc, ctx), do: Renderer.render(doc, ctx.package, ctx.version, fn -> ctx end)
 
   test "tabs take precedence over guides and guides take precedence over packaged source" do
     index = %{
@@ -66,12 +68,10 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
     assert link(ctx, "lib/demo.ex") =~ "/preview/demo/1.0.0/lib/demo.ex"
   end
 
-  test "the license alias applies to a missing root file after docs" do
+  test "a missing filename doesn't match a tab with a different extension" do
     ctx = context(files: ["LICENSE"])
-    assert link(ctx, "LICENSE.md") == @root <> "/license"
-    refute link(ctx, "nested/LICENSE.md")
-    ctx = context(files: ["LICENSE"], index: %{"guides" => %{"LICENSE.md" => "license.html"}})
-    assert link(ctx, "LICENSE.md") == @docs <> "/license.html"
+    refute link(ctx, "LICENSE.md")
+    assert link(ctx, "LICENSE") == @root <> "/license"
   end
 
   test "single decoding, parent traversal and ambiguous ref boundaries" do
@@ -134,14 +134,35 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
     assert link(context(links: links, claims: %{claims | repository: "other/demo"}), "file") =~
              "/blob/HEAD/file"
 
-    for url <- ["https://github.com/acme/other", "https://github.com/sponsors/acme"] do
-      refute link(context(links: Map.put(links, "Other", url)), "file")
-    end
-
-    refute link(context(pattern: @pattern), "%60m:Example%60")
+    refute link(context(links: Map.put(links, "Source", "https://github.com/acme/other")), "file")
   end
 
-  test "directories need evidence and source paths can point outside the package base" do
+  test "repository fallback requires a source label and ignores unrelated links" do
+    links = %{
+      "OpenTelemetry Erlang" => "https://github.com/open-telemetry/opentelemetry-erlang",
+      "Sponsor" => "https://github.com/sponsors/acme"
+    }
+
+    refute link(context(links: links), "file")
+    refute image(context(links: Map.take(links, ["Sponsor"])), "logo.png")
+
+    for label <- ["Github", "Repository", "Source", "Source Code"] do
+      ctx = context(links: Map.put(links, label, "https://github.com/marcdel/o11y"))
+
+      assert image(ctx, "o11y.png") ==
+               "https://raw.githubusercontent.com/marcdel/o11y/HEAD/o11y.png"
+    end
+
+    ctx = context(links: %{"GitLab" => "https://gitlab.com/group/demo"})
+    assert link(ctx, "file") == "https://gitlab.com/group/demo/-/blob/HEAD/file"
+  end
+
+  test "unmapped filenames use the source pattern regardless of their first character" do
+    assert link(context(pattern: @pattern), "%60notes.md") ==
+             "https://github.com/acme/demo/blob/v1.0.0/%60notes.md"
+  end
+
+  test "explicit source paths identify directories and files outside the package base" do
     paths = [
       ["README.md", "examples", "examples", "directory"],
       ["README.md", "grpc/lib/file.ex", "grpc/lib/file.ex", "file"]
@@ -158,23 +179,24 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
              "https://github.com/org/demo/blob/#{@sha}/grpc/lib/file.ex"
 
     assert link(ctx, "examples/") =~ "/tree/#{@sha}/examples"
-    assert link(ctx, "lib") =~ "/tree/#{@sha}/grpc/lib"
+    assert link(ctx, "lib") =~ "/blob/#{@sha}/grpc/lib"
     assert link(ctx, "LICENSE") =~ "/blob/#{@sha}/grpc/LICENSE"
     refute image(ctx, "examples")
-    refute image(ctx, "lib")
   end
 
   test "raw images and directory routes use the host's route segment" do
     ctx =
-      context(pattern: "https://gitlab.com/group/sub/demo/-/blob/v1/%{path}", files: ["dir/a"])
+      context(
+        pattern: "https://gitlab.com/group/sub/demo/-/blob/v1/%{path}",
+        paths: [["README.md", "dir", "dir", "directory"]]
+      )
 
     assert image(ctx, "logo.png") == "https://gitlab.com/group/sub/demo/-/raw/v1/logo.png"
     assert link(ctx, "dir") == "https://gitlab.com/group/sub/demo/-/tree/v1/dir"
     ctx = context(pattern: "https://bitbucket.org/org/demo/src/v1/%{path}")
     assert image(ctx, "logo.png") == "https://bitbucket.org/org/demo/raw/v1/logo.png"
-    ctx = context(pattern: "https://example.org/code/%{path}", files: ["dir/a"])
+    ctx = context(pattern: "https://example.org/code/%{path}")
     assert link(ctx, "file") == "https://example.org/code/file"
-    refute link(ctx, "dir")
     refute image(ctx, "logo.png")
   end
 
@@ -190,7 +212,7 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
       contents: "![Finch](assets/Finch_logo_onWhite.png#gh-light-mode-only)"
     }
 
-    html = Renderer.render(doc, ctx)
+    html = render(doc, ctx)
     raw = "https://raw.githubusercontent.com/sneako/finch/v0.25.0/assets/Finch_logo_onWhite.png"
     assert html =~ HexpmWeb.Readme.URLRewriter.proxy_image_url(raw)
     assert html =~ "color-scheme-light"
@@ -215,19 +237,19 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
     }
 
     doc = %{filename: "README.md", contents: content}
-    html = Renderer.render(doc, context(index: index, content: content))
+    html = render(doc, context(index: index, content: content))
     assert html =~ "http://phoenix-ecto.localhost:5002/4.7.0/main.html#first"
     assert html =~ "main.html#second"
     assert html =~ @docs <> "/Mockery.html#mock/2"
-    refute Renderer.render(doc, context(index: index, content: "changed")) =~ "href="
-    private = Renderer.render(doc, context(index: index, content: content, repository: "acme"))
+    refute render(doc, context(index: index, content: "changed")) =~ "href="
+    private = render(doc, context(index: index, content: content, repository: "acme"))
     refute private =~ "phoenix-ecto"
     assert private =~ "http://acme.localhost:5002/demo/1.0.0/Mockery.html#mock/2"
   end
 
   test "unresolved targets retain text and alt text without a destination" do
     doc = %{filename: "README.md", contents: "[**Missing**](missing) ![Logo](logo.png)"}
-    html = Renderer.render(doc, context())
+    html = render(doc, context())
     assert html =~ "<strong>Missing</strong>"
     assert html =~ ~s(alt="Logo")
     refute html =~ "href="

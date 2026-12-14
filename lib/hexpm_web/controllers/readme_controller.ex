@@ -78,12 +78,8 @@ defmodule HexpmWeb.ReadmeController do
 
     case Preview.doc(repository, package.name, version, kind) do
       {:ok, doc} ->
-        links =
-          if Renderer.markdown?(doc.filename) do
-            LinkResolver.new(package, release, doc, doc_index(release))
-          end
-
-        html = Renderer.render(doc, links)
+        load_links = fn -> LinkResolver.new(package, release, doc, doc_index(release)) end
+        html = Renderer.render(doc, package.name, version, load_links)
 
         conn
         |> put_resp_header("cache-control", cache_control)

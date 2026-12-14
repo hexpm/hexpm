@@ -29,7 +29,7 @@ defmodule HexpmWeb.Readme.URLRewriterTest do
     html
     |> LazyHTML.from_fragment()
     |> LazyHTML.to_tree()
-    |> URLRewriter.rewrite(links("hexpm", package, version))
+    |> URLRewriter.rewrite(fn -> links("hexpm", package, version) end)
     |> LazyHTML.Tree.to_html()
   end
 
@@ -65,7 +65,7 @@ defmodule HexpmWeb.Readme.URLRewriterTest do
         html
         |> LazyHTML.from_fragment()
         |> LazyHTML.to_tree()
-        |> URLRewriter.rewrite(links("acme", "my_package", "1.0.0"))
+        |> URLRewriter.rewrite(fn -> links("acme", "my_package", "1.0.0") end)
         |> LazyHTML.Tree.to_html()
 
       assert result =~
@@ -79,7 +79,7 @@ defmodule HexpmWeb.Readme.URLRewriterTest do
         html
         |> LazyHTML.from_fragment()
         |> LazyHTML.to_tree()
-        |> URLRewriter.rewrite(links("acme", "my_package", "1.0.0"))
+        |> URLRewriter.rewrite(fn -> links("acme", "my_package", "1.0.0") end)
         |> LazyHTML.Tree.to_html()
 
       [proxied] =

@@ -18,12 +18,14 @@ defmodule HexpmWeb.Readme.RendererTest do
     )
   end
 
-  defp render(content) do
-    Renderer.render(%{filename: "README.md", contents: content}, links())
-  end
-
-  defp render(content, budget) do
-    Renderer.render(%{filename: "README.md", contents: content}, links(), budget)
+  defp render(content, budget \\ HexpmWeb.SyntaxHighlight.budget()) do
+    Renderer.render(
+      %{filename: "README.md", contents: content},
+      "my_package",
+      "1.0.0",
+      &links/0,
+      budget
+    )
   end
 
   test "author fragment links resolve to the anchored heading id" do
@@ -125,7 +127,9 @@ defmodule HexpmWeb.Readme.RendererTest do
     document =
       Renderer.render(
         %{filename: "README.md", contents: content},
-        links(),
+        "my_package",
+        "1.0.0",
+        &links/0,
         HexpmWeb.SyntaxHighlight.budget(),
         parse_time: 1
       )
@@ -237,7 +241,7 @@ defmodule HexpmWeb.Readme.RendererTest do
     for filename <- ["README", "README.txt"],
         content <- ["\n  Plain text\n", "\n\n  Plain text\n\n", "\n\n", "\r\nPlain text\r\n"] do
       document =
-        Renderer.render(%{filename: filename, contents: content}, links())
+        Renderer.render(%{filename: filename, contents: content}, "my_package", "1.0.0", &links/0)
         |> LazyHTML.from_document()
 
       assert [pre] = LazyHTML.query(document, "pre") |> Enum.to_list()
@@ -247,7 +251,14 @@ defmodule HexpmWeb.Readme.RendererTest do
 
   test "escapes literal HTML in plain text readmes" do
     content = ~s|<img src="logo.png" onerror="alert(1)"> & <script>alert('x')</script>|
-    result = Renderer.render(%{filename: "README.txt", contents: content}, links())
+
+    result =
+      Renderer.render(
+        %{filename: "README.txt", contents: content},
+        "my_package",
+        "1.0.0",
+        &links/0
+      )
 
     assert result ==
              ~s|<pre class="plain-text">&lt;img src=&quot;logo.png&quot; onerror=&quot;alert(1)&quot;&gt; &amp; &lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;</pre>|
@@ -259,7 +270,12 @@ defmodule HexpmWeb.Readme.RendererTest do
 
   test "marks only plain text files as plain text" do
     plain_text =
-      Renderer.render(%{filename: "LICENSE", contents: "Apache License\n"}, links())
+      Renderer.render(
+        %{filename: "LICENSE", contents: "Apache License\n"},
+        "my_package",
+        "1.0.0",
+        &links/0
+      )
       |> LazyHTML.from_fragment()
 
     assert [_pre] = LazyHTML.query(plain_text, "pre.plain-text") |> Enum.to_list()
@@ -313,7 +329,8 @@ defmodule HexpmWeb.Readme.RendererTest do
   test "invalid UTF-8 bytes in plain text readmes are replaced" do
     content = "caf\xE9 au lait"
 
-    result = Renderer.render(%{filename: "README", contents: content}, links())
+    result =
+      Renderer.render(%{filename: "README", contents: content}, "my_package", "1.0.0", &links/0)
 
     assert result =~ ~s|<pre class="plain-text">caf� au lait</pre>|
   end
