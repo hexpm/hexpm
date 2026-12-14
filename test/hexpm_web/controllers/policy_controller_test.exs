@@ -83,4 +83,15 @@ defmodule HexpmWeb.PolicyControllerTest do
     assert response =~ "Data Processing Agreement"
     assert response =~ "Six Colors AB"
   end
+
+  test "show policy abuse" do
+    conn =
+      build_conn()
+      |> get("/policies/abuse")
+
+    response = response(conn, 200)
+    assert response =~ "Abuse Policy"
+    assert response =~ "support@hex.pm"
+    assert response =~ "/policies/security#reporting-a-vulnerability"
+  end
 end

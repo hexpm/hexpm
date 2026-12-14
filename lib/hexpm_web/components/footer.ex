@@ -118,6 +118,7 @@ defmodule HexpmWeb.Components.Footer do
           <.footer_link href={~p"/policies/copyright"} label="Copyright Policy" />
           <.footer_link href={~p"/policies/package-transfer"} label="Package Transfer Policy" />
           <.footer_link href={~p"/policies/account-recovery"} label="Account Recovery Policy" />
+          <.footer_link href={~p"/policies/abuse"} label="Abuse Policy" />
         </.footer_link_column>
       </div>
     </div>
