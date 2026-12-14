@@ -496,6 +496,28 @@ defmodule Hexpm.Accounts.OrganizationInvitations do
   end
 
   @doc """
+  Revokes the organization's pending invitations addressed to `user`'s account
+  or to one of its verified emails.
+  """
+  def revoke_for_user(organization, %User{} = user, audit: audit_data) do
+    emails =
+      for email <- Repo.preload(user, :emails).emails,
+          email.verified,
+          do: OrganizationInvitation.normalize_email(email.email)
+
+    from(invitation in pending_query(organization),
+      where: invitation.user_id == ^user.id or invitation.email in ^emails,
+      lock: "FOR UPDATE"
+    )
+    |> Repo.all()
+    |> Enum.each(fn invitation ->
+      {:ok, _invitation} = revoke(organization, invitation, audit: audit_data)
+    end)
+
+    :ok
+  end
+
+  @doc """
   Joins `user` to the organization the invitation names.
 
   The invitation row is locked before the seat is claimed, so two people

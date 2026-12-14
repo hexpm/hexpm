@@ -10,6 +10,7 @@ defmodule Hexpm.Accounts.SSO.OIDC.Oidcc do
   @fallback_cache_seconds 3_600
   @http_timeout 5_000
   @clock_skew_seconds 60
+  @max_document_depth 32
 
   @impl true
   def discover(issuer) do
@@ -267,12 +268,23 @@ defmodule Hexpm.Accounts.SSO.OIDC.Oidcc do
     end
   end
 
-  # JSON can escape a NUL byte, which the document's jsonb column refuses.
+  # JSON can escape a NUL byte and nest past Postgres's stack depth, and the
+  # document's jsonb column refuses both.
   defp storable_document(document, headers, stage) do
-    if Hexpm.Utils.storable_text?(document),
+    if nested_within?(document, @max_document_depth) and Hexpm.Utils.storable_text?(document),
       do: {:ok, document, cache_expiry(headers)},
       else: error(stage, :invalid_document)
   end
+
+  defp nested_within?(_term, 0), do: false
+
+  defp nested_within?(map, depth) when is_map(map),
+    do: Enum.all?(map, fn {_key, value} -> nested_within?(value, depth - 1) end)
+
+  defp nested_within?(list, depth) when is_list(list),
+    do: Enum.all?(list, &nested_within?(&1, depth - 1))
+
+  defp nested_within?(_scalar, _depth), do: true
 
   defp discovery_error(%Error{} = error), do: {:error, error}
   defp discovery_error({:issuer_mismatch, _issuer}), do: error(:discovery, :issuer_mismatch)

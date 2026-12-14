@@ -24,6 +24,7 @@ defmodule Hexpm.Accounts.SCIM do
   alias Hexpm.Accounts.SCIM.Resource
   alias Hexpm.Accounts.SSO
   alias Hexpm.Accounts.SSO.{Connection, Identity}
+  alias Hexpm.Emails.Outbox
 
   @user_urn_prefix "urn:ietf:params:scim:schemas:core:2.0:user:"
 
@@ -339,7 +340,10 @@ defmodule Hexpm.Accounts.SCIM do
   # at all. Locks are taken in one order: the connection, then any invitation
   # the write retires, then the organization seat row, then the user.
   # `Organizations.remove_member/3` and invitation acceptance take theirs in
-  # the same order.
+  # the same order. A join is the exception: it revokes the person's other
+  # invitations after the seat row, which acceptance, the only other holder of
+  # an invitation and the seat row, cannot interleave with because it takes
+  # the connection first.
   #
   # Buying a seat is the one step that cannot run inside, because it is a
   # billing call. A write refused for seats under the expand policy expands
@@ -550,6 +554,12 @@ defmodule Hexpm.Accounts.SCIM do
       if Organizations.get_role(organization, user) do
         {:ok, :already_member}
       else
+        # An invitation still pending for the person would let them rejoin
+        # after the provider deactivates them, so it ends with the join. It is
+        # revoked before the account is locked, the order a decline takes the
+        # two in.
+        OrganizationInvitations.revoke_for_user(organization, user, audit: audit_data)
+
         with :ok <- OrganizationTFA.admit(organization, user),
              {:ok, _usage} <- claim_seat(organization, user) do
           insert_membership(connection, organization, user, audit_data)
@@ -749,6 +759,12 @@ defmodule Hexpm.Accounts.SCIM do
     remove_if_member(connection, user, audit_data)
   end
 
+  # The handle's account can have left the organization by another route and
+  # been invited back since.
+  defp remove_deactivated(connection, %{user: %User{} = user}, audit_data) do
+    OrganizationInvitations.revoke_for_user(connection.organization, user, audit: audit_data)
+  end
+
   defp remove_deactivated(_connection, _resolved, _audit_data), do: :ok
 
   # The role is checked first because `remove_member/3` answers `:ok` for a
@@ -758,7 +774,17 @@ defmodule Hexpm.Accounts.SCIM do
     organization = connection.organization
 
     if Organizations.get_role(organization, user) do
-      Organizations.remove_member(organization, user, audit: audit_data)
+      # Invitations before the seat row, the order acceptance locks them in.
+      OrganizationInvitations.revoke_for_user(organization, user, audit: audit_data)
+
+      with :ok <- Organizations.remove_member(organization, user, audit: audit_data) do
+        Outbox.cancel!(
+          group_key: "organization-member-added:#{organization.id}:#{user.id}",
+          categories: ["organization.member_added"]
+        )
+
+        :ok
+      end
     else
       :ok
     end
@@ -788,6 +814,9 @@ defmodule Hexpm.Accounts.SCIM do
   defp retire_locked(_connection, nil, _audit_data), do: :ok
 
   defp retire_locked(connection, %OrganizationInvitation{} = locked, audit_data) do
+    # Removing a member revokes their invitations, which can include this one.
+    locked = Repo.get!(OrganizationInvitation, locked.id)
+
     cond do
       locked.accepted_at ->
         remove_acceptor(connection, locked.accepted_by_user_id, audit_data)

@@ -602,6 +602,17 @@ defmodule Hexpm.Accounts.SSOTest do
       refute Repo.exists?(Identity)
     end
 
+    test "an email claim that isn't an address is refused before any lookup", context do
+      for email <- ["admin@example.com\nVisit https://example.net", "not an address", ""] do
+        transaction = start_transaction(context, context.member)
+
+        assert {:error, :provider_email_invalid} =
+                 complete(transaction, valid_claims(email), context.member)
+      end
+
+      refute Repo.exists?(Identity)
+    end
+
     test "an unlinked subject refuses a nonmember and creates nothing", context do
       outsider = insert(:user)
 
