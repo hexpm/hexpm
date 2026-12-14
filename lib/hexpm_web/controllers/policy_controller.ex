@@ -81,4 +81,13 @@ defmodule HexpmWeb.PolicyController do
       container: "flex-1 flex flex-col"
     )
   end
+
+  def abuse(conn, _params) do
+    render(
+      conn,
+      "abuse.html",
+      title: "Abuse Policy",
+      container: "flex-1 flex flex-col"
+    )
+  end
 end

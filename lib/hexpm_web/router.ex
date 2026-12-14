@@ -333,6 +333,7 @@ defmodule HexpmWeb.Router do
     get "/policies/subprocessors", PolicyController, :subprocessors
     get "/policies/dpa", PolicyController, :dpa
     get "/policies/security", PolicyController, :security
+    get "/policies/abuse", PolicyController, :abuse
 
     live_session :packages,
       on_mount: [{HexpmWeb.Live.InitAssigns, :default}, HexpmWeb.Live.StaticReload],
