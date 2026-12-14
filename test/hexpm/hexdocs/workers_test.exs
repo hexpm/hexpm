@@ -199,7 +199,38 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       refute Releases.doc_links(release.id)
     end
 
-    test "backfill waits for every versioned file, including replacement files with reused names",
+    test "backfill accepts a published guide dated before the matching archive", %{
+      package: package,
+      release: release,
+      key: key
+    } do
+      html = guide_page(package, "guide.md")
+      tar = create_docs_tar([{"guide.html", html}])
+      Hexpm.Store.put(:repo_bucket, key, tar)
+      archive = Hexpm.Store.object(:repo_bucket, key)
+      Hexpm.Store.Memory.written_at(DateTime.add(archive.last_modified, -15, :millisecond))
+      served = Hexpm.Hexdocs.FileRewriter.run("guide.html", html)
+      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/guide.html", served)
+
+      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
+      assert Releases.doc_links(release.id)["guides"] == %{"guide.md" => "guide.html"}
+      assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, tar)
+    end
+
+    test "backfill ignores missing files outside the link index", %{
+      package: package,
+      release: release,
+      key: key
+    } do
+      tar = create_docs_tar([{"index.html", "page"}, {"assets/logo.png", "logo"}])
+      Hexpm.Store.put(:repo_bucket, key, tar)
+      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/index.html", "page")
+
+      assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
+      assert Releases.doc_links(release.id)["pages"] == ["index.html"]
+    end
+
+    test "backfill requires every indexed page and checks guide changes at reused paths",
          %{package: package, release: release, key: key} do
       args = %{release_id: release.id}
       path = "#{package.name}/1.0.0/old.html"
@@ -216,17 +247,21 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       refute Hexpm.Store.get(:docs_bucket, path)
       Hexpm.Store.put(:docs_bucket, path, "old")
 
-      Hexpm.Store.put(
-        :repo_bucket,
-        key,
-        create_docs_tar([{"old.html", "replacement"}, {"index.html", "index"}])
-      )
-
-      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/index.html", "index")
+      replacement = guide_page(package, "replacement.md")
+      tar = create_docs_tar([{"old.html", replacement}, {"index.html", "index"}])
+      Hexpm.Store.put(:repo_bucket, key, tar)
+      index = "#{package.name}/1.0.0/index.html"
+      Hexpm.Store.put(:docs_bucket, index, "index")
       missing.()
       assert Hexpm.Store.get(:docs_bucket, path) == "old"
-      Hexpm.Store.put(:docs_bucket, path, "replacement")
+
+      Hexpm.Store.put(:docs_bucket, path, replacement)
+      Hexpm.Store.delete(:docs_bucket, index)
+      missing.()
+
+      Hexpm.Store.put(:docs_bucket, index, "index")
       assert :ok = perform_job(Workers.BackfillLinks, args)
+      assert Releases.doc_links(release.id)["guides"] == %{"replacement.md" => "old.html"}
       assert Enum.sort(Releases.doc_links(release.id)["pages"]) == ["index.html", "old.html"]
       Hexpm.Store.delete(:repo_bucket, key)
       assert :ok = perform_job(Workers.BackfillLinks, args)
@@ -239,13 +274,14 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       release: release,
       key: key
     } do
-      guide = fn source ->
-        ~s(<html><head></head><body><footer class="footer"><a href="https://preview.hex.pm/preview/#{package.name}/1.0.0/show/#{source}">current file</a></footer></body></html>)
-      end
-
-      new = create_docs_tar([{"guide.html", guide.("NEW.md")}])
+      new = create_docs_tar([{"guide.html", guide_page(package, "NEW.md")}])
       Hexpm.Store.put(:repo_bucket, key, new)
-      Hexpm.Store.put(:docs_bucket, "#{package.name}/1.0.0/guide.html", guide.("OLD.md"))
+
+      Hexpm.Store.put(
+        :docs_bucket,
+        "#{package.name}/1.0.0/guide.html",
+        guide_page(package, "OLD.md")
+      )
 
       assert_raise RuntimeError, ~r/Versioned documentation/, fn ->
         perform_job(Workers.BackfillLinks, %{release_id: release.id})
@@ -957,6 +993,14 @@ defmodule Hexpm.Hexdocs.WorkersTest do
 
       release(holder)
     end
+  end
+
+  defp guide_page(package, source) do
+    """
+    <html><head></head><body>
+    <footer class="footer"><a href="https://preview.hex.pm/preview/#{package.name}/1.0.0/show/#{source}">current file</a></footer>
+    </body></html>
+    """
   end
 
   # Holds the package's lock on its own connection until released. A session

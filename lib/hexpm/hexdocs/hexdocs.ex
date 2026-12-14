@@ -118,11 +118,7 @@ defmodule Hexpm.Hexdocs do
       locked(repository, package, fn ->
         if Releases.missing_doc_archive(id) == archive do
           read = &Bucket.get_versioned(repository, package, version, &1)
-
-          published? =
-            Bucket.versioned_files_current?(repository, package, version, files) and
-              LinkIndex.published?(links, dir, files, package, version, read)
-
+          published? = LinkIndex.published?(links, dir, files, package, version, read)
           ensure_archive_current!(key, checksum)
 
           unless published? do

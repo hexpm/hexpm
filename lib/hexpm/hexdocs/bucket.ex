@@ -84,27 +84,6 @@ defmodule Hexpm.Hexdocs.Bucket do
     Hexpm.Store.get(bucket(public?(repository)), key)
   end
 
-  # The archive exists before the worker publishes its contents. A replacement
-  # may reuse every filename, so check the write times as well as the paths.
-  def versioned_files_current?(repository, package, version, files) do
-    prefix = repository_path(repository, "#{package}/#{version}/")
-    key = archive_key(repository, package, version)
-
-    if archive = Hexpm.Store.object(:repo_bucket, key) do
-      expected = MapSet.new(files -- ["docs_config.js"], &(prefix <> &1))
-
-      current =
-        bucket(public?(repository))
-        |> Hexpm.Store.list_objects(prefix)
-        |> Stream.filter(&(DateTime.compare(&1.last_modified, archive.last_modified) == :gt))
-        |> MapSet.new(& &1.key)
-
-      MapSet.subset?(expected, current)
-    else
-      false
-    end
-  end
-
   @doc "Writes the pages of `version` under its own prefix and removes its files no longer in it."
   def upload_versioned(repository, package, version, dir, files) do
     uploads = list_upload_files(repository, package, version, dir, files, :versioned)
