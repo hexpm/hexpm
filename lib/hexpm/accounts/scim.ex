@@ -24,6 +24,7 @@ defmodule Hexpm.Accounts.SCIM do
   alias Hexpm.Accounts.SCIM.Resource
   alias Hexpm.Accounts.SSO
   alias Hexpm.Accounts.SSO.{Connection, Identity}
+  alias Hexpm.Emails.Outbox
 
   @user_urn_prefix "urn:ietf:params:scim:schemas:core:2.0:user:"
 
@@ -758,7 +759,14 @@ defmodule Hexpm.Accounts.SCIM do
     organization = connection.organization
 
     if Organizations.get_role(organization, user) do
-      Organizations.remove_member(organization, user, audit: audit_data)
+      with :ok <- Organizations.remove_member(organization, user, audit: audit_data) do
+        Outbox.cancel!(
+          group_key: "organization-member-added:#{organization.id}:#{user.id}",
+          categories: ["organization.member_added"]
+        )
+
+        :ok
+      end
     else
       :ok
     end

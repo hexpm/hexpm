@@ -881,6 +881,24 @@ defmodule Hexpm.Accounts.SCIMTest do
       assert recipient == hd(user.emails).email
     end
 
+    test "a person removed and added again in one request is told once", context do
+      user = insert(:user)
+
+      {:ok, %{resource: resource}} =
+        create_user(context.connection, %{"userName" => hd(user.emails).email})
+
+      operations =
+        for _cycle <- 1..10, active <- [false, true] do
+          %{"op" => "replace", "path" => "active", "value" => active}
+        end
+
+      assert {:ok, %{state: :member}} =
+               patch_user(context.connection, resource.scim_id, operations)
+
+      assert [%OutboxEntry{}] =
+               Repo.all(from(e in OutboxEntry, where: e.category == "organization.member_added"))
+    end
+
     test "provisioning writes name the agent and its address", context do
       user = insert(:user)
 
