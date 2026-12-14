@@ -14,6 +14,8 @@ A GitHub Actions job can request an OpenID Connect (OIDC) token from GitHub that
 
 Hex 2.6 does the exchange for you. When the job has the `id-token: write` permission and no `HEX_API_KEY` or other Hex credential is set, `mix hex.publish` exchanges the job's OIDC token and publishes with the token it gets back. rebar3_hex 7.5 does the same for `rebar3 hex publish`. Both require OTP 27 or later.
 
+Every action in the job can request the job's OIDC token and exchange it for a Hex token when the job matches a workload identity. Pin each action to a full commit SHA so moving a tag or branch can't give different action code access to the workload identity.
+
 ```yaml
 name: Release
 
@@ -32,8 +34,8 @@ jobs:
     # The GitHub environment the workload identity names
     environment: release
     steps:
-      - uses: actions/checkout@v7
-      - uses: erlef/setup-beam@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           otp-version: '28'
           elixir-version: '1.20'
