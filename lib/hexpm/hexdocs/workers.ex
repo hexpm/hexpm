@@ -169,3 +169,22 @@ defmodule Hexpm.Hexdocs.Workers.Sitemap do
       {:snooze, @lock_snooze}
   end
 end
+
+defmodule Hexpm.Hexdocs.Workers.BackfillLinks do
+  use Oban.Worker,
+    queue: :heavy,
+    priority: 9,
+    max_attempts: 5,
+    unique: [period: :infinity, states: :incomplete, fields: [:worker, :args]]
+
+  @impl Oban.Worker
+  def timeout(_job), do: 270_000
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"release_id" => id}}) do
+    Hexpm.Hexdocs.backfill_links(id)
+  rescue
+    Hexpm.Hexdocs.StaleArchiveError -> {:snooze, 15}
+    Hexpm.Hexdocs.LockedError -> {:snooze, 30}
+  end
+end

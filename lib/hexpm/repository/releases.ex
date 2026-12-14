@@ -2,6 +2,7 @@ defmodule Hexpm.Repository.Releases do
   use Hexpm.Context
 
   alias Hexpm.Accounts.OptionalEmails
+  alias Hexpm.Repository.ReleaseDocLinks
 
   @publish_timeout 60_000
 
@@ -148,6 +149,83 @@ defmodule Hexpm.Repository.Releases do
         kind = Hexpm.Docs.Files.parse_segment(kind),
         into: %{},
         do: {kind, filename}
+  end
+
+  def doc_links(release_id) do
+    Repo.one(from d in ReleaseDocLinks, where: d.release_id == ^release_id, select: d.links)
+  end
+
+  # During a rolling upgrade, only the operator-initiated backfill can
+  # create rows. Every worker must maintain them before that scan starts.
+  def update_doc_links(repository, package, version, checksum, links) do
+    ids =
+      from(r in release_query(repository, package, version), where: r.has_docs, select: r.id)
+
+    Repo.update_all(from(d in ReleaseDocLinks, where: d.release_id in subquery(ids)),
+      set: [checksum: checksum, links: links, updated_at: DateTime.utc_now()]
+    )
+  end
+
+  def insert_doc_links(id, checksum, links) do
+    now = DateTime.utc_now()
+
+    query =
+      from(r in Release,
+        where: r.id == ^id and r.has_docs,
+        select: %{
+          release_id: r.id,
+          checksum: type(^checksum, :binary),
+          links: type(^links, :map),
+          inserted_at: ^now,
+          updated_at: ^now
+        }
+      )
+
+    Repo.insert_all(ReleaseDocLinks, query, on_conflict: :nothing, conflict_target: :release_id)
+  end
+
+  def delete_doc_links(repository, package, version) do
+    ids =
+      from(r in release_query(repository, package, version), where: not r.has_docs, select: r.id)
+
+    Repo.delete_all(from d in ReleaseDocLinks, where: d.release_id in subquery(ids))
+  end
+
+  def missing_doc_archive(id) do
+    from(r in Release,
+      join: p in assoc(r, :package),
+      join: repository in assoc(p, :repository),
+      left_join: d in ReleaseDocLinks,
+      on: d.release_id == r.id,
+      where: r.id == ^id and r.has_docs and is_nil(d.release_id),
+      select: {repository.name, p.name, r.version}
+    )
+    |> Repo.one()
+  end
+
+  def missing_doc_links(after_id, limit) do
+    latest =
+      from(r in Release, where: r.package_id == parent_as(:release).package_id, select: r.id)
+      |> Release.latest_query(only_stable: true, unstable_fallback: true)
+
+    from(r in Release,
+      as: :release,
+      join: f in ReleaseDocFiles,
+      on: f.release_id == r.id,
+      left_join: d in ReleaseDocLinks,
+      on: d.release_id == r.id,
+      where: r.id > ^after_id and r.has_docs and is_nil(d.release_id),
+      where:
+        fragment(
+          "EXISTS (SELECT FROM jsonb_each_text(?) WHERE value ~* '[.](md|markdown)$')",
+          f.files
+        ),
+      where: r.id == subquery(latest),
+      order_by: r.id,
+      limit: ^limit,
+      select: r.id
+    )
+    |> Repo.all()
   end
 
   defp release_query(repository, package, version) do

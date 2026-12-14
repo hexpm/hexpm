@@ -1,7 +1,17 @@
 defmodule Hexpm.Hexdocs do
   require Logger
 
-  alias Hexpm.Hexdocs.{Bucket, FileRewriter, PackageSitemap, Search, SourceRepo, Tar, Utils}
+  alias Hexpm.Hexdocs.{
+    Bucket,
+    FileRewriter,
+    LinkIndex,
+    PackageSitemap,
+    Search,
+    SourceRepo,
+    Tar,
+    Utils
+  }
+
   alias Hexpm.Repository.{Assets, Packages, Releases, Sitemaps}
 
   @special_packages Application.compile_env!(:hexpm, :hexdocs_special_packages)
@@ -35,7 +45,14 @@ defmodule Hexpm.Hexdocs do
 
     version = parse_version(package, version)
     {dir, files, checksum} = download_and_unpack!(key, repository, package, version)
-    FileRewriter.rewrite_files(dir, files)
+
+    links =
+      if package in @special_package_names do
+        FileRewriter.rewrite_files(dir, files)
+        nil
+      else
+        LinkIndex.build(dir, files, package, version, rewrite: true)
+      end
 
     outcome =
       locked(repository, package, fn ->
@@ -44,6 +61,10 @@ defmodule Hexpm.Hexdocs do
             {all_versions, retired_versions} = versions(repository, package)
             latest? = Utils.latest_version?(package, version, all_versions)
             Bucket.upload_versioned(repository, package, version, dir, files)
+
+            if links do
+              Releases.update_doc_links(repository, package, version, checksum, links)
+            end
 
             if latest? do
               Bucket.upload_unversioned(repository, package, version, dir, files)
@@ -82,6 +103,30 @@ defmodule Hexpm.Hexdocs do
 
       :removed ->
         Logger.info("SKIPPING UPLOAD #{key} (archive removed)")
+    end
+
+    :ok
+  end
+
+  def backfill_links(id) do
+    if archive = Releases.missing_doc_archive(id) do
+      {repository, package, version} = archive
+      key = Bucket.archive_key(repository, package, version)
+      {dir, files, checksum} = download_and_unpack!(key, repository, package, version)
+      links = LinkIndex.build(dir, files, package, version)
+
+      locked(repository, package, fn ->
+        if Releases.missing_doc_archive(id) == archive do
+          published? = Bucket.versioned_files_current?(repository, package, version, files)
+          ensure_archive_current!(key, checksum)
+
+          unless published? do
+            raise "Versioned documentation doesn't match the archive: #{key}"
+          end
+
+          Releases.insert_doc_links(id, checksum, links)
+        end
+      end)
     end
 
     :ok
@@ -171,6 +216,7 @@ defmodule Hexpm.Hexdocs do
           else
             {all_versions, _retired_versions} = Releases.docs_versions(repository, package)
             delete_docs(repository, package, parsed, all_versions)
+            Releases.delete_doc_links(repository, package, version)
             update_index_sitemap(repository, key)
             :deleted
           end

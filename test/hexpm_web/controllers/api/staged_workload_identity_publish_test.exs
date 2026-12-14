@@ -90,6 +90,26 @@ defmodule HexpmWeb.API.StagedWorkloadIdentityPublishTest do
     assert Repo.get!(Package, ctx.package.id).meta.description == "From CI"
   end
 
+  test "approval preserves source paths in package metadata", ctx do
+    pattern = "https://github.com/acme/widget/blob/v1.0.0/%{path}"
+    paths = [["README.md", "examples", "examples", "directory"]]
+
+    result =
+      publish(ctx, mint(ctx.package), %{source_url_pattern: pattern, source_paths: paths}, [
+        {"README.md", "Example"}
+      ])
+      |> json_response(201)
+
+    build_conn()
+    |> test_login(ctx.user)
+    |> post(html_path(result) <> "/approve", %{checksum: result["approval_checksum"]})
+    |> response(302)
+
+    release = Repo.one!(Release)
+    assert release.meta.source_paths == paths
+    assert release.meta.source_url_pattern == pattern
+  end
+
   test "the public package audit log shows only the publish of an approved staged release", ctx do
     result = publish(ctx, mint(ctx.package)) |> json_response(201)
 
@@ -763,13 +783,16 @@ defmodule HexpmWeb.API.StagedWorkloadIdentityPublishTest do
     token
   end
 
-  defp publish(ctx, token) do
+  defp publish(ctx, token, extra \\ %{}, files \\ [{"mix.exs", "mix.exs"}]) do
     build_conn()
     |> put_req_header("content-type", "application/octet-stream")
     |> put_req_header("authorization", "Bearer #{token.access_token}")
     |> post(
       "/api/publish",
-      create_tar(%{name: ctx.package.name, version: "1.0.0", description: "From CI"})
+      create_tar(
+        Map.merge(%{name: ctx.package.name, version: "1.0.0", description: "From CI"}, extra),
+        files
+      )
     )
   end
 

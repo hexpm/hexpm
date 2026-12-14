@@ -934,6 +934,50 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
       Hexpm.Repo.get_by!(Package, name: meta.name)
     end
 
+    test "source metadata survives a docs upload and is cleared by package replacement", %{
+      user: user
+    } do
+      name = Fake.sequence(:package)
+      pattern = "https://github.com/acme/demo/blob/v1.0.0/%{path}"
+      paths = [["README.md", "examples", "examples", "directory"]]
+
+      meta = %{
+        "name" => name,
+        "app" => name,
+        "version" => "1.0.0",
+        "description" => "Demo",
+        "build_tools" => ["mix"],
+        "licenses" => ["MIT"],
+        "files" => ["README.md"],
+        "source_url_pattern" => pattern,
+        "source_paths" => paths,
+        "requirements" => %{}
+      }
+
+      {:ok, %{tarball: tar}} =
+        :hex_tarball.create(meta, [{~c"README.md", "[Examples](examples)"}])
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/octet-stream")
+        |> put_req_header("authorization", key_for(user))
+
+      conn |> post("/api/publish", tar) |> json_response(201)
+      release = fn -> Hexpm.Repository.Releases.get("hexpm", name, "1.0.0") end
+      assert release.().meta.source_url_pattern == pattern
+      assert release.().meta.source_paths == paths
+
+      {:ok, docs} = :hex_tarball.create_docs([{~c"index.html", "Docs"}])
+      conn |> post("/api/packages/#{name}/releases/1.0.0/docs", docs) |> response(201)
+      assert release.().meta.source_paths == paths
+      assert release.().meta.source_url_pattern == pattern
+
+      replacement = create_tar(%{name: name, version: "1.0.0", description: "Updated"})
+      conn |> post("/api/publish?replace=true", replacement) |> json_response(200)
+      assert release.().meta.source_url_pattern == nil
+      assert release.().meta.source_paths == nil
+    end
+
     test "update release", %{user: user} do
       meta = %{name: Fake.sequence(:package), version: "0.0.1", description: "description"}
 
