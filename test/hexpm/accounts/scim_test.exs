@@ -945,6 +945,36 @@ defmodule Hexpm.Accounts.SCIMTest do
       refute Organizations.get_role(context.organization, user)
     end
 
+    test "deactivation ends an invitation sent after the handle's account was removed by hand",
+         context do
+      user = insert(:user)
+
+      {:ok, %{resource: resource, state: :member}} =
+        create_user(context.connection, %{"userName" => hd(user.emails).email})
+
+      :ok =
+        Organizations.remove_member(context.organization, user, audit: audit_data(context.admin))
+
+      {:ok, invitation} =
+        OrganizationInvitations.invite_user(
+          context.organization,
+          user,
+          %{"role" => "admin"},
+          context.admin,
+          audit: audit_data(context.admin)
+        )
+
+      assert {:ok, %{state: :inactive}} =
+               patch_user(context.connection, resource.scim_id, [
+                 %{"op" => "replace", "path" => "active", "value" => false}
+               ])
+
+      invitation = Repo.preload(invitation, :organization)
+
+      assert {:error, :invitation_unavailable} =
+               OrganizationInvitations.accept(invitation, user, audit: audit_data(user))
+    end
+
     test "a person removed and added again in one request is told once", context do
       user = insert(:user)
 

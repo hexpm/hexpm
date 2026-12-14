@@ -759,6 +759,12 @@ defmodule Hexpm.Accounts.SCIM do
     remove_if_member(connection, user, audit_data)
   end
 
+  # The handle's account can have left the organization by another route and
+  # been invited back since.
+  defp remove_deactivated(connection, %{user: %User{} = user}, audit_data) do
+    OrganizationInvitations.revoke_for_user(connection.organization, user, audit: audit_data)
+  end
+
   defp remove_deactivated(_connection, _resolved, _audit_data), do: :ok
 
   # The role is checked first because `remove_member/3` answers `:ok` for a
