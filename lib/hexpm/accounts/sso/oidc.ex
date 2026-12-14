@@ -33,13 +33,14 @@ defmodule Hexpm.Accounts.SSO.OIDC do
   def valid_subject?(_subject), do: false
 
   @doc """
-  Whether the `email` claim is one we can store. The claim is optional, so its
-  absence is valid.
+  Whether the `email` claim is an address we can store. The claim is optional,
+  so its absence is valid.
   """
   def valid_provider_email?(nil), do: true
 
   def valid_provider_email?(email) when is_binary(email) do
-    byte_size(email) <= 255 and Hexpm.Utils.storable_text?(email)
+    byte_size(email) <= 255 and Hexpm.Utils.storable_text?(email) and
+      email =~ Hexpm.Accounts.Email.format()
   end
 
   def valid_provider_email?(_email), do: false
