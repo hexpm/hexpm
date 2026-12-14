@@ -63,7 +63,7 @@ defmodule Hexpm.Hexdocs do
             Bucket.upload_versioned(repository, package, version, dir, files)
 
             if links do
-              Releases.upsert_doc_links(repository, package, version, checksum, links)
+              Releases.upsert_doc_links(repository, package, version, links)
             end
 
             if latest? do
@@ -141,7 +141,7 @@ defmodule Hexpm.Hexdocs do
 
           case status do
             :published ->
-              Releases.insert_doc_links(id, checksum, links)
+              Releases.insert_doc_links(id, links)
               :ok
 
             :missing ->
@@ -278,7 +278,7 @@ defmodule Hexpm.Hexdocs do
 
         Bucket.promote(repository, package, version, new_latest, dir, files)
         ensure_archive_current!(key, checksum)
-        Releases.upsert_doc_links(repository, package, new_latest, checksum, links)
+        Releases.upsert_doc_links(repository, package, new_latest, links)
 
       latest? ->
         Bucket.delete(repository, package, version, :both)

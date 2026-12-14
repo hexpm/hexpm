@@ -119,36 +119,31 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       key = "docs/#{package.name}-1.0.0.tar.gz"
       tar = create_docs_tar([{"old.html", "old"}])
       Hexpm.Store.put(:repo_bucket, key, tar)
-      %{package: package, release: release, key: key, tar: tar}
+      %{package: package, release: release, key: key}
     end
 
     test "an upload indexes a release after a backfill skips unpublished pages", %{
       release: release,
-      key: key,
-      tar: tar
+      key: key
     } do
       assert {:cancel, :missing_published_docs} =
                perform_job(Workers.BackfillLinks, %{release_id: release.id})
 
       refute Releases.doc_links(release.id)
       assert :ok = perform_job(Workers.Upload, %{key: key})
-      assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, tar)
       assert Releases.doc_links(release.id)["pages"] == ["old.html"]
     end
 
     test "upload replaces pages and a stale deletion restores the published index", %{
       release: release,
-      key: key,
-      tar: tar
+      key: key
     } do
       assert :ok = perform_job(Workers.Upload, %{key: key})
-      assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, tar)
       assert Releases.doc_links(release.id)["pages"] == ["old.html"]
 
       new = create_docs_tar([{"new.html", "new"}])
       Hexpm.Store.put(:repo_bucket, key, new)
       assert :ok = perform_job(Workers.Upload, %{key: key})
-      assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, new)
       assert Releases.doc_links(release.id)["pages"] == ["new.html"]
       assert :ok = perform_job(Workers.Delete, %{key: key})
       assert Releases.doc_links(release.id)["pages"] == ["new.html"]
@@ -205,7 +200,6 @@ defmodule Hexpm.Hexdocs.WorkersTest do
 
       assert :ok = perform_job(Workers.BackfillLinks, %{release_id: release.id})
       assert Releases.doc_links(release.id)["guides"] == %{"guide.md" => "guide.html"}
-      assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, tar)
     end
 
     test "backfill ignores missing files outside the link index", %{
@@ -327,7 +321,6 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       assert :ok = perform_job(Workers.Delete, %{key: "docs/#{package.name}-2.0.0.tar.gz"})
       assert Hexpm.Store.get(:docs_bucket, "#{package.name}/1.0.0/new.html") == "new"
       assert Releases.doc_links(release.id)["pages"] == ["new.html"]
-      assert Repo.get!(ReleaseDocLinks, release.id).checksum == :crypto.hash(:sha256, new)
     end
 
     test "private backfill checks the repository's versioned prefix" do

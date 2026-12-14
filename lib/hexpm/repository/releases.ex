@@ -155,17 +155,17 @@ defmodule Hexpm.Repository.Releases do
     Repo.one(from d in ReleaseDocLinks, where: d.release_id == ^release_id, select: d.links)
   end
 
-  def upsert_doc_links(repository, package, version, checksum, links) do
+  def upsert_doc_links(repository, package, version, links) do
     query = release_query(repository, package, version)
-    write_doc_links(query, checksum, links, {:replace, [:checksum, :links, :updated_at]})
+    write_doc_links(query, links, {:replace, [:links, :updated_at]})
   end
 
-  def insert_doc_links(id, checksum, links) do
+  def insert_doc_links(id, links) do
     query = from(r in Release, where: r.id == ^id)
-    write_doc_links(query, checksum, links, :nothing)
+    write_doc_links(query, links, :nothing)
   end
 
-  defp write_doc_links(query, checksum, links, on_conflict) do
+  defp write_doc_links(query, links, on_conflict) do
     now = DateTime.utc_now()
 
     rows =
@@ -173,7 +173,6 @@ defmodule Hexpm.Repository.Releases do
         where: r.has_docs,
         select: %{
           release_id: r.id,
-          checksum: type(^checksum, :binary),
           links: type(^links, :map),
           inserted_at: ^now,
           updated_at: ^now

@@ -144,20 +144,28 @@ defmodule Hexpm.Hexdocs.LinkIndex do
           uniq: true,
           do: prefix
 
-    headings =
-      for {page, _, url} when is_binary(url) <- evidence, guide?(url), into: %{}, do: {page, url}
-
     footers = for {page, source, _} <- evidence, guide?(source), do: {source, page}
 
     index = %{
       "pages" => MapSet.to_list(pages),
       "guides" => Map.merge(unique(footers), manifest["guides"] || %{}),
-      "headings" => headings,
-      "with_footer" => Enum.map(footers, &elem(&1, 1)),
       "pattern" => only(patterns),
       "links" => manifest["links"] || %{},
       "sha256" => manifest["sha256"] || %{}
     }
+
+    index =
+      if Enum.any?(evidence, fn {_, source, url} -> guide?(url) and not guide?(source) end) do
+        headings =
+          for {page, _, url} <- evidence, guide?(url), into: %{}, do: {page, url}
+
+        Map.merge(index, %{
+          "headings" => headings,
+          "with_footer" => Enum.map(footers, &elem(&1, 1))
+        })
+      else
+        index
+      end
 
     if IO.iodata_length(JSON.encode_to_iodata!(index)) <= @max_index, do: index, else: %{}
   end
@@ -177,9 +185,7 @@ defmodule Hexpm.Hexdocs.LinkIndex do
     end)
   end
 
-  def guides(index, filenames) do
-    headings = index["headings"] || %{}
-
+  def guides(%{"headings" => headings} = index, filenames) do
     prefixes =
       for {_, url} <- headings,
           filename <- filenames,
@@ -204,6 +210,8 @@ defmodule Hexpm.Hexdocs.LinkIndex do
 
     Map.merge(unique(inferred), index["guides"] || %{})
   end
+
+  def guides(index, _filenames), do: index["guides"] || %{}
 
   def outgoing(index, filename, content) do
     digest = get_in(index, ["sha256", filename])

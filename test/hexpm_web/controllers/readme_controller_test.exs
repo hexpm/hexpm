@@ -173,7 +173,7 @@ defmodule HexpmWeb.ReadmeControllerTest do
 
   test "the selected release's index is loaded once regardless of link count", %{package: package} do
     release = insert(:release, package: package, version: "2.0.0", has_docs: true)
-    Releases.insert_doc_links(release.id, <<0::256>>, %{"pages" => ["guide.html"]})
+    Releases.insert_doc_links(release.id, %{"pages" => ["guide.html"]})
 
     for count <- [1, 100] do
       content = String.duplicate("[Guide](guide.html) ", count)
@@ -250,7 +250,7 @@ defmodule HexpmWeb.ReadmeControllerTest do
 
       release = insert(:release, package: package, version: "2.0.0", meta: meta, has_docs: true)
 
-      Releases.insert_doc_links(release.id, <<0::256>>, %{
+      Releases.insert_doc_links(release.id, %{
         "pages" => ["guide.html"],
         "pattern" => "https://github.com/acme/demo/blob/v2/%{path}"
       })

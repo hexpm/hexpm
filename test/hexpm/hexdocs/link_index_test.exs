@@ -39,6 +39,28 @@ defmodule Hexpm.Hexdocs.LinkIndexTest do
     assert File.read!(Path.join(dir, "0-client.html")) == html
   end
 
+  test "exact guides need no stored heading data", %{tmp_dir: dir} do
+    index = build(dir, %{"start.html" => page("guides/start.md")})
+    refute Map.has_key?(index, "headings")
+    refute Map.has_key?(index, "with_footer")
+    assert LinkIndex.guides(index, ["README.md"]) == %{"guides/start.md" => "start.html"}
+  end
+
+  test "a guide with a footer can establish the root for a guide without one", %{tmp_dir: dir} do
+    files = %{
+      "readme.html" => page("README.md"),
+      "start.html" => page("guides/start.md", footer: false)
+    }
+
+    index = build(dir, files)
+    assert LinkIndex.guides(index, []) == %{"README.md" => "readme.html"}
+
+    assert LinkIndex.guides(index, ["README.md"]) == %{
+             "README.md" => "readme.html",
+             "guides/start.md" => "start.html"
+           }
+  end
+
   test "older ExDoc headings supply a ref, links in later headings are ignored", %{tmp_dir: dir} do
     html = """
     <div id="content">
