@@ -45,11 +45,15 @@ defmodule HexpmWeb.SSOController do
   def start(conn, %{"organization" => name} = params) do
     organization = Organizations.get(name)
 
+    # Counted for every start, so the address's attempts run out the same way
+    # whether or not the organization has SSO.
+    address_allowed? = match?({:allow, _data}, Attack.sso_start_ip_throttle(conn.remote_ip))
+
     cond do
       is_nil(organization) or not SSO.reachable?(organization) ->
         not_found(conn)
 
-      not allow_start?(conn, organization) ->
+      not (address_allowed? and allow_start?(conn, organization)) ->
         if Organizations.access?(organization, conn.assigns.current_user, "read"),
           do: too_many_requests(conn),
           else: not_found(conn)
@@ -100,8 +104,7 @@ defmodule HexpmWeb.SSOController do
   # egress address cannot spend their attempts. Only an anonymous start, which
   # is a just-in-time organization, falls back to the organization and address.
   defp allow_start?(conn, organization) do
-    match?({:allow, _data}, Attack.sso_start_ip_throttle(conn.remote_ip)) and
-      match?({:allow, _data}, start_subject_throttle(conn, organization))
+    match?({:allow, _data}, start_subject_throttle(conn, organization))
   end
 
   defp start_subject_throttle(%{assigns: %{current_user: %{id: user_id}}}, organization),
