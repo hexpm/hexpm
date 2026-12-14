@@ -50,7 +50,9 @@ defmodule HexpmWeb.SSOController do
         not_found(conn)
 
       not allow_start?(conn, organization) ->
-        too_many_requests(conn)
+        if Organizations.access?(organization, conn.assigns.current_user, "read"),
+          do: too_many_requests(conn),
+          else: not_found(conn)
 
       true ->
         start_login(conn, organization, params)

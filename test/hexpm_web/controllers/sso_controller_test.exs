@@ -924,6 +924,27 @@ defmodule HexpmWeb.SSOControllerTest do
       assert redirected_to(conn) =~ "https://identity.example.com/authorize"
     end
 
+    test "a rate limited start answers a nonmember as an organization without SSO does",
+         context do
+      outsider = insert(:user)
+      align_to_throttle_bucket(10 * 60_000)
+      time = System.system_time(:millisecond)
+
+      for _attempt <- 1..20 do
+        assert {:allow, _data} =
+                 Attack.sso_start_user_throttle(outsider.id, context.organization.id, time: time)
+      end
+
+      conn =
+        build_conn()
+        |> Map.put(:remote_ip, {198, 51, 100, 45})
+        |> test_login(outsider)
+        |> get("/sso/org/#{context.organization.name}")
+
+      assert response(conn, 404)
+      refute Repo.exists?(SSO.Transaction)
+    end
+
     test "rate limits callbacks before state lookup or token exchange" do
       ip = {198, 51, 100, 43}
       align_to_throttle_bucket(10 * 60_000)
