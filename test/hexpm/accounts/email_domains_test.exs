@@ -132,6 +132,18 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert domain.registered_at == ~U[2026-12-20 00:00:00.000000Z]
     end
 
+    test "keeps the registration date when a later response leaves it out" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {200, registered(registration: "2025-01-01T00:00:00Z")}})
+      first = ~U[2026-12-15 03:30:00.000000Z]
+      EmailDomains.check_all(first)
+
+      stub_rdap(%{"example.com" => {200, registered()}})
+      EmailDomains.check_all(DateTime.add(first, 1, :day))
+
+      assert domain("example.com").registered_at == ~U[2025-01-01 00:00:00.000000Z]
+    end
+
     test "changes nothing when the lookup fails" do
       insert_user("user@example.com")
       insert_user("user@example.net")

@@ -186,12 +186,9 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   defp rdap_changes({:ok, info}, now) do
-    [
-      registered_at: info.registered_at,
-      expires_at: info.expires_at,
-      nxdomain_since: nil,
-      last_checked_at: now
-    ] ++ if(info.lapsed?, do: [lapsed_at: now], else: [])
+    [expires_at: info.expires_at, nxdomain_since: nil, last_checked_at: now] ++
+      if(info.registered_at, do: [registered_at: info.registered_at], else: []) ++
+      if(info.lapsed?, do: [lapsed_at: now], else: [])
   end
 
   defp rdap_changes(:not_found, now),
