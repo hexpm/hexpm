@@ -148,6 +148,49 @@ defmodule Hexpm.Accounts.SSO.EnforcementTest do
       assert Enforcement.mode(context.organization, connection) == :required
     end
 
+    test "keeps when an organization that already requires SSO started requiring it",
+         context do
+      link_identity(context, context.admin)
+
+      {:ok, connection} =
+        configure(context, %{"enforcement_mode" => "required", "personal_keys" => "block"})
+
+      started = connection.required_at
+
+      # The form shows the date it started, or the box is left empty
+      for required_at <- [Date.to_iso8601(DateTime.to_date(started)), ""] do
+        {:ok, connection} =
+          configure(context, %{
+            "enforcement_mode" => "required",
+            "required_at" => required_at,
+            "personal_keys" => "allow"
+          })
+
+        assert connection.required_at == started
+      end
+    end
+
+    test "brings a grace period cut short forward to now", context do
+      link_identity(context, context.admin)
+
+      {:ok, _connection} =
+        configure(context, %{
+          "enforcement_mode" => "required",
+          "required_at" => DateTime.add(DateTime.utc_now(), 3_600, :second),
+          "personal_keys" => "block"
+        })
+
+      {:ok, connection} =
+        configure(context, %{
+          "enforcement_mode" => "required",
+          "required_at" => "",
+          "personal_keys" => "block"
+        })
+
+      assert DateTime.diff(DateTime.utc_now(), connection.required_at) < 5
+      assert Enforcement.mode(context.organization, connection) == :required
+    end
+
     test "flips on the timestamp with no job having run", context do
       link_identity(context, context.admin)
 

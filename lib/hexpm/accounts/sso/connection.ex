@@ -169,7 +169,7 @@ defmodule Hexpm.Accounts.SSO.Connection do
 
     cond do
       mode == "required" and is_nil(required_at) ->
-        put_change(changeset, :required_at, now)
+        put_change(changeset, :required_at, required_since(changeset.data, now))
 
       mode != "required" and not is_nil(required_at) ->
         put_change(changeset, :required_at, nil)
@@ -178,12 +178,23 @@ defmodule Hexpm.Accounts.SSO.Connection do
       # as given would leave the screen showing a grace period that never
       # existed.
       mode == "required" and DateTime.compare(required_at, now) == :lt ->
-        put_change(changeset, :required_at, now)
+        put_change(changeset, :required_at, required_since(changeset.data, now))
 
       true ->
         changeset
     end
   end
+
+  # Saving the form again to change something else keeps the instant an
+  # organization that already requires SSO started requiring it.
+  defp required_since(
+         %__MODULE__{enforcement_mode: "required", required_at: %DateTime{} = at},
+         now
+       ) do
+    if DateTime.compare(at, now) == :gt, do: now, else: at
+  end
+
+  defp required_since(_connection, now), do: now
 
   @scim_seat_policies ~w(block expand)
   @scim_roles ~w(admin write read)
