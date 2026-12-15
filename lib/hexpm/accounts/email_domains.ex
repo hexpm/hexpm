@@ -258,13 +258,19 @@ defmodule Hexpm.Accounts.EmailDomains do
 
     hosts = Enum.map(rows, & &1.host)
     blocking? = Enum.any?(updates, fn {_rows, changes} -> blocking?(changes) end)
-    before = if blocking?, do: blocked_on(hosts), else: %{}
 
-    Enum.each(updates, fn {rows, changes} -> update(Enum.map(rows, & &1.id), changes) end)
+    # In one transaction, so a notification that fails to queue rolls the
+    # update back and the next run sees the address become blocked again.
+    {:ok, _} =
+      Repo.transaction(fn ->
+        before = if blocking?, do: blocked_on(hosts), else: %{}
 
-    if blocking? do
-      hosts |> blocked_on() |> Map.drop(Map.keys(before)) |> Map.values() |> notify_blocked()
-    end
+        Enum.each(updates, fn {rows, changes} -> update(Enum.map(rows, & &1.id), changes) end)
+
+        if blocking? do
+          hosts |> blocked_on() |> Map.drop(Map.keys(before)) |> Map.values() |> notify_blocked()
+        end
+      end)
 
     %{acc | checked: acc.checked + length(rows)}
   end
