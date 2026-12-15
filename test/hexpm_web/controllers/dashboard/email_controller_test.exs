@@ -377,7 +377,9 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
         |> test_login(user)
         |> get("/dashboard/email")
 
-      assert response(conn, 200) =~ "The domain lapsed.co.uk expired or changed owners."
+      assert response(conn, 200) =~
+               "The domain lapsed.co.uk appears to have expired or been registered again."
+
       assert response(conn, 200) =~ "Resend verification"
     end
 
@@ -417,7 +419,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
         |> test_login(user)
         |> get("/dashboard/email")
 
-      refute response(conn, 200) =~ "expired or changed owners"
+      refute response(conn, 200) =~ "expired or been registered again"
     end
   end
 
@@ -427,7 +429,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
       |> test_login(c.user)
       |> get("/dashboard/email")
 
-    refute response(conn, 200) =~ "expired or changed owners"
+    refute response(conn, 200) =~ "expired or been registered again"
     refute response(conn, 200) =~ "Resend verification"
   end
 end

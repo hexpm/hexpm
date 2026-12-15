@@ -108,7 +108,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
           {@email.email}
         </span>
         <p :if={@blocked} class="mt-1 text-sm text-red-600 dark:text-red-400">
-          The domain {email_domain(@email)} expired or changed owners. This address
+          The domain {email_domain(@email)} appears to have expired or been registered again. This address
           can't be used to reset your password. If you still own the domain, verify
           the address again.
         </p>
