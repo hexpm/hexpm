@@ -123,6 +123,11 @@ defmodule Hexpm.Accounts.SSO.OIDC.Oidcc do
           {:ok, configuration, document, expires_at}
         end
 
+      # The document's own issuer failed to parse. Entra's tenant-independent
+      # endpoints return `https://login.microsoftonline.com/{tenantid}/v2.0`.
+      {:error, {:invalid_issuer, invalid}} when invalid != issuer ->
+        error(:discovery, :issuer_mismatch)
+
       {:error, reason} ->
         discovery_error(reason)
     end
