@@ -6,7 +6,7 @@ This document describes how you can regain access to your Hex account, and what 
 
 #### Lost password
 
-Request a reset link on the [password reset page](/password/reset). The link is sent to your primary email address only and is valid for 24 hours. Resetting your password signs out all your sessions, and you can choose to revoke your API keys at the same time.
+Request a reset link on the [password reset page](/password/reset). The link goes to your primary email address and is valid for up to 24 hours. If Hex finds that the domain of your primary address expired or was registered again after you last verified the address, the link goes to your other verified addresses whose domains haven't, and if there are none, no link is sent. Resetting your password signs out all your sessions, and you can choose to revoke your API keys at the same time.
 
 If your account is linked to GitHub you can sign in with GitHub instead. If you have enabled two-factor authentication, it is still required after signing in with a password or with GitHub.
 
@@ -16,7 +16,7 @@ Sign in and choose to use a recovery code instead of a code from your authentica
 
 #### Lost access to your email address
 
-If you can still sign in, add a new email address and make it your primary address in your [email settings](/dashboard/email). Password reset links are only sent to your primary email address, so keep it current.
+If you can still sign in, add a new email address and make it your primary address in your [email settings](/dashboard/email). Password reset links go to your primary email address, so keep it current. If Hex finds that the domain of one of your addresses expired or was registered again after you last verified the address, your email settings mark the address, and it won't receive password resets until you verify it again. Only do that if you still own the domain.
 
 ### When you can't recover access yourself
 
@@ -32,7 +32,7 @@ The releases published by the old account stay as they are.
 
 ### Avoiding a lockout
 
-Store your recovery codes somewhere other than the device that runs your authenticator app. Link your GitHub account in your [security settings](/dashboard/security) so you can sign in without your password. Add a second owner at the full level to the packages you maintain, and a second administrator to your organizations, so someone else can add your new account if you lose access.
+Store your recovery codes somewhere other than the device that runs your authenticator app. Link your GitHub account in your [security settings](/dashboard/security) so you can sign in without your password. Add a second verified email address on a different domain, so a password reset can still reach you if Hex finds that the domain of your primary address expired. Add a second owner at the full level to the packages you maintain, and a second administrator to your organizations, so someone else can add your new account if you lose access.
 
 ### Changes
 
