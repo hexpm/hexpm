@@ -149,6 +149,31 @@ defmodule HexpmWeb.API.DocsControllerTest do
       refute Hexpm.Repo.get_by!(assoc(package, :releases), version: "0.0.1").has_docs
     end
 
+    test "rejects a file that repeats a read-only file", %{user: user} do
+      package = insert(:package, package_owners: [build(:package_owner, user: user)])
+      insert(:release, package: package, version: "0.0.1")
+
+      body =
+        :zlib.gzip([
+          Hexpm.TarballHelpers.tar_entry("index.html", ?0, "docs", 0),
+          Hexpm.TarballHelpers.tar_entry("#", ?0, "first", 0),
+          Hexpm.TarballHelpers.tar_entry("#", ?0, "second", 0),
+          Hexpm.TarballHelpers.tar_end()
+        ])
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/octet-stream")
+        |> put_req_header("authorization", key_for(user))
+        |> post("/api/packages/#{package.name}/releases/0.0.1/docs", body)
+
+      assert json_response(conn, 422)["errors"] == %{
+               "tar" => "duplicate of a read-only file in tarball: #"
+             }
+
+      refute Hexpm.Repo.get_by!(assoc(package, :releases), version: "0.0.1").has_docs
+    end
+
     test "refuses an unauthorized caller before reading the body" do
       package = insert(:package, package_owners: [build(:package_owner, user: insert(:user))])
       insert(:release, package: package, version: "0.0.1")
