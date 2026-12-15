@@ -667,6 +667,42 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert entry.scope_key == "user:#{user.id}"
     end
 
+    test "tell the owner once when several hosts of one domain lapse together" do
+      user =
+        insert(:user,
+          emails: [
+            build(:email, email: "user@example.de", verified_at: ~U[2020-01-01 00:00:00.000000Z]),
+            build(:email,
+              email: "user@other.example.net",
+              primary: false,
+              public: false,
+              gravatar: false
+            )
+          ]
+        )
+
+      insert(:email,
+        user: user,
+        email: "user@mail.example.de",
+        primary: false,
+        public: false,
+        gravatar: false,
+        verified_at: ~U[2020-01-01 00:00:00.000000Z]
+      )
+
+      stub_rdap(%{"example.com" => {200, registered()}, "example.net" => {200, registered()}})
+      Resolver.put("example.de", :nxdomain)
+      first = ~U[2026-12-15 03:30:00.000000Z]
+
+      EmailDomains.check_all(first)
+      EmailDomains.check_all(DateTime.add(first, 1, :day))
+
+      assert [entry] =
+               Repo.all(from(e in OutboxEntry, where: e.scope_key == ^"user:#{user.id}"))
+
+      assert entry.recipients == ["user@other.example.net"]
+    end
+
     test "send nothing when there is no other address to send to" do
       Repo.delete_all(from(e in Email, where: e.email == "user@example.net"))
       stub_rdap(%{"example.com" => {200, registered(status: ["pending delete"])}})

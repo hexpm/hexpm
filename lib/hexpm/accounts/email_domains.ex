@@ -209,7 +209,7 @@ defmodule Hexpm.Accounts.EmailDomains do
         {:cont, record_dns(acc, rows, result, now)}
 
       {{:ok, {rows, result}}, _done}, acc ->
-        {:cont, record(acc, rows, rdap_changes(result, now))}
+        {:cont, record(acc, [{rows, rdap_changes(result, now)}])}
 
       {{:exit, _reason}, _done}, acc ->
         {:cont, %{acc | failed: acc.failed + 1}}
@@ -244,27 +244,33 @@ defmodule Hexpm.Accounts.EmailDomains do
     end
   end
 
-  defp record_dns(acc, rows, :error, _now), do: record(acc, rows, nil)
-
   defp record_dns(acc, rows, result, now) do
-    Enum.reduce(rows, acc, &record(&2, [&1], dns_changes(&1, result, now)))
+    record(acc, Enum.map(rows, &{[&1], dns_changes(&1, result, now)}))
   end
 
-  # A lookup that fails isn't evidence the domain is gone, so it changes nothing.
-  defp record(acc, _rows, nil), do: %{acc | failed: acc.failed + 1}
+  # Records the changes for the hosts of one registrable domain, then notifies
+  # once for every address they blocked. A lookup that fails isn't evidence the
+  # domain is gone, so it changes nothing.
+  defp record(acc, [{_rows, nil} | _]), do: %{acc | failed: acc.failed + 1}
 
-  defp record(acc, rows, changes) do
-    if Keyword.has_key?(changes, :lapsed_at) or Keyword.has_key?(changes, :registered_at) do
-      hosts = Enum.map(rows, & &1.host)
-      before = blocked_on(hosts)
-      update(Enum.map(rows, & &1.id), changes)
+  defp record(acc, updates) do
+    rows = Enum.flat_map(updates, &elem(&1, 0))
+
+    hosts = Enum.map(rows, & &1.host)
+    blocking? = Enum.any?(updates, fn {_rows, changes} -> blocking?(changes) end)
+    before = if blocking?, do: blocked_on(hosts), else: %{}
+
+    Enum.each(updates, fn {rows, changes} -> update(Enum.map(rows, & &1.id), changes) end)
+
+    if blocking? do
       hosts |> blocked_on() |> Map.drop(Map.keys(before)) |> Map.values() |> notify_blocked()
-    else
-      update(Enum.map(rows, & &1.id), changes)
     end
 
     %{acc | checked: acc.checked + length(rows)}
   end
+
+  defp blocking?(changes),
+    do: Keyword.has_key?(changes, :lapsed_at) or Keyword.has_key?(changes, :registered_at)
 
   defp blocked_on(hosts) do
     from([email, domain: domain] in EmailDomain.blocked_emails(),
@@ -281,6 +287,8 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   defp rdap_changes(:error, _now), do: nil
+
+  defp dns_changes(_row, :error, _now), do: nil
 
   defp dns_changes(_row, :exists, now) do
     [expires_at: nil, nxdomain_since: nil, last_checked_at: now]
