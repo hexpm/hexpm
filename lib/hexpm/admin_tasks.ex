@@ -1799,33 +1799,34 @@ defmodule Hexpm.AdminTasks do
   defp reset_password_for_security(username_or_email, disable_password, revoke_all_access) do
     with {:ok, user} <- find_user(username_or_email),
          :ok <- check_not_organization(user) do
-      Repo.transaction(fn ->
-        # Disable password if requested
-        if disable_password do
-          user
-          |> Ecto.Changeset.change(password: nil)
-          |> Repo.update!()
-        end
+      {:ok, resets} =
+        Repo.transaction(fn ->
+          # Disable password if requested
+          if disable_password do
+            user
+            |> Ecto.Changeset.change(password: nil)
+            |> Repo.update!()
+          end
 
-        # Revoke all keys and sessions if requested
-        if revoke_all_access do
-          {session_query, token_query, org_session_query} = Hexpm.UserSessions.revoke_all(user)
-          Repo.update_all(session_query, [])
-          Repo.update_all(token_query, [])
-          Repo.update_all(org_session_query, [])
-          Repo.update_all(Key.revoke_all(user), [])
-        end
+          # Revoke all keys and sessions if requested
+          if revoke_all_access do
+            {session_query, token_query, org_session_query} = Hexpm.UserSessions.revoke_all(user)
+            Repo.update_all(session_query, [])
+            Repo.update_all(token_query, [])
+            Repo.update_all(org_session_query, [])
+            Repo.update_all(Key.revoke_all(user), [])
+          end
 
-        for email <- Users.password_reset_emails(user) do
-          changeset =
+          for email <- Users.password_reset_emails(user) do
             PasswordReset.changeset(Ecto.build_assoc(user, :password_resets), email.email)
+            |> Repo.insert!()
+          end
+        end)
 
-          reset = Repo.insert!(changeset)
-
-          Emails.security_password_reset(user, reset)
-          |> Mailer.deliver!()
-        end
-      end)
+      for reset <- resets do
+        Emails.security_password_reset(user, reset)
+        |> Mailer.deliver!()
+      end
 
       :ok
     end
