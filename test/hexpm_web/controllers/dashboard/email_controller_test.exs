@@ -144,6 +144,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
 
     conn =
       build_conn()
+      |> test_login(c.user)
       |> get("/email/verify", %{
         username: c.user.username,
         email: dup_email.email,
@@ -409,7 +410,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "verification email has been sent"
       key = email_verification_key()
 
-      assert :ok = Users.verify_email(user.username, "user@mail.lapsed.co.uk", key)
+      assert :ok = Users.verify_email(user.username, "user@mail.lapsed.co.uk", key, user)
 
       conn =
         build_conn()

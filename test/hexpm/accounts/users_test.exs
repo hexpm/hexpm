@@ -1076,9 +1076,25 @@ defmodule Hexpm.Accounts.UsersTest do
       assert :ok = Users.resend_verify_email(user, %{"email" => "user@lapsed.com"})
       key = email_verification_key()
 
-      assert :ok = Users.verify_email(user.username, "user@lapsed.com", key)
+      assert :ok = Users.verify_email(user.username, "user@lapsed.com", key, user)
       user = Users.get_by_id(user.id, [:emails])
       assert [%{email: "user@lapsed.com"}] = Users.password_reset_emails(user)
+    end
+
+    test "the blocked address can't be verified again without logging in", %{user: user} do
+      assert :ok = Users.resend_verify_email(user, %{"email" => "user@lapsed.com"})
+      key = email_verification_key()
+
+      assert {:error, :login_required} =
+               Users.verify_email(user.username, "user@lapsed.com", key, nil)
+
+      other = insert(:user)
+
+      assert {:error, :login_required} =
+               Users.verify_email(user.username, "user@lapsed.com", key, other)
+
+      user = Users.get_by_id(user.id, [:emails])
+      assert [%{email: "user@other.com"}] = Users.password_reset_emails(user)
     end
 
     test "an address that isn't blocked can't be verified again", %{user: user} do
@@ -1208,7 +1224,7 @@ defmodule Hexpm.Accounts.UsersTest do
       assert email.verification_key_hash == :crypto.hash(:sha256, key)
       assert email.verification_key == nil
 
-      assert :ok = Users.verify_email(user.username, "new@example.com", key)
+      assert :ok = Users.verify_email(user.username, "new@example.com", key, user)
       refute Repo.get_by!(Hexpm.Accounts.Email, email: "new@example.com").verification_key_hash
     end
 
@@ -1221,8 +1237,8 @@ defmodule Hexpm.Accounts.UsersTest do
       new_key = email_verification_key()
 
       refute new_key == old_key
-      assert :error = Users.verify_email(user.username, "new@example.com", old_key)
-      assert :ok = Users.verify_email(user.username, "new@example.com", new_key)
+      assert :error = Users.verify_email(user.username, "new@example.com", old_key, user)
+      assert :ok = Users.verify_email(user.username, "new@example.com", new_key, user)
     end
   end
 

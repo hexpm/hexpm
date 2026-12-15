@@ -519,16 +519,26 @@ defmodule Hexpm.Accounts.Users do
     end
   end
 
-  def verify_email(username, email, key) do
-    with %User{organization_id: nil, emails: emails} <- get(username, :emails),
+  def verify_email(username, email, key, current_user) do
+    with %User{organization_id: nil, emails: emails} = user <- get(username, :emails),
          %Email{} = email <- Enum.find(emails, &(&1.email == email)),
          true <- Email.verify?(email, key),
+         :ok <- check_verifier(user, email, current_user),
          {:ok, _} <- Email.verify(email) |> Repo.update() do
       :ok
     else
+      {:error, :login_required} -> {:error, :login_required}
       _ -> :error
     end
   end
+
+  # The link reaches whoever receives mail for the address, which for an address
+  # on a lapsed domain can be someone else. Only the primary address of an
+  # account that has never verified it, the one a new account signs up with, can
+  # be verified without logging in as its owner.
+  defp check_verifier(%User{id: id}, _email, %User{id: id}), do: :ok
+  defp check_verifier(_user, %Email{primary: true, verified: false}, _current_user), do: :ok
+  defp check_verifier(_user, _email, _current_user), do: {:error, :login_required}
 
   def password_reset_init(name, audit: audit_data) do
     user = get(name, [:emails])
