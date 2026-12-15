@@ -283,42 +283,19 @@ defmodule HexpmWeb.Components.VersionAdoption do
     |> Enum.map(fn {share, i} -> {i / 1, (1 - min(share, 1.0)) * 100} end)
   end
 
-  # Monotone cubic segments, so a curve never overshoots the days it joins
-  # and the bands stay inside 0% to 100%.
+  # Cubic segments that are flat at every day. Every boundary moves between
+  # two days along the same curve, so a boundary never crosses the one above
+  # it and the bands stay inside 0% to 100%.
   defp curve([_]), do: []
 
   defp curve(points) do
-    tangents = tangents(points)
-
     points
-    |> Enum.zip(tangents)
     |> Enum.chunk_every(2, 1, :discard)
-    |> Enum.map(fn [{{x1, y1}, t1}, {{x2, y2}, t2}] ->
+    |> Enum.map(fn [{x1, y1}, {x2, y2}] ->
       third = (x2 - x1) / 3
-      {{x1, y1}, {x1 + third, y1 + t1 * third}, {x2 - third, y2 - t2 * third}, {x2, y2}}
+      {{x1, y1}, {x1 + third, y1}, {x2 - third, y2}, {x2, y2}}
     end)
   end
-
-  defp tangents(points) do
-    slopes =
-      points
-      |> Enum.chunk_every(2, 1, :discard)
-      |> Enum.map(fn [{x1, y1}, {x2, y2}] -> (y2 - y1) / (x2 - x1) end)
-
-    inner =
-      slopes
-      |> Enum.chunk_every(2, 1, :discard)
-      |> Enum.map(fn [s0, s1] ->
-        if s0 * s1 <= 0,
-          do: 0.0,
-          else: sign(s0) * min(min(abs(s0), abs(s1)), abs(s0 + s1) / 4) * 2
-      end)
-
-    [hd(slopes)] ++ inner ++ [List.last(slopes)]
-  end
-
-  defp sign(x) when x < 0, do: -1
-  defp sign(_x), do: 1
 
   defp path([{start, _, _, _} | _] = segments) do
     coordinate(start) <>
