@@ -354,9 +354,28 @@ defmodule HexpmWeb.Dashboard.OrganizationSSOControllerTest do
     assert redirected_to(conn) == "/dashboard/orgs/#{context.organization.name}/sso"
 
     assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
-             "The administrator who saved the configuration must complete its connection test. If that administrator is unavailable, disable SSO if needed and have a current administrator save the configuration again."
+             "#{context.admin.username} saved the configuration and must complete its connection test. If #{context.admin.username} is unavailable, disable SSO if needed and have a current administrator save the configuration again."
 
     refute Repo.one(SSO.Transaction)
+  end
+
+  test "the connection test refusal reads without the configuring administrator", context do
+    insert(:organization_sso_connection,
+      organization: context.organization,
+      configured_by_user_id: nil,
+      tested_at: nil,
+      enabled_at: nil
+    )
+
+    conn =
+      build_conn()
+      |> test_login(context.admin)
+      |> post("/dashboard/orgs/#{context.organization.name}/sso/test", %{
+        secret_slot: "active"
+      })
+
+    assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+             "The administrator who saved the configuration must complete its connection test. If that administrator is unavailable, disable SSO if needed and have a current administrator save the configuration again."
   end
 
   test "an administrator can unlink an identity and notify the member", context do

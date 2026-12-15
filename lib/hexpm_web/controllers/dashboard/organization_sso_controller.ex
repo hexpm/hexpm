@@ -89,6 +89,14 @@ defmodule HexpmWeb.Dashboard.OrganizationSSOController do
           |> remember_sso_state(transaction.raw_state)
           |> redirect(external: uri)
 
+        {:error, :configuration_admin_required} ->
+          redirect_with_flash(
+            conn,
+            organization,
+            :error,
+            configuration_admin_required(organization)
+          )
+
         {:error, reason} ->
           redirect_with_flash(conn, organization, :error, test_error(reason))
       end
@@ -567,12 +575,18 @@ defmodule HexpmWeb.Dashboard.OrganizationSSOController do
 
   defp test_error(%Error{code: code}), do: "SSO connection test could not start (#{code})."
 
-  defp test_error(:configuration_admin_required),
-    do:
-      "The administrator who saved the configuration must complete its connection test. If that administrator is unavailable, disable SSO if needed and have a current administrator save the configuration again."
-
   defp test_error(:rotation_not_started), do: "Save a replacement secret before testing it."
   defp test_error(reason), do: configuration_error(reason)
+
+  defp configuration_admin_required(organization) do
+    case SSO.get_connection(organization, [:configured_by_user]) do
+      %{configured_by_user: %Hexpm.Accounts.User{username: username}} ->
+        "#{username} saved the configuration and must complete its connection test. If #{username} is unavailable, disable SSO if needed and have a current administrator save the configuration again."
+
+      _connection ->
+        "The administrator who saved the configuration must complete its connection test. If that administrator is unavailable, disable SSO if needed and have a current administrator save the configuration again."
+    end
+  end
 
   defp enable_error(:connection_not_tested),
     do: "Complete a successful connection test before enabling SSO."
