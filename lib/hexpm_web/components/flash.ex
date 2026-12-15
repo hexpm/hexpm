@@ -62,11 +62,21 @@ defmodule HexpmWeb.Components.Flash do
     )
   end
 
-  # Background colors for each flash type
-  defp flash_bg_color(:error), do: "bg-red-100 dark:bg-red-900/30"
-  defp flash_bg_color(:success), do: "bg-green-100 dark:bg-green-900/30"
-  defp flash_bg_color(:info), do: "bg-blue-100 dark:bg-blue-900/30"
-  defp flash_bg_color(:warning), do: "bg-yellow-100 dark:bg-yellow-900/30"
+  # Background colors for each flash type. The flash sits on top of the page, so
+  # the dark colors are the tint mixed into the page background, opaque.
+  defp flash_bg_color(:error),
+    do: "bg-red-100 dark:bg-[color-mix(in_srgb,var(--color-red-900)_30%,var(--color-grey-950))]"
+
+  defp flash_bg_color(:success),
+    do:
+      "bg-green-100 dark:bg-[color-mix(in_srgb,var(--color-green-900)_30%,var(--color-grey-950))]"
+
+  defp flash_bg_color(:info),
+    do: "bg-blue-100 dark:bg-[color-mix(in_srgb,var(--color-blue-900)_30%,var(--color-grey-950))]"
+
+  defp flash_bg_color(:warning),
+    do:
+      "bg-yellow-100 dark:bg-[color-mix(in_srgb,var(--color-yellow-900)_30%,var(--color-grey-950))]"
 
   # Border colors for each flash type
   defp flash_border_color(:error), do: "border-red-300 dark:border-red-800"
