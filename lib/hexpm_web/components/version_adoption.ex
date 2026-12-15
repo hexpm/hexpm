@@ -1,9 +1,10 @@
 defmodule HexpmWeb.Components.VersionAdoption do
   use Phoenix.Component
 
-  # Width a release label is measured against when deciding where it goes. The
-  # labels are hidden on narrow screens, where the plot is smaller than this.
-  @plot_px 700
+  # Width of the narrowest plot that shows release labels, about 520px at the
+  # sm breakpoint and next to the sidebar at lg, which labels are spaced for.
+  # They are hidden below sm.
+  @plot_px 520
 
   # Newest version first. A band is a tint of its color with a line in the full
   # color along its lower edge, like the downloads chart in the package sidebar.
