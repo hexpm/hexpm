@@ -383,6 +383,10 @@ defmodule Hexpm.Accounts.SCIM do
         SSO.notify_no_seat(connection, :seat_limit_unknown, :scim)
         error
 
+      {:error, :tfa_enrollment_required} = error ->
+        SSO.record_failure(connection, :scim, :tfa_enrollment_required)
+        error
+
       {:error, reason} ->
         {:error, reason}
     end

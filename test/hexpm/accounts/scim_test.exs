@@ -101,6 +101,9 @@ defmodule Hexpm.Accounts.SCIMTest do
       assert Seats.used(context.organization) == 1
       assert Repo.all(Resource) == []
 
+      assert [%SSO.Failure{stage: "scim", code: "tfa_enrollment_required"}] =
+               Repo.all(SSO.Failure)
+
       enrolled = insert(:user_with_tfa)
 
       assert {:ok, %{state: :member}} =
