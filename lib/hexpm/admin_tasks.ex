@@ -1779,6 +1779,10 @@ defmodule Hexpm.AdminTasks do
 
       iex> AdminTasks.security_password_reset("org_username")
       {:error, :organization_user}
+
+      # Every address is blocked or unverified
+      iex> AdminTasks.security_password_reset("carol")
+      {:error, :no_reset_address}
   """
   @spec security_password_reset(String.t(), keyword()) :: :ok | {:error, atom()}
   def security_password_reset(username_or_email, opts \\ []) do
@@ -1798,7 +1802,8 @@ defmodule Hexpm.AdminTasks do
 
   defp reset_password_for_security(username_or_email, disable_password, revoke_all_access) do
     with {:ok, user} <- find_user(username_or_email),
-         :ok <- check_not_organization(user) do
+         :ok <- check_not_organization(user),
+         :ok <- check_reset_address(user) do
       {:ok, resets} =
         Repo.transaction(fn ->
           # Disable password if requested
@@ -1828,6 +1833,14 @@ defmodule Hexpm.AdminTasks do
         |> Mailer.deliver!()
       end
 
+      :ok
+    end
+  end
+
+  defp check_reset_address(user) do
+    if Users.password_reset_emails(user) == [] do
+      {:error, :no_reset_address}
+    else
       :ok
     end
   end
