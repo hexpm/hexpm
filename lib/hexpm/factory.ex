@@ -25,6 +25,12 @@ defmodule Hexpm.Factory do
     }
   end
 
+  def email_domain_factory() do
+    %Hexpm.Accounts.EmailDomain{
+      host: sequence(:email_domain, &"domain#{&1}.com")
+    }
+  end
+
   def user_provider_factory() do
     %Hexpm.Accounts.UserProvider{
       provider: "github",

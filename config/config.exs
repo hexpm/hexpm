@@ -120,6 +120,10 @@ config :sentry,
 
 config :postgrex, :json_library, JSON
 
+# Builds from the list in the package instead of downloading it at compile time.
+# Private suffixes such as github.io aren't domains a registry sells.
+config :domainatrex, fetch_latest: false, icann_only: true
+
 config :logger_json, encoder: JSON
 
 # Logger metadata that reaches the log line in production. A line's own

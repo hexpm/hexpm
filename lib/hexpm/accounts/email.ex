@@ -10,6 +10,7 @@ defmodule Hexpm.Accounts.Email do
   schema "emails" do
     field :email, :string
     field :verified, :boolean, default: false
+    field :verified_at, :utc_datetime_usec
     field :primary, :boolean, default: false
     field :public, :boolean, default: false
     field :gravatar, :boolean, default: false
@@ -38,6 +39,7 @@ defmodule Hexpm.Accounts.Email do
     |> downcase_and_validate_email()
     |> validate_verified_email_exists(:email, message: "already in use")
     |> put_change(:verified, verified?)
+    |> put_change(:verified_at, if(verified?, do: DateTime.utc_now()))
     |> put_verification_key()
   end
 
@@ -68,6 +70,7 @@ defmodule Hexpm.Accounts.Email do
   def verify(email) do
     change(email, %{
       verified: true,
+      verified_at: DateTime.utc_now(),
       verification_key_hash: nil,
       verification_expiry: nil
     })
