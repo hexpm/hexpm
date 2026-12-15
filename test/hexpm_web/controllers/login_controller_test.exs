@@ -43,6 +43,22 @@ defmodule HexpmWeb.LoginControllerTest do
     assert get_session(conn, "session_token")
   end
 
+  test "waits on the continue page so the breached password warning can be read", c do
+    Mox.stub(Hexpm.Pwned.Mock, :password_breached?, fn _password -> true end)
+
+    conn =
+      post(build_conn(), "/login", %{
+        username: c.user.username,
+        password: "password",
+        return: "/sso/org/acme"
+      })
+
+    html = html_response(conn, 200)
+    assert html =~ "previously been breached"
+    assert html =~ ~s(href="/sso/org/acme")
+    assert get_resp_header(conn, "refresh") == []
+  end
+
   test "show redirects a signed-in user without a pending SSO link", c do
     conn = build_conn() |> test_login(c.user) |> get("/login")
 

@@ -688,13 +688,19 @@ defmodule HexpmWeb.ControllerHelpers do
   """
   def redirect_after_login(conn, path) do
     if sso_login_path?(conn, path) do
+      # The Refresh header would replace a flash message, such as the breached
+      # password warning, before it can be read, so the page shows a button
+      # instead.
+      refresh? = conn.assigns.flash == %{}
+      conn = if refresh?, do: put_resp_header(conn, "refresh", "0;url=#{path}"), else: conn
+
       conn
-      |> put_resp_header("refresh", "0;url=#{path}")
       |> put_view(HexpmWeb.SSOView)
       |> render("continue.html",
         title: "Single sign-on",
         container: "container page page-xs login",
-        path: path
+        path: path,
+        refresh: refresh?
       )
     else
       redirect(conn, to: path)
