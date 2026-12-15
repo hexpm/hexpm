@@ -5,7 +5,6 @@ defmodule HexpmWeb.DiffLive do
 
   import HexpmWeb.Components.PackageLayout
 
-  alias Hexpm.Repository.Releases
   alias HexpmWeb.Components.FileSelector
   alias HexpmWeb.PackageLayoutAssigns
   alias HexpmWeb.Plugs.Attack
@@ -26,16 +25,12 @@ defmodule HexpmWeb.DiffLive do
          {:ok, _repository} <- fetch_repository(socket, repository),
          {:ok, request} <-
            Hexpm.Diff.prepare(repository, package, from, to, ignore_whitespace: ignore_whitespace) do
-      release = Releases.preload(request.to_release, [:requirements])
-
       layout_assigns =
         PackageLayoutAssigns.for_package(socket, request.package_record,
           releases: request.releases,
-          current_release: release,
-          graph_release: release,
-          sidebar?: false,
-          dependants_count?: false,
-          doc_kinds?: false
+          current_release: request.to_release,
+          graph_release: request.to_release,
+          sidebar?: false
         )
 
       socket =
