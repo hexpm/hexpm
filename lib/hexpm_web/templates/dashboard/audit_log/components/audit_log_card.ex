@@ -621,6 +621,97 @@ defmodule HexpmWeb.Dashboard.AuditLog.Components.AuditLogCard do
     "The provider deleted the provisioning record for #{user_name}"
   end
 
+  defp humanize_action(%AuditLog{
+         action: "sso.connection.configure",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Saved #{org}'s SSO configuration"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.connection.test",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Tested #{org}'s SSO connection"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.connection.enable",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Enabled SSO login for #{org}"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.connection.disable",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Disabled SSO login for #{org}"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.connection.delete",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Removed #{org}'s SSO configuration"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.connection.rotation.start",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Saved a replacement client secret for #{org}'s SSO connection"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.connection.rotation.complete",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Switched #{org}'s SSO connection to the replacement client secret"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.identity.link",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Connected an account to #{org}'s SSO"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.identity.unlink",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Disconnected an account from #{org}'s SSO"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.login",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Authenticated to #{org} through SSO"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "sso.jit.configure",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Changed #{org}'s just-in-time membership settings"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "organization.tfa.configure",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "Changed #{org}'s two-factor authentication policy"
+  end
+
+  defp humanize_action(%AuditLog{
+         action: "organization.tfa.notification",
+         params: %{"organization" => %{"name" => org}}
+       }) do
+    "#{org} recorded a two-factor authentication notice"
+  end
+
   defp humanize_action(%AuditLog{action: "password.reset.init"}) do
     "Requested a password reset"
   end

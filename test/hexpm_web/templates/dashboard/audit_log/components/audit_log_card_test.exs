@@ -190,4 +190,39 @@ defmodule HexpmWeb.Dashboard.AuditLog.Components.AuditLogCardTest do
     assert html =~ "Invited jane@example.com to acme"
     assert html =~ "Accepted the invitation for jane@example.com to acme"
   end
+
+  test "describes SSO and organization 2FA changes" do
+    stub(Hexpm.Geo.Mock, :lookup_country, fn _ -> nil end)
+
+    expected = [
+      {"sso.connection.configure", "Saved acme's SSO configuration"},
+      {"sso.connection.test", "Tested acme's SSO connection"},
+      {"sso.connection.enable", "Enabled SSO login for acme"},
+      {"sso.connection.disable", "Disabled SSO login for acme"},
+      {"sso.connection.delete", "Removed acme's SSO configuration"},
+      {"sso.connection.rotation.start",
+       "Saved a replacement client secret for acme's SSO connection"},
+      {"sso.connection.rotation.complete",
+       "Switched acme's SSO connection to the replacement client secret"},
+      {"sso.identity.link", "Connected an account to acme's SSO"},
+      {"sso.identity.unlink", "Disconnected an account from acme's SSO"},
+      {"sso.login", "Authenticated to acme through SSO"},
+      {"sso.jit.configure", "Changed acme's just-in-time membership settings"},
+      {"organization.tfa.configure", "Changed acme's two-factor authentication policy"},
+      {"organization.tfa.notification", "acme recorded a two-factor authentication notice"}
+    ]
+
+    for {action, description} <- expected do
+      log = %AuditLog{
+        action: action,
+        remote_ip: nil,
+        params: %{"organization" => %{"name" => "acme"}},
+        inserted_at: ~U[2026-05-20 12:00:00Z]
+      }
+
+      html = render_component(&AuditLogCard.audit_log_card/1, audit_logs: [log])
+
+      assert html =~ Phoenix.HTML.html_escape(description) |> Phoenix.HTML.safe_to_string()
+    end
+  end
 end
