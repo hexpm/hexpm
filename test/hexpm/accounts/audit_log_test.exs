@@ -122,13 +122,14 @@ defmodule Hexpm.Accounts.AuditLogTest do
         remote_ip: "127.0.0.1"
       }
 
-      audit = AuditLog.build(audit_data, "password.reset.init", ["user@example.com"])
+      email = build(:email, primary: true)
+      audit = AuditLog.build(audit_data, "password.reset.init", [email])
       assert audit.organization_id == nil
       assert audit.action == "password.reset.init"
       assert audit.user_id == nil
       assert audit.user_agent == "user_agent"
       assert audit.remote_ip == "127.0.0.1"
-      assert audit.params == %{emails: ["user@example.com"]}
+      assert audit.params == %{sent_to: "primary"}
     end
 
     test "action password.reset.finish" do

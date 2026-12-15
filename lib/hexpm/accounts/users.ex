@@ -552,7 +552,7 @@ defmodule Hexpm.Accounts.Users do
           changeset = PasswordReset.changeset(build_assoc(user, :password_resets), email.email)
           Multi.insert(multi, {:reset, email.email}, changeset)
         end)
-        |> audit(audit_data, "password.reset.init", Enum.map(emails, & &1.email))
+        |> audit(audit_data, "password.reset.init", emails)
         |> Repo.transaction()
 
       for email <- emails do

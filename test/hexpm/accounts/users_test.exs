@@ -1018,7 +1018,7 @@ defmodule Hexpm.Accounts.UsersTest do
       assert [%{email: "user@other.com"}] = Repo.preload(user, :password_resets).password_resets
 
       audit = Repo.get_by!(AuditLog, action: "password.reset.init")
-      assert audit.params == %{"emails" => ["user@other.com"]}
+      assert audit.params == %{"sent_to" => "other"}
     end
 
     test "skip unverified and blocked addresses", %{user: user} do
@@ -1042,7 +1042,7 @@ defmodule Hexpm.Accounts.UsersTest do
       assert Repo.preload(user, :password_resets).password_resets == []
 
       audit = Repo.get_by!(AuditLog, action: "password.reset.init")
-      assert audit.params == %{"emails" => []}
+      assert audit.params == %{"sent_to" => "none"}
     end
 
     test "reset the password with the key sent to the other address", %{user: user} do
