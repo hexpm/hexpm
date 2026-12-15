@@ -144,7 +144,8 @@ defmodule Hexpm.EmailsTest do
 
       on_exit(fn -> :persistent_term.put(endpoint_key, endpoint_state) end)
 
-      email = Emails.password_reset_request(build(:user), %{key: "abc"})
+      email =
+        Emails.password_reset_request(build(:user), %{key: "abc", email: "user@example.com"})
 
       assert email.html_body =~ "http://localhost:5000/images/hex-full.png"
       assert email.html_body =~ "http://localhost:5000/password/new"
@@ -156,8 +157,8 @@ defmodule Hexpm.EmailsTest do
       emails = [
         package_published_email(),
         Emails.organization_invite(%Organization{name: "acme"}, build(:user)),
-        Emails.password_reset_request(build(:user), %{key: "abc"}),
-        Emails.security_password_reset(build(:user), %{key: "abc"}),
+        Emails.password_reset_request(build(:user), %{key: "abc", email: "user@example.com"}),
+        Emails.security_password_reset(build(:user), %{key: "abc", email: "user@example.com"}),
         Emails.typosquat_candidates([["foo", "phoo", 1]], 2)
       ]
 
@@ -169,7 +170,9 @@ defmodule Hexpm.EmailsTest do
 
   describe "security_password_reset/2" do
     test "matches the styled email design" do
-      email = Emails.security_password_reset(build(:user), %{key: "abc"})
+      email =
+        Emails.security_password_reset(build(:user), %{key: "abc", email: "user@example.com"})
+
       # HTML5 parsing closes paragraphs before pre elements, so check the source.
       refute email.html_body =~ ~r/<p\b[^>]*>(?:(?!<\/p\s*>).)*<pre\b/is
       document = LazyHTML.from_document(email.html_body)
@@ -1018,10 +1021,10 @@ defmodule Hexpm.EmailsTest do
     test "password reset mails link with the same instruction as other mails" do
       user = build(:user)
 
-      assert Emails.password_reset_request(user, %{key: "abc"}).text_body =~
+      assert Emails.password_reset_request(user, %{key: "abc", email: "user@example.com"}).text_body =~
                "You can choose a new password by following this link:\n\nhttp"
 
-      email = Emails.security_password_reset(user, %{key: "abc"})
+      email = Emails.security_password_reset(user, %{key: "abc", email: "user@example.com"})
       assert email.text_body =~ "Please set a new password by following this link:\n\nhttp"
       assert email.text_body =~ "reset by the Hex.pm team"
     end
@@ -1032,10 +1035,11 @@ defmodule Hexpm.EmailsTest do
 
     for email <- [
           Emails.verification(user, build(:email, verification_key: "abc")),
-          Emails.password_reset_request(user, %{key: "abc"}),
-          Emails.security_password_reset(user, %{key: "abc"}),
+          Emails.password_reset_request(user, %{key: "abc", email: "user@example.com"}),
+          Emails.security_password_reset(user, %{key: "abc", email: "user@example.com"}),
           Emails.account_deletion_request(user, %{key: "abc"}),
           Emails.password_changed(user),
+          Emails.email_domain_lapsed(user, [build(:email)], [%{build(:email) | user: user}]),
           package_published_email()
         ] do
       assert email.text_body =~ ~r/\A[A-Z]/
@@ -1093,8 +1097,8 @@ defmodule Hexpm.EmailsTest do
 
     test "helpers returning html render as html instead of escaped text" do
       emails = [
-        Emails.password_reset_request(build(:user), %{key: "abc"}),
-        Emails.security_password_reset(build(:user), %{key: "abc"})
+        Emails.password_reset_request(build(:user), %{key: "abc", email: "user@example.com"}),
+        Emails.security_password_reset(build(:user), %{key: "abc", email: "user@example.com"})
       ]
 
       for email <- emails do
@@ -1116,8 +1120,10 @@ defmodule Hexpm.EmailsTest do
       emails = [
         {Emails.verification(user, build(:email, verification_key: "abc")), "/email/verify?"},
         {Emails.organization_invitation(invitation), "/invites?"},
-        {Emails.password_reset_request(user, %{key: "abc"}), "/password/new?"},
-        {Emails.security_password_reset(user, %{key: "abc"}), "/password/new?"}
+        {Emails.password_reset_request(user, %{key: "abc", email: "user@example.com"}),
+         "/password/new?"},
+        {Emails.security_password_reset(user, %{key: "abc", email: "user@example.com"}),
+         "/password/new?"}
       ]
 
       for {email, path} <- emails do

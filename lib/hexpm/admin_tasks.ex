@@ -1816,13 +1816,15 @@ defmodule Hexpm.AdminTasks do
           Repo.update_all(Key.revoke_all(user), [])
         end
 
-        # Create password reset record
-        changeset = PasswordReset.changeset(Ecto.build_assoc(user, :password_resets), user)
-        reset = Repo.insert!(changeset)
+        for email <- Users.password_reset_emails(user) do
+          changeset =
+            PasswordReset.changeset(Ecto.build_assoc(user, :password_resets), email.email)
 
-        # Send security password reset email
-        Emails.security_password_reset(user, reset)
-        |> Mailer.deliver!()
+          reset = Repo.insert!(changeset)
+
+          Emails.security_password_reset(user, reset)
+          |> Mailer.deliver!()
+        end
       end)
 
       :ok

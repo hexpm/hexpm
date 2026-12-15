@@ -110,6 +110,7 @@ defmodule HexpmWeb.Dashboard.EmailController do
       container: "container page dashboard",
       create_changeset: create_changeset,
       emails: emails,
+      blocked_email_ids: EmailDomains.blocked_ids(emails),
       optional_email_types: optional_email_types,
       optional_email_preferences: optional_email_preferences
     )

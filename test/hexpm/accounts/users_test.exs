@@ -3,7 +3,7 @@ defmodule Hexpm.Accounts.UsersTest do
 
   import Swoosh.TestAssertions
 
-  alias Hexpm.Accounts.{AuditLog, OptionalEmails, User, Users, UserProviders}
+  alias Hexpm.Accounts.{AuditLog, Email, OptionalEmails, User, Users, UserProviders}
   alias Hexpm.Emails.OutboxEntry
   alias Hexpm.OAuth.{Token, Tokens}
   alias Hexpm.{UserSession, UserSessions}
@@ -989,6 +989,128 @@ defmodule Hexpm.Accounts.UsersTest do
       assert {:error, :invalid_request} = Users.delete_confirm(user, nil, audit: audit_data(user))
       assert Repo.get(User, user.id)
     end
+  end
+
+  describe "password resets when a domain lapsed" do
+    setup do
+      user =
+        insert(:user,
+          emails: [
+            build(:email, email: "user@lapsed.com", verified_at: ~U[2020-01-01 00:00:00.000000Z]),
+            build(:email,
+              email: "user@other.com",
+              primary: false,
+              public: false,
+              gravatar: false
+            )
+          ]
+        )
+
+      insert(:email_domain, host: "lapsed.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+
+      %{user: user}
+    end
+
+    test "go to the other verified addresses instead of the primary", %{user: user} do
+      :ok = Users.password_reset_init(user.username, audit: audit_data(user))
+
+      assert reset_recipients() == [[{user.username, "user@other.com"}]]
+      assert [%{email: "user@other.com"}] = Repo.preload(user, :password_resets).password_resets
+
+      audit = Repo.get_by!(AuditLog, action: "password.reset.init")
+      assert audit.params == %{"emails" => ["user@other.com"]}
+    end
+
+    test "skip unverified and blocked addresses", %{user: user} do
+      Repo.update_all(from(e in Email, where: e.email == "user@other.com"),
+        set: [verified: false, verified_at: nil]
+      )
+
+      insert(:email,
+        user: user,
+        email: "user@sub.lapsed.com",
+        primary: false,
+        public: false,
+        gravatar: false
+      )
+
+      insert(:email_domain, host: "sub.lapsed.com", registered_at: DateTime.utc_now())
+
+      :ok = Users.password_reset_init(user.username, audit: audit_data(user))
+
+      assert reset_recipients() == []
+      assert Repo.preload(user, :password_resets).password_resets == []
+
+      audit = Repo.get_by!(AuditLog, action: "password.reset.init")
+      assert audit.params == %{"emails" => []}
+    end
+
+    test "reset the password with the key sent to the other address", %{user: user} do
+      :ok = Users.password_reset_init(user.username, audit: audit_data(user))
+      key = password_reset_key()
+
+      assert :ok = finish_reset(user, key)
+    end
+
+    test "stop working when the domain lapses after the reset was sent" do
+      user = insert(:user, emails: [build(:email, email: "user@later.com")])
+      :ok = Users.password_reset_init(user.username, audit: audit_data(user))
+      key = password_reset_key()
+
+      insert(:email_domain, host: "later.com", lapsed_at: DateTime.add(DateTime.utc_now(), 60))
+
+      refute Users.can_reset_password?(user, key)
+      assert :error = finish_reset(user, key)
+    end
+
+    test "go to the primary again after it is verified again", %{user: user} do
+      primary = Enum.find(user.emails, & &1.primary)
+      Repo.update!(Email.verify(primary))
+
+      :ok = Users.password_reset_init(user.username, audit: audit_data(user))
+
+      assert reset_recipients() == [[{user.username, "user@lapsed.com"}]]
+    end
+
+    test "the blocked address can be verified again", %{user: user} do
+      assert :ok = Users.resend_verify_email(user, %{"email" => "user@lapsed.com"})
+      key = email_verification_key()
+
+      assert :ok = Users.verify_email(user.username, "user@lapsed.com", key)
+      user = Users.get_by_id(user.id, [:emails])
+      assert [%{email: "user@lapsed.com"}] = Users.password_reset_emails(user)
+    end
+
+    test "an address that isn't blocked can't be verified again", %{user: user} do
+      assert {:error, :already_verified} =
+               Users.resend_verify_email(user, %{"email" => "user@other.com"})
+    end
+
+    test "security resets from an administrator go to the other addresses too", %{user: user} do
+      assert :ok = Hexpm.AdminTasks.security_password_reset(user.username)
+
+      assert_received {:email, %Swoosh.Email{private: %{type: "security_password_reset"}} = email}
+      assert email.to == [{user.username, "user@other.com"}]
+    end
+  end
+
+  defp reset_recipients() do
+    receive do
+      {:email, %Swoosh.Email{private: %{type: "password_reset_request"}} = email} ->
+        [email.to | reset_recipients()]
+    after
+      0 -> []
+    end
+  end
+
+  defp finish_reset(user, key) do
+    Users.password_reset_finish(
+      user.username,
+      key,
+      %{"password" => "new_password_123", "password_confirmation" => "new_password_123"},
+      false,
+      audit: audit_data(user)
+    )
   end
 
   describe "update_password/4" do

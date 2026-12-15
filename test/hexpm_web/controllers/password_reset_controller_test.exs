@@ -1,6 +1,6 @@
 defmodule HexpmWeb.PasswordResetControllerTest do
   use HexpmWeb.ConnCase, async: true
-  alias Hexpm.Accounts.User
+  alias Hexpm.Accounts.{User, Users}
 
   setup do
     %{user: insert(:user)}
@@ -46,8 +46,8 @@ defmodule HexpmWeb.PasswordResetControllerTest do
       assert [_, _] = user.password_resets
 
       # both mailed keys reset the password
-      assert User.can_reset_password?(user, first_key)
-      assert User.can_reset_password?(user, second_key)
+      assert Users.can_reset_password?(user, first_key)
+      assert Users.can_reset_password?(user, second_key)
     end
 
     test "captha failed", c do

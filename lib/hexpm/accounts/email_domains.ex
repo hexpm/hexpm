@@ -11,6 +11,7 @@ defmodule Hexpm.Accounts.EmailDomains do
   use Hexpm.Context
 
   alias Hexpm.Accounts.EmailDomains.{RDAP, Resolver}
+  alias Hexpm.Emails.Outbox
 
   require EmailDomain
   require Logger
@@ -65,6 +66,46 @@ defmodule Hexpm.Accounts.EmailDomains do
 
       {:ok, counts}
     end
+  end
+
+  @doc """
+  The ids of the given addresses that are blocked.
+  """
+  def blocked_ids(emails) do
+    ids = Enum.map(emails, & &1.id)
+
+    from(email in EmailDomain.blocked_emails(), where: email.id in ^ids, select: email.id)
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  @doc """
+  Tells each owner of a blocked address, at their other verified addresses
+  that aren't blocked. Owners without one see it on the dashboard instead.
+  """
+  def notify_blocked(emails) do
+    emails
+    |> Repo.preload(user: :emails)
+    |> Enum.group_by(& &1.user_id)
+    |> Enum.each(fn {user_id, [%{user: user} | _] = blocked} ->
+      blocked_ids = blocked_ids(user.emails)
+
+      recipients =
+        for email <- user.emails,
+            Email.verified?(email),
+            not MapSet.member?(blocked_ids, email.id),
+            do: %{email | user: user}
+
+      if recipients != [] do
+        user
+        |> Emails.email_domain_lapsed(blocked, recipients)
+        |> Outbox.enqueue!(
+          category: "email_domain_lapsed",
+          group_key: "email-domain-lapsed:#{user_id}",
+          scope_key: "user:#{user_id}"
+        )
+      end
+    end)
   end
 
   @doc """
@@ -213,8 +254,24 @@ defmodule Hexpm.Accounts.EmailDomains do
   defp record(acc, _rows, nil), do: %{acc | failed: acc.failed + 1}
 
   defp record(acc, rows, changes) do
-    update(Enum.map(rows, & &1.id), changes)
+    if Keyword.has_key?(changes, :lapsed_at) or Keyword.has_key?(changes, :registered_at) do
+      hosts = Enum.map(rows, & &1.host)
+      before = blocked_on(hosts)
+      update(Enum.map(rows, & &1.id), changes)
+      hosts |> blocked_on() |> Map.drop(Map.keys(before)) |> Map.values() |> notify_blocked()
+    else
+      update(Enum.map(rows, & &1.id), changes)
+    end
+
     %{acc | checked: acc.checked + length(rows)}
+  end
+
+  defp blocked_on(hosts) do
+    from([email, domain: domain] in EmailDomain.blocked_emails(),
+      where: domain.host in ^hosts
+    )
+    |> Repo.all()
+    |> Map.new(&{&1.id, &1})
   end
 
   defp rdap_changes({:ok, info}, now) do

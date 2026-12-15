@@ -15,7 +15,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
   import HexpmWeb.Dashboard.Email.Components.DeleteEmailModal
   import HexpmWeb.ViewIcons, only: [icon: 3]
 
-  alias Hexpm.Accounts.Email
+  alias Hexpm.Accounts.{Email, EmailDomains}
 
   use Phoenix.VerifiedRoutes,
     endpoint: HexpmWeb.Endpoint,
@@ -23,6 +23,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
     statics: HexpmWeb.static_paths()
 
   attr :emails, :list, required: true
+  attr :blocked_email_ids, :any, required: true
   attr :create_changeset, :any, required: true
   attr :current_user, :map, required: true
 
@@ -56,7 +57,11 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
           </th>
         </:header>
         <:row :for={email <- @emails}>
-          <.email_row email={email} current_user={@current_user} />
+          <.email_row
+            email={email}
+            blocked={MapSet.member?(@blocked_email_ids, email.id)}
+            current_user={@current_user}
+          />
         </:row>
       </.table>
 
@@ -88,6 +93,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
   end
 
   attr :email, :map, required: true
+  attr :blocked, :boolean, required: true
   attr :current_user, :map, required: true
 
   defp email_row(assigns) do
@@ -101,6 +107,10 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
         <span class="text-base font-medium text-grey-800 dark:text-white break-all">
           {@email.email}
         </span>
+        <p :if={@blocked} class="mt-1 text-sm text-red-600 dark:text-red-400">
+          The domain {email_domain(@email)} expired or changed owners. This address
+          can't be used to reset your password until you verify it again.
+        </p>
       </td>
 
       <%!-- Status Column --%>
@@ -206,7 +216,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
           <% end %>
 
           <%!-- Resend Verification --%>
-          <%= unless Email.verified?(@email) do %>
+          <%= if @blocked or not Email.verified?(@email) do %>
             <.sudo_form
               current_user={@current_user}
               action={~p"/dashboard/email/resend"}
@@ -237,5 +247,10 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
       </td>
     </tr>
     """
+  end
+
+  defp email_domain(email) do
+    host = email.email |> String.split("@") |> List.last()
+    EmailDomains.registrable_domain(host) || host
   end
 end

@@ -486,7 +486,7 @@ defmodule Hexpm.Accounts.AuditLog do
     }
   end
 
-  defp extract_params("password.reset.init", nil), do: %{}
+  defp extract_params("password.reset.init", emails), do: %{emails: emails}
   defp extract_params("password.reset.finish", nil), do: %{}
   defp extract_params("password.update", nil), do: %{}
 

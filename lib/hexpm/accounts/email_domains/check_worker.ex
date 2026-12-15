@@ -31,7 +31,7 @@ defmodule Hexpm.Accounts.EmailDomains.CheckWorker do
       Logger.info(
         "[email_domains] Checked #{counts.checked} hosts, #{counts.failed} lookups failed, " <>
           "#{counts.deferred} deferred to the next run; " <>
-          "#{blocked.emails} primary addresses on #{blocked.hosts} hosts would be blocked"
+          "#{blocked.emails} primary addresses on #{blocked.hosts} hosts are blocked"
       )
 
       :ok

@@ -144,14 +144,6 @@ defmodule Hexpm.Accounts.User do
     |> update_change(:password, &Auth.gen_password/1)
   end
 
-  def can_reset_password?(user, key) do
-    primary_email = email(user, :primary)
-
-    Enum.any?(user.password_resets, fn reset ->
-      PasswordReset.can_reset?(reset, primary_email, key)
-    end)
-  end
-
   def set_role(user, params) do
     cast(user, params, ~w(role)a)
     |> validate_required(~w(role)a)
