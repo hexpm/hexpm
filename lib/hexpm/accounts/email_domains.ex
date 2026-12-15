@@ -162,7 +162,7 @@ defmodule Hexpm.Accounts.EmailDomains do
       fn {registrable, rows} -> {rows, dns_lookup(registrable)} end,
       max_concurrency: @dns_concurrency,
       ordered: false,
-      timeout: dns_timeout(),
+      timeout: @dns_timeout,
       on_timeout: :kill_task
     )
     |> Enum.reduce(%{checked: 0, failed: 0}, fn
@@ -230,5 +230,4 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   defp resolver(), do: Application.get_env(:hexpm, :email_domain_dns_resolver, Resolver)
-  defp dns_timeout(), do: Application.get_env(:hexpm, :email_domain_dns_timeout, @dns_timeout)
 end
