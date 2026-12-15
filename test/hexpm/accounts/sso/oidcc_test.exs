@@ -91,6 +91,28 @@ defmodule Hexpm.Accounts.SSO.OIDC.OidccTest do
              Oidcc.discover(@issuer)
   end
 
+  test "reports an issuer the discovery document can't parse as a mismatch", context do
+    # What Entra's common and organizations endpoints return
+    document =
+      Map.put(
+        context.discovery_document,
+        "issuer",
+        "https://login.microsoftonline.com/{tenantid}/v2.0"
+      )
+
+    expect_json_get(@issuer <> "/.well-known/openid-configuration", document)
+
+    assert {:error, %Error{stage: :discovery, code: :issuer_mismatch}} =
+             Oidcc.discover(@issuer)
+  end
+
+  test "doesn't report a configured issuer oidcc can't parse as a mismatch" do
+    assert {:error, %Error{stage: :discovery, code: code}} =
+             Oidcc.discover("https://login.microsoftonline.com/{tenant-id}/v2.0")
+
+    refute code == :issuer_mismatch
+  end
+
   test "rejects nonconforming issuer components before discovery" do
     assert {:error, %Error{stage: :url_validation, code: :query_not_allowed}} =
              Oidcc.discover(@issuer <> "?tenant=other")
