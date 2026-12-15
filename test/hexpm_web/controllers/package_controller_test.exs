@@ -787,7 +787,6 @@ defmodule HexpmWeb.PackageControllerTest do
       assert checked_download_scope(document) == ["package"]
 
       package_panel = download_panel_text(document, "#downloads-package")
-      assert package_panel =~ "All 3 versions"
 
       assert package_panel =~
                "yesterday 400 last 7 days 400 last 90 days 1 400 all time 1 400"

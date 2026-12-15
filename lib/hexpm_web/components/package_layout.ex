@@ -408,11 +408,8 @@ defmodule HexpmWeb.Components.PackageLayout do
 
                     <div
                       id="downloads-package"
-                      class="group-has-[.download-scope-release:checked]/downloads:hidden"
+                      class="mt-3 group-has-[.download-scope-release:checked]/downloads:hidden"
                     >
-                      <p class="mt-3 mb-2 text-xs font-semibold text-grey-700 dark:text-grey-100">
-                        All {@versions_count} {pluralize(@versions_count, "version", "versions")}
-                      </p>
                       <.download_stats
                         chart_id={"pkg-chart-#{@package.id}"}
                         chart_label="Downloads of all versions over the last 30 days"
