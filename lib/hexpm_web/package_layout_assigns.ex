@@ -30,8 +30,6 @@ defmodule HexpmWeb.PackageLayoutAssigns do
     * `:releases` — preloaded list of releases (avoids an extra DB query)
     * `:current_release` — override the default current release (used by
       version-pinned routes like `/packages/:name/:version`)
-    * `:graph_release` — release to scope the downloads chart to; when
-      `nil` the chart shows package-wide downloads
     * `:docs_html_url` — override the computed docs URL when the page
       has special docs link logic (e.g. the package show page)
     * `:sidebar?` — load download and chart data for the package sidebar;
@@ -45,7 +43,6 @@ defmodule HexpmWeb.PackageLayoutAssigns do
     current_user = conn_or_socket.assigns.current_user
     releases = opts[:releases] || Releases.all(package)
     current_release = resolve_current_release(opts[:current_release], releases)
-    graph_release = opts[:graph_release]
     sidebar? = Keyword.get(opts, :sidebar?, true)
     dependants_count? = Keyword.get(opts, :dependants_count?, true)
     doc_kinds? = Keyword.get(opts, :doc_kinds?, true)
@@ -86,8 +83,11 @@ defmodule HexpmWeb.PackageLayoutAssigns do
       owners: owners,
       settings_access: settings_access(package, current_user, owners),
       downloads: if(sidebar?, do: Downloads.package(package), else: %{}),
-      daily_graph: if(sidebar?, do: daily_graph(graph_release || package), else: []),
-      graph_release: graph_release,
+      daily_graph: if(sidebar?, do: daily_graph(package), else: []),
+      release_downloads:
+        if(sidebar? && current_release, do: Downloads.release(current_release), else: %{}),
+      release_daily_graph:
+        if(sidebar? && current_release, do: daily_graph(current_release), else: []),
       docs_html_url: docs_html_url,
       dependants_count:
         if dependants_count? do
@@ -129,7 +129,7 @@ defmodule HexpmWeb.PackageLayoutAssigns do
   defp resolve_current_release(nil, releases) do
     case Release.latest_version(releases, only_stable: true, unstable_fallback: true) do
       nil -> nil
-      release -> Releases.preload(release, [:requirements, :downloads, :publisher])
+      release -> Releases.preload(release, [:requirements, :publisher])
     end
     |> Releases.mark_vulnerable_one()
   end

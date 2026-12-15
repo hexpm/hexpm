@@ -20,6 +20,8 @@ defmodule HexpmWeb.PackageLayoutAssignsTest do
     assert assigns[:owners] == []
     assert assigns[:downloads] == %{}
     assert assigns[:daily_graph] == []
+    assert assigns[:release_downloads] == %{}
+    assert assigns[:release_daily_graph] == []
     assert assigns[:dependants_count] == nil
   end
 end

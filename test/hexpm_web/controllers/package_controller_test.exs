@@ -759,6 +759,82 @@ defmodule HexpmWeb.PackageControllerTest do
     end
   end
 
+  describe "downloads card" do
+    setup %{package1: package1} do
+      releases = Releases.all(package1)
+      release1 = Enum.find(releases, &(to_string(&1.version) == "0.0.1"))
+      release2 = Enum.find(releases, &(to_string(&1.version) == "0.0.2"))
+      yesterday = Hexpm.Utils.utc_yesterday()
+
+      insert(:download, package: package1, release: release1, downloads: 300, day: yesterday)
+      insert(:download, package: package1, release: release2, downloads: 100, day: yesterday)
+
+      insert(:download,
+        package: package1,
+        release: release2,
+        downloads: 1_000,
+        day: Date.add(yesterday, -60)
+      )
+
+      :ok = Repo.refresh_view(Hexpm.Repository.PackageDownload)
+      :ok = Repo.refresh_view(Hexpm.Repository.ReleaseDownloadBreakdown)
+      :ok
+    end
+
+    test "shows all versions on the package page", %{package1: package1} do
+      document = get(build_conn(), "/packages/#{package1.name}") |> html_response(200)
+
+      assert checked_download_scope(document) == ["package"]
+
+      package_panel = download_panel_text(document, "#downloads-package")
+      assert package_panel =~ "All 3 versions"
+
+      assert package_panel =~
+               "yesterday 400 last 7 days 400 last 90 days 1 400 all time 1 400"
+
+      refute package_panel =~ "of all versions"
+
+      assert download_panel_text(document, "#downloads-release") =~
+               "yesterday 100 25% of all versions last 7 days 100 25% of all versions " <>
+                 "last 90 days 1 100 78% of all versions all time 1 100 78% of all versions"
+
+      assert document
+             |> LazyHTML.from_document()
+             |> LazyHTML.query("[role=radiogroup]")
+             |> LazyHTML.text() =~ "latest"
+    end
+
+    test "shows the version on a version page", %{package1: package1} do
+      document = get(build_conn(), "/packages/#{package1.name}/0.0.1") |> html_response(200)
+
+      assert checked_download_scope(document) == ["release"]
+
+      assert download_panel_text(document, "#downloads-release") =~
+               "yesterday 300 75% of all versions"
+
+      refute document
+             |> LazyHTML.from_document()
+             |> LazyHTML.query("[role=radiogroup]")
+             |> LazyHTML.text() =~ "latest"
+    end
+
+    defp checked_download_scope(document) do
+      document
+      |> LazyHTML.from_document()
+      |> LazyHTML.query(~s(input[name="downloads-scope"][checked]))
+      |> LazyHTML.attribute("value")
+    end
+
+    defp download_panel_text(document, selector) do
+      document
+      |> LazyHTML.from_document()
+      |> LazyHTML.query(selector)
+      |> LazyHTML.text()
+      |> String.split()
+      |> Enum.join(" ")
+    end
+  end
+
   describe "Documentation files nav" do
     test "shows only the kinds the release actually has" do
       package =
