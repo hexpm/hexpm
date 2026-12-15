@@ -56,6 +56,21 @@ defmodule HexpmWeb.TFARecoveryControllerTest do
                        %{method: "recovery_code", reason: "invalid_code", user_id: ^user_id}}
     end
 
+    test "continues to an organization's SSO login with a page instead of a redirect", c do
+      conn =
+        build_conn()
+        |> init_test_session(%{})
+        |> put_session("tfa_user_id", %{
+          "uid" => c.user.id,
+          "return" => "/sso/org/acme",
+          "at" => NaiveDateTime.to_iso8601(NaiveDateTime.utc_now())
+        })
+        |> post("/tfa/recovery", %{"code" => "1234-1234-1234-1234"})
+
+      assert html_response(conn, 200) =~ ~s(href="/sso/org/acme")
+      assert get_resp_header(conn, "refresh") == ["0;url=/sso/org/acme"]
+    end
+
     test "with valid code", c do
       conn =
         build_conn()

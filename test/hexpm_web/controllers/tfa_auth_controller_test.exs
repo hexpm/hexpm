@@ -64,6 +64,23 @@ defmodule HexpmWeb.TFAAuthControllerTest do
                        %{method: "tfa", reason: "invalid_code", user_id: ^user_id, path: "/tfa"}}
     end
 
+    test "continues to an organization's SSO login with a page instead of a redirect", c do
+      token = Hexpm.Accounts.TFA.time_based_token(hd(c.user.tfa.apps).secret)
+
+      conn =
+        build_conn()
+        |> init_test_session(%{})
+        |> put_session("tfa_user_id", %{
+          "uid" => c.user.id,
+          "return" => "/sso/org/acme",
+          "at" => NaiveDateTime.to_iso8601(NaiveDateTime.utc_now())
+        })
+        |> post("/tfa", %{"code" => token})
+
+      assert html_response(conn, 200) =~ ~s(href="/sso/org/acme")
+      assert get_resp_header(conn, "refresh") == ["0;url=/sso/org/acme"]
+    end
+
     test "with valid token", c do
       token = Hexpm.Accounts.TFA.time_based_token(hd(c.user.tfa.apps).secret)
 

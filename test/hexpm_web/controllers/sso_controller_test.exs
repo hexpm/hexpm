@@ -710,7 +710,7 @@ defmodule HexpmWeb.SSOControllerTest do
       token = Hexpm.Accounts.TFA.time_based_token(hd(member.tfa.apps).secret)
       conn = conn |> recycle() |> post("/tfa", %{code: token})
 
-      assert redirected_to(conn) == "/sso/org/#{context.organization.name}"
+      assert get_resp_header(conn, "refresh") == ["0;url=/sso/org/#{context.organization.name}"]
       assert get_session(conn, "session_token")
 
       # The SSO step that follows never prompts for TOTP again and never

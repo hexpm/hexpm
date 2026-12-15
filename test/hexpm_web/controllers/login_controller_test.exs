@@ -28,6 +28,21 @@ defmodule HexpmWeb.LoginControllerTest do
     refute html =~ ~s(href="/auth/github?)
   end
 
+  # Chrome applies form-action to every redirect after the form, so a redirect
+  # to the SSO login URL, which redirects to the provider, would be blocked.
+  test "continues to an organization's SSO login with a page instead of a redirect", c do
+    conn =
+      post(build_conn(), "/login", %{
+        username: c.user.username,
+        password: "password",
+        return: "/sso/org/acme"
+      })
+
+    assert html_response(conn, 200) =~ ~s(href="/sso/org/acme")
+    assert get_resp_header(conn, "refresh") == ["0;url=/sso/org/acme"]
+    assert get_session(conn, "session_token")
+  end
+
   test "show redirects a signed-in user without a pending SSO link", c do
     conn = build_conn() |> test_login(c.user) |> get("/login")
 

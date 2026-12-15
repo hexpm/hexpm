@@ -15,7 +15,7 @@ defmodule HexpmWeb.TFARecoveryController do
       |> delete_session("tfa_user_id")
       |> start_session_internal(updated_user)
       |> HexpmWeb.Plugs.Sudo.set_sudo_authenticated()
-      |> redirect(to: safe_return_path(session["return"]) || ~p"/users/#{updated_user}")
+      |> redirect_after_login(safe_return_path(session["return"]) || ~p"/users/#{updated_user}")
     else
       _ ->
         Hexpm.SecurityLog.auth_failure(conn, :recovery_code, :invalid_code, user_id: uid)
