@@ -131,6 +131,10 @@ defmodule HexpmWeb.PackageController do
       total_count = Enum.count(releases)
       page = Hexpm.Utils.safe_page(page_param, total_count, per_page)
       current_release = current_release(releases)
+      releases_downloads = Downloads.releases_views(releases, ["week", "recent"])
+
+      last_download_day =
+        Hexpm.Cache.fetch(:last_download_day, &Downloads.last_day/0, 3600) || Date.utc_today()
 
       # The versions table marks every vulnerable row, but only the page being
       # shown, not all of a package's releases.
@@ -150,6 +154,13 @@ defmodule HexpmWeb.PackageController do
           page: page,
           per_page: per_page,
           releases_total_count: total_count,
+          releases_downloads: releases_downloads,
+          release_advisories:
+            paginated_releases
+            |> Enum.filter(& &1.vulnerable?)
+            |> Advisories.summaries_for_releases(3),
+          version_adoption:
+            Downloads.version_adoption(package, releases, releases_downloads, last_download_day),
           can_retire?: can_retire?(package, conn.assigns.current_user)
         ] ++
           PackageLayoutAssigns.for_package(conn, package,

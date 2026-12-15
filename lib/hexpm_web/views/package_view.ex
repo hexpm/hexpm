@@ -3,6 +3,7 @@ defmodule HexpmWeb.PackageView do
 
   import HexpmWeb.Components.Badge
   import HexpmWeb.Components.PackageLayout
+  import HexpmWeb.Components.VersionAdoption
 
   def show_sort_info(nil), do: show_sort_info(:name)
   def show_sort_info(:name), do: "Sort: Name"
@@ -343,6 +344,12 @@ defmodule HexpmWeb.PackageView do
     </p>
     """
   end
+
+  def share_percent(_downloads, 0), do: percent(0)
+  def share_percent(downloads, total), do: percent(downloads / total)
+
+  def share_width(_downloads, 0), do: 0
+  def share_width(downloads, total), do: Float.round(downloads / total * 100, 1)
 
   defp description_html(nil), do: nil
 

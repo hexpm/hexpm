@@ -48,6 +48,16 @@ defmodule Hexpm.Security.Advisory do
     |> unique_constraint(:id, name: "security_advisories_pkey")
   end
 
+  def for_releases(release_ids) do
+    from(a in __MODULE__,
+      join: ar in "security_advisory_affected_releases",
+      on: ar.advisory_id == a.id,
+      where: ar.release_id in ^release_ids and is_nil(a.withdrawn_at),
+      order_by: [desc_nulls_last: a.cvss_score, desc: a.published_at],
+      select: {ar.release_id, a}
+    )
+  end
+
   def all(subject)
 
   def all(%Package{} = package) do
