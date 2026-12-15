@@ -233,6 +233,8 @@ defmodule Hexpm.TarballLimits do
     end
   end
 
+  # erl_tar can't extract a file over a read-only file with the same path,
+  # see https://github.com/erlang/otp/pull/12426.
   defp track_read_only(%{read_only: nil} = state, _type, _segments, _mode, _name), do: state
 
   defp track_read_only(state, :regular, segments, mode, name) do
