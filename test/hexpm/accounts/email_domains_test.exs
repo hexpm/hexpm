@@ -3,6 +3,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
 
   alias Hexpm.Accounts.{Email, EmailDomain, EmailDomains}
   alias Hexpm.Accounts.EmailDomains.CheckWorker
+  alias Hexpm.CronMonitor.SentryMock
 
   @bootstrap_url "https://data.iana.org/rdap/dns.json"
   @com "https://rdap.verisign.com/com/v1/"
@@ -410,6 +411,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
     test "checks the domains" do
       insert_user("user@example.com")
       stub_rdap(%{"example.com" => {404, ""}})
+      expect_monitor(:ok)
 
       {result, log} =
         ExUnit.CaptureLog.with_log(fn -> CheckWorker.perform(%Oban.Job{}) end)
@@ -424,7 +426,36 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
         {:error, %Mint.TransportError{reason: :timeout}}
       end)
 
+      expect_monitor(:error)
+
       assert {:error, %Mint.TransportError{}} = CheckWorker.perform(%Oban.Job{})
+    end
+
+    defp expect_monitor(status) do
+      app_env(:hexpm, :sentry_impl, SentryMock)
+
+      expect(SentryMock, :capture_check_in, fn opts ->
+        assert opts[:status] == :in_progress
+        assert opts[:monitor_slug] == "hexpm-email-domains"
+
+        assert opts[:monitor_config] == [
+                 schedule: [type: :crontab, value: "30 3 * * *"],
+                 checkin_margin: 5,
+                 timezone: "Etc/UTC"
+               ]
+
+        {:ok, "check-in-id"}
+      end)
+
+      expect(SentryMock, :capture_check_in, fn opts ->
+        assert opts == [
+                 check_in_id: "check-in-id",
+                 status: status,
+                 monitor_slug: "hexpm-email-domains"
+               ]
+
+        :ignored
+      end)
     end
   end
 

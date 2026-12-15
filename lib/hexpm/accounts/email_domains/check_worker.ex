@@ -5,8 +5,12 @@ defmodule Hexpm.Accounts.EmailDomains.CheckWorker do
     unique: [period: :infinity, states: :incomplete]
 
   alias Hexpm.Accounts.EmailDomains
+  alias Hexpm.CronMonitor
 
   require Logger
+
+  @monitor_slug "hexpm-email-domains"
+  @monitor_schedule "30 3 * * *"
 
   @impl Oban.Worker
   def timeout(_job), do: :timer.minutes(60)
@@ -14,7 +18,7 @@ defmodule Hexpm.Accounts.EmailDomains.CheckWorker do
   @impl Oban.Worker
   def perform(%Oban.Job{}) do
     if Hexpm.Repo.write_mode?() do
-      check()
+      CronMonitor.run(@monitor_slug, @monitor_schedule, &check/0)
     else
       :ok
     end
