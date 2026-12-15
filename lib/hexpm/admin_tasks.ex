@@ -1803,7 +1803,7 @@ defmodule Hexpm.AdminTasks do
   defp reset_password_for_security(username_or_email, disable_password, revoke_all_access) do
     with {:ok, user} <- find_user(username_or_email),
          :ok <- check_not_organization(user),
-         :ok <- check_reset_address(user) do
+         {:ok, emails} <- reset_emails(user) do
       {:ok, resets} =
         Repo.transaction(fn ->
           # Disable password if requested
@@ -1822,7 +1822,7 @@ defmodule Hexpm.AdminTasks do
             Repo.update_all(Key.revoke_all(user), [])
           end
 
-          for email <- Users.password_reset_emails(user) do
+          for email <- emails do
             PasswordReset.changeset(Ecto.build_assoc(user, :password_resets), email.email)
             |> Repo.insert!()
           end
@@ -1837,11 +1837,10 @@ defmodule Hexpm.AdminTasks do
     end
   end
 
-  defp check_reset_address(user) do
-    if Users.password_reset_emails(user) == [] do
-      {:error, :no_reset_address}
-    else
-      :ok
+  defp reset_emails(user) do
+    case Users.password_reset_emails(user) do
+      [] -> {:error, :no_reset_address}
+      emails -> {:ok, emails}
     end
   end
 
