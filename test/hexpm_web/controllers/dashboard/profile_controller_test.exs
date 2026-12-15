@@ -138,7 +138,7 @@ defmodule HexpmWeb.Dashboard.ProfileControllerTest do
   end
 
   test "sends a user with an unverified primary email to the email page" do
-    user = insert(:user, emails: [build(:email, verified: false)])
+    user = insert(:user, emails: [build(:email, verified_at: nil)])
 
     conn =
       build_conn()
@@ -152,7 +152,7 @@ defmodule HexpmWeb.Dashboard.ProfileControllerTest do
   end
 
   test "does not update the profile of a user with an unverified primary email" do
-    user = insert(:user, emails: [build(:email, verified: false)])
+    user = insert(:user, emails: [build(:email, verified_at: nil)])
 
     conn =
       build_conn()
@@ -184,7 +184,7 @@ defmodule HexpmWeb.Dashboard.ProfileControllerTest do
     user = add_email(c.user, "new@mail.com")
     email = Enum.find(user.emails, &(&1.email == "new@mail.com"))
 
-    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    Ecto.Changeset.change(email, %{verified_at: DateTime.utc_now()})
     |> Hexpm.Repo.update!()
 
     conn =
@@ -205,7 +205,7 @@ defmodule HexpmWeb.Dashboard.ProfileControllerTest do
     original_email = hd(c.user.emails)
     email = Enum.find(user.emails, &(&1.email == "gravatar@mail.com"))
 
-    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    Ecto.Changeset.change(email, %{verified_at: DateTime.utc_now()})
     |> Hexpm.Repo.update!()
 
     conn =

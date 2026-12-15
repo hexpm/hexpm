@@ -682,7 +682,7 @@ defmodule HexpmWeb.Dashboard.OrganizationControllerTest do
     } do
       mock_customer(organization)
       insert(:organization_user, organization: organization, user: user, role: "admin")
-      unverified = insert(:user, emails: [build(:email, verified: false)])
+      unverified = insert(:user, emails: [build(:email, verified_at: nil)])
 
       conn =
         build_conn()

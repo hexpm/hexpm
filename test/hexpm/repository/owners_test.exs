@@ -46,7 +46,7 @@ defmodule Hexpm.Repository.OwnersTest do
     end
 
     test "refuses a user whose primary email is unverified", %{owner: owner, package: package} do
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
 
       assert {:error, :unverified_primary_email} =
                Owners.add(package, user, %{}, audit: audit_data(owner))
@@ -58,7 +58,7 @@ defmodule Hexpm.Repository.OwnersTest do
       owner: owner,
       package: package
     } do
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
 
       assert {:error, :unverified_primary_email} =
                Owners.add(package, user, %{"transfer" => true}, audit: audit_data(owner))
@@ -74,7 +74,7 @@ defmodule Hexpm.Repository.OwnersTest do
       user =
         insert(:user,
           emails: [
-            build(:email, verified: false),
+            build(:email, verified_at: nil),
             build(:email, primary: false, public: false, gravatar: false)
           ]
         )

@@ -542,7 +542,7 @@ defmodule HexpmWeb.AuthControllerTest do
 
       # Email should be verified
       user_email = hd(user.emails)
-      assert user_email.verified
+      assert Hexpm.Accounts.Email.verified?(user_email)
 
       # Provider should be linked
       user_provider = UserProviders.get_by_provider("github", "12345")
@@ -575,7 +575,7 @@ defmodule HexpmWeb.AuthControllerTest do
 
       user = Users.get(chosen_username, [:emails])
       [user_email] = user.emails
-      refute user_email.verified
+      refute Hexpm.Accounts.Email.verified?(user_email)
       refute Users.get_email(email)
 
       assert_email_sent(fn sent ->

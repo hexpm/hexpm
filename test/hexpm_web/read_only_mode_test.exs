@@ -128,7 +128,7 @@ defmodule HexpmWeb.ReadOnlyModeTest do
 
     email =
       build(:email,
-        verified: false,
+        verified_at: nil,
         verification_key: key,
         verification_key_hash: :crypto.hash(:sha256, key),
         verification_expiry: DateTime.utc_now()
@@ -145,7 +145,10 @@ defmodule HexpmWeb.ReadOnlyModeTest do
       })
 
     assert response(conn, 503) =~ "temporarily read-only for maintenance"
-    refute hd(Hexpm.Accounts.Users.get(user.username, [:emails]).emails).verified
+
+    refute Hexpm.Accounts.Email.verified?(
+             hd(Hexpm.Accounts.Users.get(user.username, [:emails]).emails)
+           )
   end
 
   test "Hexpm.Repo.insert_all is gated by read-only mode" do

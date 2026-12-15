@@ -16,7 +16,7 @@ defmodule Hexpm.Accounts.UsersTest do
     end
 
     test "skips unverified and non-primary addresses" do
-      insert(:user, emails: [build(:email, verified: false)])
+      insert(:user, emails: [build(:email, verified_at: nil)])
       insert(:user, emails: [build(:email, primary: false)])
 
       assert Users.all_notifiable_emails() == []
@@ -72,7 +72,7 @@ defmodule Hexpm.Accounts.UsersTest do
 
       assert [user_email] = user.emails
       assert user_email.email == email
-      assert user_email.verified
+      assert Hexpm.Accounts.Email.verified?(user_email)
       assert user_email.primary
       assert user_email.public
       assert user.optional_emails == OptionalEmails.default_preferences()
@@ -326,7 +326,7 @@ defmodule Hexpm.Accounts.UsersTest do
     end
 
     test "looks up by verified email" do
-      user = insert(:user, emails: [build(:email, verified: true, public: true)])
+      user = insert(:user, emails: [build(:email, public: true)])
       [email] = user.emails
 
       assert Users.get(email.email).id == user.id
@@ -334,7 +334,7 @@ defmodule Hexpm.Accounts.UsersTest do
     end
 
     test "email lookup is case-insensitive" do
-      user = insert(:user, emails: [build(:email, verified: true, public: true)])
+      user = insert(:user, emails: [build(:email, public: true)])
       [email] = user.emails
 
       assert Users.get(String.upcase(email.email)).id == user.id
@@ -342,7 +342,7 @@ defmodule Hexpm.Accounts.UsersTest do
     end
 
     test "ignores unverified emails" do
-      user = insert(:user, emails: [build(:email, verified: false, public: true)])
+      user = insert(:user, emails: [build(:email, verified_at: nil, public: true)])
       [email] = user.emails
 
       refute Users.get(email.email)
@@ -350,7 +350,7 @@ defmodule Hexpm.Accounts.UsersTest do
     end
 
     test "public_get/2 ignores non-public emails, get/2 does not" do
-      user = insert(:user, emails: [build(:email, verified: true, public: false)])
+      user = insert(:user, emails: [build(:email, public: false)])
       [email] = user.emails
 
       assert Users.get(email.email).id == user.id
@@ -365,7 +365,7 @@ defmodule Hexpm.Accounts.UsersTest do
     end
 
     test "preloads are applied for both lookup paths" do
-      user = insert(:user, emails: [build(:email, verified: true, public: true)])
+      user = insert(:user, emails: [build(:email, public: true)])
       [email] = user.emails
 
       assert %Ecto.Association.NotLoaded{} = Users.get(user.username).emails
@@ -929,9 +929,7 @@ defmodule Hexpm.Accounts.UsersTest do
       {:ok, user} = Users.add_email(user, %{email: "new@example.com"}, audit: audit_data(user))
       new_email = Enum.find(user.emails, &(&1.email == "new@example.com"))
 
-      Repo.update!(
-        Ecto.Changeset.change(new_email, verified: true, verified_at: DateTime.utc_now())
-      )
+      Repo.update!(Ecto.Changeset.change(new_email, verified_at: DateTime.utc_now()))
 
       user = Users.get_by_id(user.id, [:emails])
       :ok = Users.primary_email(user, %{"email" => "new@example.com"}, audit: audit_data(user))
@@ -1023,7 +1021,7 @@ defmodule Hexpm.Accounts.UsersTest do
 
     test "skip unverified and blocked addresses", %{user: user} do
       Repo.update_all(from(e in Email, where: e.email == "user@other.com"),
-        set: [verified: false, verified_at: nil]
+        set: [verified_at: nil]
       )
 
       insert(:email,

@@ -295,7 +295,7 @@ defmodule Hexpm.Accounts.OrganizationInvitationsTest do
       organization: organization,
       admin: admin
     } do
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
 
       assert {:error, :unverified_primary_email} = invite_user(organization, admin, user)
       assert OrganizationInvitations.all_pending(organization) == []
@@ -308,7 +308,7 @@ defmodule Hexpm.Accounts.OrganizationInvitationsTest do
       user =
         insert(:user,
           emails: [
-            build(:email, verified: false),
+            build(:email, verified_at: nil),
             build(:email, primary: false, public: false, gravatar: false)
           ]
         )

@@ -537,7 +537,7 @@ defmodule Hexpm.Accounts.Users do
   # account that has never verified it, the one a new account signs up with, can
   # be verified without logging in as its owner.
   defp check_verifier(%User{id: id}, _email, %User{id: id}), do: :ok
-  defp check_verifier(_user, %Email{primary: true, verified: false}, _current_user), do: :ok
+  defp check_verifier(_user, %Email{primary: true, verified_at: nil}, _current_user), do: :ok
   defp check_verifier(_user, _email, _current_user), do: {:error, :login_required}
 
   def password_reset_init(name, audit: audit_data) do

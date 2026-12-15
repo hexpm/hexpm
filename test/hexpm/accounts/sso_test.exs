@@ -1424,7 +1424,7 @@ defmodule Hexpm.Accounts.SSOTest do
       # `verified` half is dropped.
       Repo.update_all(
         from(email in Hexpm.Accounts.Email, where: email.user_id == ^context.member.id),
-        set: [verified: false, verified_at: nil]
+        set: [verified_at: nil]
       )
 
       assert {:ok, %Identity{}} =
@@ -1575,7 +1575,6 @@ defmodule Hexpm.Accounts.SSOTest do
         user: context.member,
         email: "second@example.com",
         primary: false,
-        verified: true,
         public: false,
         gravatar: false
       )

@@ -267,7 +267,7 @@ defmodule HexpmWeb.API.OwnerControllerTest do
     end
 
     test "cannot add owner whose primary email is unverified", %{user1: user1, package: package} do
-      unverified = insert(:user, emails: [build(:email, verified: false)])
+      unverified = insert(:user, emails: [build(:email, verified_at: nil)])
 
       result =
         build_conn()
@@ -286,7 +286,7 @@ defmodule HexpmWeb.API.OwnerControllerTest do
       user1: user1,
       package: package
     } do
-      unverified = insert(:user, emails: [build(:email, verified: false)])
+      unverified = insert(:user, emails: [build(:email, verified_at: nil)])
 
       build_conn()
       |> put_req_header("authorization", key_for(user1))

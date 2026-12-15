@@ -212,7 +212,7 @@ defmodule HexpmWeb.Dashboard.DeleteAccountControllerTest do
       # user_with_tfa: TFA-enabled factory user; extra unverified secondary email
       user =
         insert(:user_with_tfa,
-          emails: [build(:email), build(:email, primary: false, public: false, verified: false)]
+          emails: [build(:email), build(:email, primary: false, public: false, verified_at: nil)]
         )
 
       other_owner = insert(:user)

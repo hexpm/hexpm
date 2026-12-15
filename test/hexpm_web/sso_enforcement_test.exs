@@ -14,8 +14,8 @@ defmodule HexpmWeb.SSOEnforcementTest do
     package = insert(:package, repository_id: repository.id)
     insert(:release, package: package, version: "1.0.0")
 
-    admin = insert(:user, emails: [build(:email, verified: true, primary: true)])
-    member = insert(:user, emails: [build(:email, verified: true, primary: true)])
+    admin = insert(:user, emails: [build(:email, primary: true)])
+    member = insert(:user, emails: [build(:email, primary: true)])
     insert(:organization_user, organization: organization, user: admin, role: "admin")
     insert(:organization_user, organization: organization, user: member, role: "write")
 
@@ -868,7 +868,7 @@ defmodule HexpmWeb.SSOEnforcementTest do
       require_sso(context)
       admin = enable_tfa(context.admin)
       token = oauth_token(admin, ["api:write"])
-      other = insert(:user, emails: [build(:email, verified: true, primary: true)])
+      other = insert(:user, emails: [build(:email, primary: true)])
 
       conn =
         build_conn()

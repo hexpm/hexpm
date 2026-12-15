@@ -81,7 +81,7 @@ defmodule HexpmWeb.PackageOwnerLive.AddOwnerTest do
     insert(:user,
       username: "unverified_user",
       full_name: "Unverified Person",
-      emails: [build(:email, verified: false)]
+      emails: [build(:email, verified_at: nil)]
     )
 
     {:ok, view, _html} = live_isolated(conn, AddOwner, session: session)

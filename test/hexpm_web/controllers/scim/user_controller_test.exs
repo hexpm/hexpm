@@ -65,7 +65,7 @@ defmodule HexpmWeb.SCIM.UserControllerTest do
     user = insert(:user)
 
     unverified =
-      insert(:email, user: user, verified: false, primary: false, public: false, gravatar: false)
+      insert(:email, user: user, verified_at: nil, primary: false, public: false, gravatar: false)
 
     {:ok, invitation} =
       OrganizationInvitations.invite_user(

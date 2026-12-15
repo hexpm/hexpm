@@ -49,7 +49,8 @@ defmodule HexpmWeb.UserControllerTest do
   end
 
   test "returns 404 for a user whose primary email is unverified" do
-    user = insert(:user, full_name: "Unverified Person", emails: [build(:email, verified: false)])
+    user =
+      insert(:user, full_name: "Unverified Person", emails: [build(:email, verified_at: nil)])
 
     conn = get(build_conn(), "/users/#{user.username}")
     assert response(conn, 404)
@@ -214,7 +215,7 @@ defmodule HexpmWeb.UserControllerTest do
 
     test "leaves out members whose own profile isn't public" do
       organization = insert(:organization)
-      unverified = insert(:user, emails: [build(:email, verified: false)])
+      unverified = insert(:user, emails: [build(:email, verified_at: nil)])
       deactivated = insert(:user, deactivated_at: DateTime.utc_now())
       insert(:organization_user, organization: organization, user: unverified, public: true)
       insert(:organization_user, organization: organization, user: deactivated, public: true)

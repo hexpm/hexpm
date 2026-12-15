@@ -185,7 +185,7 @@ defmodule HexpmWeb.LoginControllerTest do
   end
 
   test "log in with unconfirmed email", c do
-    Ecto.Changeset.change(hd(c.user.emails), verified: false, verified_at: nil)
+    Ecto.Changeset.change(hd(c.user.emails), verified_at: nil)
     |> Hexpm.Repo.update!()
 
     conn = post(build_conn(), "/login", %{username: c.user.username, password: "password"})

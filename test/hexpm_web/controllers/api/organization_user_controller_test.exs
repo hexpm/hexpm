@@ -151,7 +151,7 @@ defmodule HexpmWeb.API.OrganizationUserControllerTest do
       organization: organization
     } do
       insert(:organization_user, organization: organization, user: user1, role: "admin")
-      unverified = insert(:user, emails: [build(:email, verified: false)])
+      unverified = insert(:user, emails: [build(:email, verified_at: nil)])
       params = %{"name" => unverified.username, "role" => "read"}
 
       conn =
