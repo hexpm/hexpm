@@ -15,6 +15,13 @@ defmodule Hexpm.Repository.ReleaseDownloadBreakdown do
     from(rd in ReleaseDownloadBreakdown, where: rd.release_id == ^release.id and rd.view == "all")
   end
 
+  def views(release) do
+    from(rd in ReleaseDownloadBreakdown,
+      where: rd.release_id == ^release.id,
+      select: {rd.view, rd.downloads}
+    )
+  end
+
   def by_period(release_id, :all, false) do
     from(d in ReleaseDownloadBreakdown,
       where: d.release_id == ^release_id and d.view == "all",

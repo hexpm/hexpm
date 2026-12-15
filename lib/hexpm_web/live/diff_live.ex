@@ -29,7 +29,6 @@ defmodule HexpmWeb.DiffLive do
         PackageLayoutAssigns.for_package(socket, request.package_record,
           releases: request.releases,
           current_release: request.to_release,
-          graph_release: request.to_release,
           sidebar?: false
         )
 

@@ -115,7 +115,6 @@ defmodule HexpmWeb.PreviewLive do
         PackageLayoutAssigns.for_package(socket, package,
           releases: releases,
           current_release: release,
-          graph_release: release,
           sidebar?: false
         )
 

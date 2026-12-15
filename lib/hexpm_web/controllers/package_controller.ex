@@ -240,7 +240,7 @@ defmodule HexpmWeb.PackageController do
   end
 
   defp preload_release(release) do
-    Releases.preload(release, [:requirements, :downloads, :publisher])
+    Releases.preload(release, [:requirements, :publisher])
   end
 
   defp access_package(conn, params, fun) do
@@ -268,13 +268,7 @@ defmodule HexpmWeb.PackageController do
 
   defp package(conn, package, releases, release, type, doc_kind) do
     release =
-      Releases.preload(release, [:requirements, :downloads, :publisher, :security_advisories])
-
-    graph_release =
-      case type do
-        :package -> nil
-        :release -> release
-      end
+      Releases.preload(release, [:requirements, :publisher, :security_advisories])
 
     render(
       conn,
@@ -292,7 +286,6 @@ defmodule HexpmWeb.PackageController do
         PackageLayoutAssigns.for_package(conn, package,
           releases: releases,
           current_release: release,
-          graph_release: graph_release,
           docs_html_url: show_docs_html_url(package, type, release, releases)
         )
     )

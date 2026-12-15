@@ -22,6 +22,7 @@ defmodule HexpmWeb.Components.PackageLayout do
   import HexpmWeb.Components.Provenance
 
   alias Hexpm.Docs.Files
+  alias Hexpm.Repository.Release
   alias Hexpm.Security.Advisories
   alias Hexpm.WorkloadIdentities
   alias HexpmWeb.ViewHelpers
@@ -42,12 +43,13 @@ defmodule HexpmWeb.Components.PackageLayout do
   attr :settings_access, :atom, required: true
   attr :downloads, :map, required: true
   attr :daily_graph, :list, required: true
+  attr :release_downloads, :map, required: true
+  attr :release_daily_graph, :list, required: true
   attr :docs_html_url, :string, required: true
   attr :dependants_count, :integer, required: true
   attr :doc_kinds, :map, required: true
   attr :sidebar?, :boolean, required: true
   attr :current_user, :map, required: true
-  attr :graph_release, :map, default: nil
 
   # Per-page assigns
   attr :active_tab, :atom, required: true
@@ -64,13 +66,6 @@ defmodule HexpmWeb.Components.PackageLayout do
   def package_layout(assigns) do
     tools = [mix: "mix.exs", rebar: "rebar.config", gleam: "Gleam", erlang_mk: "erlang.mk"]
 
-    {graph_labels, graph_points, graph_fill} =
-      if assigns.daily_graph != [],
-        do: ViewHelpers.time_series_graph(assigns.daily_graph),
-        else: {[], "", ""}
-
-    y_axis_labels = Enum.zip(graph_labels, [194, 154, 114, 74, 34])
-
     links = Enum.to_list(assigns.package.meta.links || [])
 
     assigns =
@@ -78,15 +73,14 @@ defmodule HexpmWeb.Components.PackageLayout do
       |> assign(:links, links)
       |> assign(:description, assigns.package.meta.description)
       |> assign(:tools, tools)
-      |> assign(:graph_points, graph_points)
-      |> assign(:graph_fill, graph_fill)
-      |> assign(:y_axis_labels, y_axis_labels)
+      |> assign(:package_graph, download_graph(assigns.daily_graph))
+      |> assign(:release_graph, download_graph(assigns.release_daily_graph))
+      |> assign(:latest_release?, latest_release?(assigns))
       |> assign(:licenses, assigns.package.meta.licenses || [])
       |> assign(
         :build_tools,
         (assigns.current_release && assigns.current_release.meta.build_tools) || []
       )
-      |> assign(:this_version_downloads, version_downloads(assigns))
       |> assign(
         :dependency_count,
         assigns.current_release && Enum.count(assigns.current_release.requirements)
@@ -388,64 +382,54 @@ defmodule HexpmWeb.Components.PackageLayout do
                     Package Details
                   </h3>
 
-                  <%!-- Downloads Chart --%>
-                  <%= if is_binary(@graph_points) and @graph_points != "" do %>
-                    <div class="mb-5">
-                      <div class="flex items-center justify-between mb-2">
-                        <span class="text-[10px] text-grey-400 dark:text-grey-300 font-medium uppercase tracking-wide">
-                          Downloads
-                        </span>
-                        <span class="text-[10px] text-grey-400 dark:text-grey-300">
-                          Last 30 days,
-                          <%= if @graph_release do %>
-                            {@graph_release.version}
-                          <% else %>
-                            all versions
-                          <% end %>
-                        </span>
+                  <%!-- Downloads --%>
+                  <div class="group/downloads pb-4 border-b border-grey-200 dark:border-grey-700">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[10px] text-grey-400 dark:text-grey-300 font-medium uppercase tracking-wide">
+                        Downloads
+                      </span>
+                      <div
+                        role="radiogroup"
+                        aria-label="Downloads of"
+                        class="inline-flex rounded-md border border-grey-200 dark:border-grey-700 bg-grey-50 dark:bg-grey-900 p-0.5"
+                      >
+                        <.download_scope_option scope="package" checked={!@version_pinned?}>
+                          All versions
+                        </.download_scope_option>
+                        <.download_scope_option scope="release" checked={@version_pinned?}>
+                          {@current_release.version}
+                          <span
+                            :if={@latest_release?}
+                            class="text-[9px] text-primary-600 dark:text-primary-400"
+                          >
+                            latest
+                          </span>
+                        </.download_scope_option>
                       </div>
-                      <.downloads_chart
-                        id={"pkg-chart-#{@package.id}"}
-                        graph_points={@graph_points}
-                        graph_fill={@graph_fill}
-                        y_axis_labels={@y_axis_labels}
+                    </div>
+
+                    <div
+                      id="downloads-package"
+                      class="mt-3 group-has-[.download-scope-release:checked]/downloads:hidden"
+                    >
+                      <.download_stats
+                        chart_id={"pkg-chart-#{@package.id}"}
+                        chart_label="Downloads of all versions over the last 30 days"
+                        graph={@package_graph}
+                        downloads={@downloads}
                       />
                     </div>
-                  <% end %>
 
-                  <%!-- Download Stats --%>
-                  <div class="grid grid-cols-2 gap-3 pb-4 border-b border-grey-200 dark:border-grey-700">
-                    <div class="flex flex-col gap-0.5">
-                      <p class="text-grey-400 dark:text-grey-300 text-[10px] font-medium uppercase tracking-wide">
-                        this version
-                      </p>
-                      <p class="text-grey-700 dark:text-grey-100 text-base font-bold">
-                        {ViewHelpers.human_number_space(@this_version_downloads)}
-                      </p>
-                    </div>
-                    <div class="flex flex-col gap-0.5">
-                      <p class="text-grey-400 dark:text-grey-300 text-[10px] font-medium uppercase tracking-wide">
-                        yesterday
-                      </p>
-                      <p class="text-grey-700 dark:text-grey-100 text-base font-bold">
-                        {ViewHelpers.human_number_space(@downloads["day"] || 0)}
-                      </p>
-                    </div>
-                    <div class="flex flex-col gap-0.5">
-                      <p class="text-grey-400 dark:text-grey-300 text-[10px] font-medium uppercase tracking-wide">
-                        last 7 days
-                      </p>
-                      <p class="text-grey-700 dark:text-grey-100 text-base font-bold">
-                        {ViewHelpers.human_number_space(@downloads["week"] || 0)}
-                      </p>
-                    </div>
-                    <div class="flex flex-col gap-0.5">
-                      <p class="text-grey-400 dark:text-grey-300 text-[10px] font-medium uppercase tracking-wide">
-                        all time
-                      </p>
-                      <p class="text-grey-700 dark:text-grey-100 text-base font-bold">
-                        {ViewHelpers.human_number_space(@downloads["all"] || 0)}
-                      </p>
+                    <div
+                      id="downloads-release"
+                      class="hidden mt-3 group-has-[.download-scope-release:checked]/downloads:block"
+                    >
+                      <.download_stats
+                        chart_id={"release-chart-#{@current_release.id}"}
+                        chart_label={"Downloads of #{@current_release.version} over the last 30 days"}
+                        graph={@release_graph}
+                        downloads={@release_downloads}
+                      />
                     </div>
                   </div>
 
@@ -584,10 +568,84 @@ defmodule HexpmWeb.Components.PackageLayout do
     """
   end
 
-  defp version_downloads(%{current_release: nil}), do: 0
-  defp version_downloads(%{sidebar?: false}), do: 0
-  defp version_downloads(%{current_release: %{downloads: nil}}), do: 0
-  defp version_downloads(%{current_release: %{downloads: %{downloads: n}}}), do: n
+  @download_views [
+    {"day", "yesterday"},
+    {"week", "last 7 days"},
+    {"recent", "last 90 days"},
+    {"all", "all time"}
+  ]
+
+  attr :scope, :string, required: true
+  attr :checked, :boolean, required: true
+  slot :inner_block, required: true
+
+  defp download_scope_option(assigns) do
+    ~H"""
+    <label class="inline-flex items-center gap-1 px-2 py-0.5 rounded cursor-pointer whitespace-nowrap text-[11px] font-medium text-grey-500 dark:text-grey-300 hover:text-grey-900 dark:hover:text-white has-[:checked]:bg-white dark:has-[:checked]:bg-grey-700 has-[:checked]:text-grey-900 dark:has-[:checked]:text-white has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-500">
+      <input
+        type="radio"
+        name="downloads-scope"
+        value={@scope}
+        checked={@checked}
+        class={["sr-only", "download-scope-#{@scope}"]}
+      />
+      {render_slot(@inner_block)}
+    </label>
+    """
+  end
+
+  attr :chart_id, :string, required: true
+  attr :chart_label, :string, required: true
+  attr :graph, :map, default: nil
+  attr :downloads, :map, required: true
+
+  defp download_stats(assigns) do
+    stats =
+      for {view, label} <- @download_views do
+        %{label: label, count: assigns.downloads[view] || 0}
+      end
+
+    assigns = assign(assigns, :stats, stats)
+
+    ~H"""
+    <div :if={@graph} class="mb-4">
+      <p class="text-[10px] text-grey-400 dark:text-grey-300 text-right mb-1">Last 30 days</p>
+      <.downloads_chart
+        id={@chart_id}
+        aria_label={@chart_label}
+        graph_points={@graph.points}
+        graph_fill={@graph.fill}
+        y_axis_labels={@graph.y_axis_labels}
+      />
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div :for={stat <- @stats} class="flex flex-col gap-0.5">
+        <p class="text-grey-400 dark:text-grey-300 text-[10px] font-medium uppercase tracking-wide">
+          {stat.label}
+        </p>
+        <p class="text-grey-700 dark:text-grey-100 text-base font-bold">
+          {ViewHelpers.human_number_space(stat.count)}
+        </p>
+      </div>
+    </div>
+    """
+  end
+
+  defp download_graph([]), do: nil
+
+  defp download_graph(daily) do
+    {labels, points, fill} = ViewHelpers.time_series_graph(daily)
+    %{points: points, fill: fill, y_axis_labels: Enum.zip(labels, [194, 154, 114, 74, 34])}
+  end
+
+  defp latest_release?(%{current_release: nil}), do: false
+
+  defp latest_release?(%{current_release: release, all_releases: releases}) do
+    case Release.latest_version(releases, only_stable: true, unstable_fallback: true) do
+      %{id: id} -> id == release.id
+      nil -> false
+    end
+  end
 
   defp audit_logs_path(%{repository: %{id: 1}} = package),
     do: "/packages/#{package.name}/audit-logs"

@@ -30,8 +30,6 @@ defmodule HexpmWeb.PackageLayoutAssigns do
     * `:releases` — preloaded list of releases (avoids an extra DB query)
     * `:current_release` — override the default current release (used by
       version-pinned routes like `/packages/:name/:version`)
-    * `:graph_release` — release to scope the downloads chart to; when
-      `nil` the chart shows package-wide downloads
     * `:docs_html_url` — override the computed docs URL when the page
       has special docs link logic (e.g. the package show page)
     * `:dependants_count` — the dependant count, when the page has already
@@ -47,7 +45,6 @@ defmodule HexpmWeb.PackageLayoutAssigns do
     releases = opts[:releases] || Releases.all(package)
     sidebar? = Keyword.get(opts, :sidebar?, true)
     current_release = resolve_current_release(opts[:current_release], releases, sidebar?)
-    graph_release = opts[:graph_release]
 
     owners =
       cond do
@@ -78,8 +75,11 @@ defmodule HexpmWeb.PackageLayoutAssigns do
       owners: owners,
       settings_access: settings_access(package, current_user, owners),
       downloads: if(sidebar?, do: Downloads.package(package), else: %{}),
-      daily_graph: if(sidebar?, do: daily_graph(graph_release || package), else: []),
-      graph_release: graph_release,
+      daily_graph: if(sidebar?, do: daily_graph(package), else: []),
+      release_downloads:
+        if(sidebar? && current_release, do: Downloads.release(current_release), else: %{}),
+      release_daily_graph:
+        if(sidebar? && current_release, do: daily_graph(current_release), else: []),
       docs_html_url: docs_html_url,
       # The count is an aggregate over private packages, so it follows the same
       # enforcement filter the dependants list does.
@@ -120,8 +120,8 @@ defmodule HexpmWeb.PackageLayoutAssigns do
 
   # The layout shows a security banner for the release on screen, so that one
   # release needs its vulnerable? flag and none of the others do. The dependency
-  # tab counts its requirements and the sidebar shows its downloads and
-  # publisher; preloading skips what the caller already loaded.
+  # tab counts its requirements and the sidebar shows its publisher; preloading
+  # skips what the caller already loaded.
   defp resolve_current_release(nil, releases, sidebar?) do
     case Release.latest_version(releases, only_stable: true, unstable_fallback: true) do
       nil -> nil
@@ -130,7 +130,7 @@ defmodule HexpmWeb.PackageLayoutAssigns do
   end
 
   defp resolve_current_release(release, _releases, sidebar?) do
-    preloads = if sidebar?, do: [:requirements, :downloads, :publisher], else: [:requirements]
+    preloads = if sidebar?, do: [:requirements, :publisher], else: [:requirements]
 
     release
     |> Releases.preload(preloads)

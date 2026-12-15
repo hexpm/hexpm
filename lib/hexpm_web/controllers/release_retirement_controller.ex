@@ -115,7 +115,7 @@ defmodule HexpmWeb.ReleaseRetirementController do
   defp render_show(conn, changeset) do
     %{package: package, release: release} = conn.assigns
     releases = Releases.all(package)
-    release = Releases.preload(release, [:requirements, :downloads, :publisher])
+    release = Releases.preload(release, [:requirements, :publisher])
 
     render(
       conn,
@@ -129,8 +129,7 @@ defmodule HexpmWeb.ReleaseRetirementController do
       ] ++
         PackageLayoutAssigns.for_package(conn, package,
           releases: releases,
-          current_release: release,
-          graph_release: release
+          current_release: release
         )
     )
   end

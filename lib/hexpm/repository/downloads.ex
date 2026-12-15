@@ -11,6 +11,12 @@ defmodule Hexpm.Repository.Downloads do
     |> Map.new()
   end
 
+  def release(release) do
+    ReleaseDownloadBreakdown.views(release)
+    |> Repo.all()
+    |> Map.new()
+  end
+
   def packages_all_views(packages) do
     PackageDownload.packages_and_all_download_views(packages)
     |> Repo.all()
