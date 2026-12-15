@@ -1,10 +1,9 @@
 name: Dependency Review
 
-# pull_request_target is needed to get write permission for posting PR
-# comments on fork PRs; no code from the PR is executed. Only the Mix files
-# and the workflows (for the actions they use) declare dependencies.
+# Only the Mix files and the workflows (for the actions they use) declare
+# dependencies.
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     paths:
       - "mix.exs"
       - "mix.lock"
