@@ -21,6 +21,33 @@ defmodule Hexpm.Security.Advisories do
     |> Repo.preload([:references, :affected_versions])
   end
 
+  @doc """
+  The most severe advisories that affect each of `releases`, at most `limit`,
+  and how many more there are. An advisory is `{identifier, summary}` with the
+  CVE as the identifier where there is one, once per vulnerability.
+  """
+  def summaries_for_releases(releases, limit)
+
+  def summaries_for_releases([], _limit), do: %{}
+
+  def summaries_for_releases(releases, limit) do
+    releases
+    |> Enum.map(& &1.id)
+    |> Advisory.for_releases()
+    |> Repo.all()
+    |> Enum.group_by(fn {release_id, _advisory} -> release_id end, fn {_, advisory} ->
+      advisory
+    end)
+    |> Map.new(fn {release_id, advisories} ->
+      summaries =
+        advisories
+        |> Enum.map(&{display_group_key(&1), &1.summary})
+        |> Enum.uniq_by(fn {identifier, _summary} -> identifier end)
+
+      {release_id, {Enum.take(summaries, limit), max(length(summaries) - limit, 0)}}
+    end)
+  end
+
   def group_for_display(advisories) when is_list(advisories) do
     groups = Enum.group_by(advisories, &display_group_key/1)
 

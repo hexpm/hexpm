@@ -75,6 +75,29 @@ defmodule Hexpm.Repository.Download do
     |> Download.query_filter_with_package(filter)
   end
 
+  def by_release_groups(
+        package_id,
+        release_ids,
+        minor_groups,
+        version_groups,
+        first_day,
+        last_day
+      ) do
+    from(d in Download,
+      join:
+        g in fragment(
+          "SELECT * FROM unnest(?::integer[], ?::integer[], ?::integer[]) AS g(release_id, minor, version)",
+          ^release_ids,
+          ^minor_groups,
+          ^version_groups
+        ),
+      on: g.release_id == d.release_id,
+      where: d.package_id == ^package_id and d.day >= ^first_day and d.day <= ^last_day,
+      group_by: [d.day, g.minor, g.version],
+      select: {d.day, g.minor, g.version, sum(d.downloads)}
+    )
+  end
+
   def query_filter_with_package(query, :day) do
     from(
       d in query,

@@ -1066,6 +1066,55 @@ defmodule HexpmWeb.PackageControllerTest do
       assert link_text(document, "/packages/#{package1.name}/versions") == "3 Versions"
     end
 
+    test "shows version adoption and the last 7 days of downloads", %{package1: package1} do
+      releases = Releases.all(package1)
+      yesterday = Hexpm.Utils.utc_yesterday()
+
+      for {version, count} <- [{"0.0.1", 30_000}, {"0.0.2", 10_000}] do
+        release = Enum.find(releases, &(to_string(&1.version) == version))
+        insert(:download, package: package1, release: release, downloads: count, day: yesterday)
+      end
+
+      :ok = Repo.refresh_view(Hexpm.Repository.ReleaseDownloadBreakdown)
+
+      document =
+        get(build_conn(), "/packages/#{package1.name}/versions")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      assert document |> LazyHTML.query("#version-adoption-minor") |> LazyHTML.text() =~
+               ~r/0\.0\.x\s+100%/
+
+      version_text = document |> LazyHTML.query("#version-adoption-version") |> LazyHTML.text()
+      assert version_text =~ ~r/0\.0\.2\s+25%.*0\.0\.1\s+75%/s
+
+      rows =
+        document
+        |> LazyHTML.query("table tbody tr")
+        |> Enum.map(&(&1 |> LazyHTML.text() |> String.split() |> Enum.take(7)))
+
+      assert ["0.0.1", _, _, _, "30", "000", "75%"] = Enum.find(rows, &(hd(&1) == "0.0.1"))
+    end
+
+    test "hides version adoption below 25 000 downloads in 90 days", %{package1: package1} do
+      releases = Releases.all(package1)
+      yesterday = Hexpm.Utils.utc_yesterday()
+
+      for {version, count} <- [{"0.0.1", 20_000}, {"0.0.2", 4_999}] do
+        release = Enum.find(releases, &(to_string(&1.version) == version))
+        insert(:download, package: package1, release: release, downloads: count, day: yesterday)
+      end
+
+      :ok = Repo.refresh_view(Hexpm.Repository.ReleaseDownloadBreakdown)
+
+      document =
+        get(build_conn(), "/packages/#{package1.name}/versions")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      assert document |> LazyHTML.query("#version-adoption") |> Enum.empty?()
+    end
+
     test "returns 404 for unknown package" do
       conn = get(build_conn(), "/packages/nonexistent_package/versions")
       assert response(conn, 404)
@@ -1092,6 +1141,49 @@ defmodule HexpmWeb.PackageControllerTest do
 
       refute response(get(build_conn(), "/packages/#{package2.name}/versions"), 200) =~
                "Vulnerable"
+    end
+
+    test "names the most severe advisories of a vulnerable version, by CVE where it has one",
+         %{package1: package1} do
+      records =
+        for {id, summary, aliases, score, published_at} <- [
+              {"GHSA-low", "Log injection", [], 3.1, ~U[2024-04-01 00:00:00Z]},
+              {"GHSA-with-cve", "Atom exhaustion in the parser", ["CVE-2026-0001"], 7.5,
+               ~U[2024-02-01 00:00:00Z]},
+              {"EEF-with-cve", "Atom exhaustion in the parser", ["CVE-2026-0001"], 7.5,
+               ~U[2024-02-02 00:00:00Z]},
+              {"GHSA-unscored", "Path traversal in uploads", [], nil, ~U[2024-05-01 00:00:00Z]},
+              {"GHSA-critical", "Remote code execution", [], 9.8, ~U[2024-01-01 00:00:00Z]}
+            ] do
+          %{
+            id: id,
+            summary: summary,
+            aliases: aliases,
+            published_at: published_at,
+            modified_at: published_at,
+            withdrawn_at: nil,
+            cvss_vector: nil,
+            cvss_score: score,
+            cvss_rating: nil,
+            references: [],
+            affected: [%{package: package1.name, requirements: [], versions: ["0.0.1"]}]
+          }
+        end
+
+      {:ok, _} = Hexpm.Security.Advisories.upsert(records, %{package1.name => package1.id})
+
+      text =
+        get(build_conn(), "/packages/#{package1.name}/versions")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("table")
+        |> LazyHTML.text()
+        |> String.split()
+        |> Enum.join(" ")
+
+      assert text =~
+               "GHSA-critical Remote code execution CVE-2026-0001 Atom exhaustion in the parser " <>
+                 "GHSA-low Log injection and 1 more"
     end
 
     test "returns 404 for private package without auth", %{

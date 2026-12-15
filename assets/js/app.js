@@ -15,6 +15,7 @@ import { NavigateOnChange } from "./hooks/navigate_on_change";
 import { ConfirmSubmit } from "./hooks/confirm_submit";
 import { ConfirmModal } from "./hooks/confirm_modal";
 import { initializeTheme, syncReadmeFrameTheme, resolveTheme } from "./theme";
+import "./version_adoption";
 import { SearchShortcut } from "./hooks/search_shortcut";
 import { SearchInputSync } from "./hooks/search_input_sync";
 import { ToggleGroup } from "./hooks/toggle_group";
