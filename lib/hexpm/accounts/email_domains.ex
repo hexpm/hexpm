@@ -39,7 +39,7 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   @doc """
-  Adds the hosts of new addresses and checks every domain that is due.
+  Adds the hosts of newly verified addresses and checks every domain that is due.
   """
   def check_all(now \\ DateTime.utc_now()) do
     with {:ok, servers} <- RDAP.servers() do
@@ -81,7 +81,7 @@ defmodule Hexpm.Accounts.EmailDomains do
     hosts =
       from(email in Email,
         join: user in assoc(email, :user),
-        where: is_nil(user.organization_id),
+        where: is_nil(user.organization_id) and email.verified,
         distinct: true,
         select: %{
           host: fragment("split_part(?, '@', 2)", email.email),

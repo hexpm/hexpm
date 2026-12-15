@@ -46,8 +46,17 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
   end
 
   describe "check_all/1" do
-    test "adds the hosts of user addresses, not organization addresses" do
-      insert(:user, emails: [build(:email, email: "user@example.com")])
+    test "adds the hosts of verified user addresses, not organization addresses" do
+      user = insert(:user, emails: [build(:email, email: "user@example.com")])
+
+      insert(:email,
+        user: user,
+        email: "user@unverified.example.net",
+        verified: false,
+        primary: false,
+        public: false,
+        gravatar: false
+      )
 
       insert(:organization,
         user: build(:user, emails: [build(:email, email: "billing@org-example.com")])
