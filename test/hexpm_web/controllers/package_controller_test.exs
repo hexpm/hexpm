@@ -791,11 +791,8 @@ defmodule HexpmWeb.PackageControllerTest do
       assert package_panel =~
                "yesterday 400 last 7 days 400 last 90 days 1 400 all time 1 400"
 
-      refute package_panel =~ "of all versions"
-
       assert download_panel_text(document, "#downloads-release") =~
-               "yesterday 100 25% of all versions last 7 days 100 25% of all versions " <>
-                 "last 90 days 1 100 78% of all versions all time 1 100 78% of all versions"
+               "yesterday 100 last 7 days 100 last 90 days 1 100 all time 1 100"
 
       assert document
              |> LazyHTML.from_document()
@@ -809,7 +806,7 @@ defmodule HexpmWeb.PackageControllerTest do
       assert checked_download_scope(document) == ["release"]
 
       assert download_panel_text(document, "#downloads-release") =~
-               "yesterday 300 75% of all versions"
+               "yesterday 300 last 7 days 300 last 90 days 300 all time 300"
 
       refute document
              |> LazyHTML.from_document()

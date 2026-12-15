@@ -429,7 +429,6 @@ defmodule HexpmWeb.Components.PackageLayout do
                         chart_label={"Downloads of #{@current_release.version} over the last 30 days"}
                         graph={@release_graph}
                         downloads={@release_downloads}
-                        package_downloads={@downloads}
                       />
                     </div>
                   </div>
@@ -599,18 +598,11 @@ defmodule HexpmWeb.Components.PackageLayout do
   attr :chart_label, :string, required: true
   attr :graph, :map, default: nil
   attr :downloads, :map, required: true
-  attr :package_downloads, :map, default: nil
 
   defp download_stats(assigns) do
     stats =
       for {view, label} <- @download_views do
-        count = assigns.downloads[view] || 0
-
-        share =
-          assigns.package_downloads &&
-            download_share(count, assigns.package_downloads[view])
-
-        %{label: label, count: count, share: share}
+        %{label: label, count: assigns.downloads[view] || 0}
       end
 
     assigns = assign(assigns, :stats, stats)
@@ -634,9 +626,6 @@ defmodule HexpmWeb.Components.PackageLayout do
         <p class="text-grey-700 dark:text-grey-100 text-base font-bold">
           {ViewHelpers.human_number_space(stat.count)}
         </p>
-        <p :if={stat.share} class="text-[11px] text-grey-400 dark:text-grey-300">
-          {stat.share} of all versions
-        </p>
       </div>
     </div>
     """
@@ -647,14 +636,6 @@ defmodule HexpmWeb.Components.PackageLayout do
   defp download_graph(daily) do
     {labels, points, fill} = ViewHelpers.time_series_graph(daily)
     %{points: points, fill: fill, y_axis_labels: Enum.zip(labels, [194, 154, 114, 74, 34])}
-  end
-
-  defp download_share(_count, package_count) when package_count in [nil, 0], do: nil
-  defp download_share(0, _package_count), do: "0%"
-
-  defp download_share(count, package_count) do
-    percent = count * 100 / package_count
-    if percent < 1, do: "<1%", else: "#{floor(percent)}%"
   end
 
   defp latest_release?(%{current_release: nil}), do: false
