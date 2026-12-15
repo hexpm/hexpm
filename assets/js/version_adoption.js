@@ -40,7 +40,7 @@ function showDay(chart, clientX) {
   }
 
   const index = Math.round(fraction * (count - 1));
-  const dayX = (index / Math.max(count - 1, 1)) * plot.width;
+  const dayX = (index / (count - 1)) * plot.width;
 
   const crosshair = chart.querySelector("[data-adoption-crosshair]");
   crosshair.setAttribute("x1", dayX);

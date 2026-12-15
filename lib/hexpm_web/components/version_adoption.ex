@@ -114,7 +114,7 @@ defmodule HexpmWeb.Components.VersionAdoption do
 
     assigns =
       assign(assigns,
-        plot_width: max(count - 1, 1),
+        plot_width: count - 1,
         groups: groups,
         bands: bands(groups, count),
         x_labels: x_labels(days, count),
@@ -248,7 +248,7 @@ defmodule HexpmWeb.Components.VersionAdoption do
   defp color(%{other?: true}, _index), do: @other_color
   defp color(_group, index), do: Enum.at(@colors, index)
 
-  defp percent_x(index, count), do: "#{Float.round(index / max(count - 1, 1) * 100, 3)}%"
+  defp percent_x(index, count), do: "#{Float.round(index / (count - 1) * 100, 3)}%"
 
   # Stacked bottom to top: "Other", then the oldest version to the newest. The
   # line along a band's lower edge starts the day before its first downloads.
@@ -287,8 +287,6 @@ defmodule HexpmWeb.Components.VersionAdoption do
   # Cubic segments that are flat at every day. Every boundary moves between
   # two days along the same curve, so a boundary never crosses the one above
   # it and the bands stay inside 0% to 100%.
-  defp curve([_]), do: []
-
   defp curve(points) do
     points
     |> Enum.chunk_every(2, 1, :discard)
@@ -359,7 +357,7 @@ defmodule HexpmWeb.Components.VersionAdoption do
     |> Enum.sort_by(& &1.released.index, :desc)
     |> Enum.map_reduce(:infinity, fn group, next_label_start ->
       index = group.released.index
-      px = index / max(count - 1, 1) * @plot_px
+      px = index / (count - 1) * @plot_px
       label = group.released.version
       width = String.length(label) * 7
 

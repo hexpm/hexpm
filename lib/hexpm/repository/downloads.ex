@@ -96,22 +96,15 @@ defmodule Hexpm.Repository.Downloads do
       |> Enum.filter(&(&1.recent > 0))
       |> Enum.with_index()
 
+    [newest | older] = groups
+
     {top, rest} =
-      case groups do
-        [] ->
-          {[], []}
-
-        [newest | older] ->
-          {top, rest} =
-            older
-            |> Enum.sort_by(fn {group, _index} -> {group.week, group.recent} end, :desc)
-            |> Enum.split(@adoption_groups - 1)
-
-          {[newest | top], rest}
-      end
+      older
+      |> Enum.sort_by(fn {group, _index} -> {group.week, group.recent} end, :desc)
+      |> Enum.split(@adoption_groups - 1)
 
     top =
-      top
+      [newest | top]
       |> Enum.sort_by(fn {_group, index} -> index end)
       |> Enum.map(fn {group, _index} -> group end)
 

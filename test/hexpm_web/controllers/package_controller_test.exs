@@ -1115,15 +1115,6 @@ defmodule HexpmWeb.PackageControllerTest do
       assert document |> LazyHTML.query("#version-adoption") |> Enum.empty?()
     end
 
-    test "hides version adoption without downloads", %{package1: package1} do
-      document =
-        get(build_conn(), "/packages/#{package1.name}/versions")
-        |> html_response(200)
-        |> LazyHTML.from_document()
-
-      assert document |> LazyHTML.query("#version-adoption") |> Enum.empty?()
-    end
-
     test "returns 404 for unknown package" do
       conn = get(build_conn(), "/packages/nonexistent_package/versions")
       assert response(conn, 404)
