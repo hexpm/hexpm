@@ -1,7 +1,7 @@
 defmodule Hexpm.TarballLimitsTest do
   use ExUnit.Case, async: true
 
-  import Hexpm.TarballHelpers, only: [tar_entry: 2, tar_entry: 3, tar_end: 0]
+  import Hexpm.TarballHelpers, only: [tar_entry: 2, tar_entry: 3, tar_entry: 4, tar_end: 0]
 
   alias Hexpm.TarballLimits
 
@@ -93,6 +93,33 @@ defmodule Hexpm.TarballLimitsTest do
       path = write(tmp_dir, :zlib.gzip([before, "0000000\0", rest, tar_end()]))
 
       assert TarballLimits.check_docs(path) == {:error, {:invalid, :bad_header}}
+    end
+
+    test "rejects a file that repeats a read-only file", %{tmp_dir: tmp_dir} do
+      tar = [
+        tar_entry("#", ?0, "first", 0),
+        tar_entry("index.html", ?0, "html", 0),
+        tar_entry("./#", ?0, "second", 0),
+        tar_end()
+      ]
+
+      path = write(tmp_dir, :zlib.gzip(tar))
+
+      assert TarballLimits.check_docs(path) == {:error, {:read_only_duplicate, "./#"}}
+
+      assert TarballLimits.format_error({:read_only_duplicate, "./#"}) ==
+               "duplicate of a read-only file in tarball: ./#"
+    end
+
+    test "accepts a file that repeats a writable file", %{tmp_dir: tmp_dir} do
+      tar = [
+        tar_entry("#", ?0, "first", 0o200),
+        tar_entry("#", ?0, "second", 0),
+        tar_entry("index.html", ?0, "html", 0),
+        tar_end()
+      ]
+
+      assert TarballLimits.check_docs(write(tmp_dir, :zlib.gzip(tar))) == :ok
     end
 
     test "rejects truncated gzip", %{tmp_dir: tmp_dir} do

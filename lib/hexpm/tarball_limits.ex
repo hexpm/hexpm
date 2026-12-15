@@ -6,7 +6,10 @@ defmodule Hexpm.TarballLimits do
   A tarball may have at most 10,000 entries, each path at most 255 bytes
   and 16 segments deep. Docs tarballs may contain only regular files and
   directories, package contents may also contain symlinks. The outer package
-  tarball may contain only regular files at its root.
+  tarball may contain only regular files at its root. A docs tarball may not
+  repeat the path of a regular file that has no owner write permission,
+  because `:hex_erl_tar` fails with `:eacces` when it opens that file to
+  extract the later entry.
 
   The headers are read the way `:hex_erl_tar` reads them: PAX and GNU long
   name headers override the entry name, symlinks, hard links and directories
@@ -36,6 +39,7 @@ defmodule Hexpm.TarballLimits do
           | {:path_too_deep, binary()}
           | {:unsupported_type, binary(), atom()}
           | {:unexpected_file, binary()}
+          | {:read_only_duplicate, binary()}
           | {:invalid, atom()}
 
   @doc """
@@ -66,7 +70,7 @@ defmodule Hexpm.TarballLimits do
     if too_big_to_check?(path) do
       :ok
     else
-      scan(gzip_source(File.read!(path)), [:regular, :directory], nil)
+      scan(gzip_source(File.read!(path)), [:regular, :directory], nil, MapSet.new())
     end
   end
 
@@ -90,6 +94,9 @@ defmodule Hexpm.TarballLimits do
 
   def format_error({:unexpected_file, name}),
     do: "unexpected file in tarball: #{printable(name)}"
+
+  def format_error({:read_only_duplicate, name}),
+    do: "duplicate of a read-only file in tarball: #{printable(name)}"
 
   def format_error({:invalid, :bad_header}), do: "invalid tarball: bad header"
   def format_error({:invalid, :eof}), do: "invalid tarball: unexpected end of file"
@@ -129,12 +136,15 @@ defmodule Hexpm.TarballLimits do
 
   # With `capture` set the tarball is an outer package tarball: every entry
   # must be a regular file at the root, and the data of the last entry named
-  # `capture` is returned, matching which file the extraction keeps.
-  defp scan(reader, types, capture) do
+  # `capture` is returned, matching which file the extraction keeps. With
+  # `read_only` set to a set, it tracks the paths of regular files without
+  # owner write permission and rejects a later regular file with the same path.
+  defp scan(reader, types, capture, read_only \\ nil) do
     state = %{
       types: types,
       capture: capture,
       captured: nil,
+      read_only: read_only,
       entries: 0,
       total_size: 0,
       extended: %{},
@@ -211,6 +221,7 @@ defmodule Hexpm.TarballLimits do
     if state.capture && (length(segments) != 1 or hd(segments) == ".."),
       do: fail({:unexpected_file, name})
 
+    state = track_read_only(state, type, segments, header.mode, name)
     state = add_size(state, header.size)
     state = %{state | entries: entries, extended: %{}, extended_count: 0}
 
@@ -221,6 +232,22 @@ defmodule Hexpm.TarballLimits do
       {skip_data(reader, header.size), state}
     end
   end
+
+  defp track_read_only(%{read_only: nil} = state, _type, _segments, _mode, _name), do: state
+
+  defp track_read_only(state, :regular, segments, mode, name) do
+    path = Enum.join(segments, "/")
+    if path in state.read_only, do: fail({:read_only_duplicate, name})
+
+    read_only =
+      if (parse_numeric(mode) &&& 0o200) == 0,
+        do: MapSet.put(state.read_only, path),
+        else: state.read_only
+
+    %{state | read_only: read_only}
+  end
+
+  defp track_read_only(state, _type, _segments, _mode, _name), do: state
 
   defp add_size(state, size) do
     total_size = state.total_size + size
@@ -247,7 +274,7 @@ defmodule Hexpm.TarballLimits do
   defp type(_typeflag), do: :unknown
 
   defp parse_header(block) do
-    <<name::binary-100, _mode::binary-8, _uid::binary-8, _gid::binary-8, size::binary-12,
+    <<name::binary-100, mode::binary-8, _uid::binary-8, _gid::binary-8, size::binary-12,
       _mtime::binary-12, checksum::binary-8, typeflag, _linkname::binary-100, magic::binary-6,
       _version::binary-2, _::binary-80, prefix::binary-155, _::binary-8, trailer::binary-4>> =
       block
@@ -265,7 +292,7 @@ defmodule Hexpm.TarballLimits do
     name = if prefix == "", do: name, else: prefix <> "/" <> name
     size = if typeflag in [?1, ?2, ?5], do: 0, else: parse_numeric(size)
 
-    %{name: name, typeflag: typeflag, size: size}
+    %{name: name, typeflag: typeflag, size: size, mode: mode}
   end
 
   defp verify_checksum(block, expected) do
