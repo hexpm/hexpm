@@ -4,8 +4,9 @@ defmodule HexpmWeb.Components.PackageLayout do
 
   Renders the consistent header, tab navigation, and two-column layout.
   The sidebar (Checksum, Dependency Config, Package Details) is identical
-  on every tab and is rendered directly by this component. The pages under
-  the Settings tab show a section nav on the left instead of the sidebar.
+  on every tab that has one and is rendered directly by this component. The
+  pages under the Settings tab show a section nav on the left instead of the
+  sidebar, and the files and diff pages have no sidebar.
   Each page only supplies its own tab content via the inner_content slot.
   """
   use Phoenix.Component
@@ -30,8 +31,9 @@ defmodule HexpmWeb.Components.PackageLayout do
 
   # All assigns below (except per-page ones) come from
   # `HexpmWeb.PackageLayoutAssigns.for_package/3`. Use that helper in every
-  # controller action that renders this layout — missing assigns will fail
-  # at compile/render time rather than silently producing broken UI.
+  # controller action that renders this layout. The header and tabs are the
+  # same on every page, so none of their data has a fallback: a value that
+  # was not loaded raises instead of rendering a different tab bar.
   attr :package, :map, required: true
   attr :repository_name, :string, required: true
   attr :all_releases, :list, required: true
@@ -45,15 +47,15 @@ defmodule HexpmWeb.Components.PackageLayout do
   attr :release_daily_graph, :list, required: true
   attr :docs_html_url, :string, required: true
   attr :dependants_count, :integer, required: true
+  attr :doc_kinds, :map, required: true
+  attr :sidebar?, :boolean, required: true
   attr :current_user, :map, required: true
 
   # Per-page assigns
   attr :active_tab, :atom, required: true
   attr :version_pinned?, :boolean, default: false
-  attr :wide?, :boolean, default: false
   attr :source_filename, :string, default: nil
   attr :doc_kind, :atom, default: :readme
-  attr :doc_kinds, :map, default: %{}
 
   # Dependants tab data — only loaded on the dependants page
   attr :dependants, :list, default: []
@@ -81,7 +83,7 @@ defmodule HexpmWeb.Components.PackageLayout do
       )
       |> assign(
         :dependency_count,
-        assigns.current_release && Enum.count(assigns.current_release.requirements || [])
+        assigns.current_release && Enum.count(assigns.current_release.requirements)
       )
 
     settings_sections = if assigns.settings_access, do: settings_sections(assigns), else: []
@@ -299,7 +301,7 @@ defmodule HexpmWeb.Components.PackageLayout do
             </div>
           </div>
 
-          <div :if={!@settings?} class={unless(@wide?, do: "flex flex-col lg:flex-row gap-5")}>
+          <div :if={!@settings?} class={if(@sidebar?, do: "flex flex-col lg:flex-row gap-5")}>
             <%!-- Left: Content Area --%>
             <div class="flex-1 min-w-0">
               <%!-- Tab Content --%>
@@ -309,7 +311,7 @@ defmodule HexpmWeb.Components.PackageLayout do
             </div>
 
             <%!-- Right: Sidebar — identical on every tab --%>
-            <div :if={!@wide?} class="w-full lg:w-[373px] shrink-0 flex flex-col gap-6">
+            <div :if={@sidebar?} class="w-full lg:w-[373px] shrink-0 flex flex-col gap-6">
               <%!-- Checksum Card --%>
               <%= if @current_release do %>
                 <div class="bg-white dark:bg-grey-800 border border-grey-200 dark:border-grey-700 rounded-lg p-5">
@@ -815,12 +817,8 @@ defmodule HexpmWeb.Components.PackageLayout do
     end
   end
 
-  defp display_advisories(%{security_advisories: %Ecto.Association.NotLoaded{}}), do: []
-
   defp display_advisories(%{security_advisories: advisories}) when is_list(advisories),
     do: Advisories.group_for_display(advisories)
-
-  defp display_advisories(_package), do: []
 
   defp readme_path(%{version_pinned?: true, package: package, current_release: release})
        when not is_nil(release),
@@ -869,9 +867,7 @@ defmodule HexpmWeb.Components.PackageLayout do
   defp pluralize(1, singular, _plural), do: singular
   defp pluralize(_count, _singular, plural), do: plural
 
-  defp dependants_label(nil), do: "Dependants"
-
-  defp dependants_label(count),
+  defp dependants_label(count) when is_integer(count),
     do: "#{count} #{pluralize(count, "Dependant", "Dependants")}"
 
   # The mobile menu lists the release's documentation files under the

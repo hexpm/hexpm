@@ -111,14 +111,11 @@ defmodule HexpmWeb.PreviewLive do
          socket.assigns.version == version do
       socket
     else
-      release = Releases.preload(release, [:requirements])
-
       layout_assigns =
         PackageLayoutAssigns.for_package(socket, package,
           releases: releases,
           current_release: release,
-          sidebar?: false,
-          dependants_count?: false
+          sidebar?: false
         )
 
       socket

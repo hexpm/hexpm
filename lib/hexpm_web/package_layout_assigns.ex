@@ -32,33 +32,25 @@ defmodule HexpmWeb.PackageLayoutAssigns do
       version-pinned routes like `/packages/:name/:version`)
     * `:docs_html_url` — override the computed docs URL when the page
       has special docs link logic (e.g. the package show page)
-    * `:sidebar?` — load download and chart data for the package sidebar;
-      defaults to `true`
-    * `:dependants_count?` — load the dependant count used in the tab label;
-      defaults to `true`
-    * `:doc_kinds?` — load the documentation files (changelog, license, ...)
-      of the current release for the mobile tab dropdown; defaults to `true`
+    * `:dependants_count` — the dependant count, when the page has already
+      counted them
+    * `:sidebar?` — render the package sidebar and load its download and
+      chart data; defaults to `true`
+
+  The header and tabs render the same data on every page, so nothing they
+  show can be switched off here.
   """
   def for_package(conn_or_socket, package, opts \\ []) do
     current_user = conn_or_socket.assigns.current_user
     releases = opts[:releases] || Releases.all(package)
-    current_release = resolve_current_release(opts[:current_release], releases)
     sidebar? = Keyword.get(opts, :sidebar?, true)
-    dependants_count? = Keyword.get(opts, :dependants_count?, true)
-    doc_kinds? = Keyword.get(opts, :doc_kinds?, true)
+    current_release = resolve_current_release(opts[:current_release], releases, sidebar?)
 
     owners =
       cond do
         sidebar? -> Owners.all(package, user: [:emails, :organization])
         current_user -> Owners.all(package)
         true -> []
-      end
-
-    # The count is an aggregate over private packages, so it follows the same
-    # enforcement filter the dependants list does.
-    repositories =
-      if dependants_count? do
-        HexpmWeb.SSOEnforcement.reachable_repositories(conn_or_socket)
       end
 
     docs_html_url =
@@ -89,13 +81,15 @@ defmodule HexpmWeb.PackageLayoutAssigns do
       release_daily_graph:
         if(sidebar? && current_release, do: daily_graph(current_release), else: []),
       docs_html_url: docs_html_url,
+      # The count is an aggregate over private packages, so it follows the same
+      # enforcement filter the dependants list does.
       dependants_count:
-        if dependants_count? do
-          Keyword.get_lazy(opts, :dependants_count, fn ->
-            Packages.count_dependants(repositories, package)
-          end)
-        end,
-      doc_kinds: if(doc_kinds?, do: doc_kinds(current_release), else: %{})
+        Keyword.get_lazy(opts, :dependants_count, fn ->
+          repositories = HexpmWeb.SSOEnforcement.reachable_repositories(conn_or_socket)
+          Packages.count_dependants(repositories, package)
+        end),
+      doc_kinds: doc_kinds(current_release),
+      sidebar?: sidebar?
     ]
 
     [{:package_layout, Map.new(layout)} | layout]
@@ -125,17 +119,22 @@ defmodule HexpmWeb.PackageLayoutAssigns do
   defp doc_kinds(current_release), do: Releases.doc_files(current_release)
 
   # The layout shows a security banner for the release on screen, so that one
-  # release needs its vulnerable? flag and none of the others do.
-  defp resolve_current_release(nil, releases) do
+  # release needs its vulnerable? flag and none of the others do. The dependency
+  # tab counts its requirements and the sidebar shows its publisher; preloading
+  # skips what the caller already loaded.
+  defp resolve_current_release(nil, releases, sidebar?) do
     case Release.latest_version(releases, only_stable: true, unstable_fallback: true) do
       nil -> nil
-      release -> Releases.preload(release, [:requirements, :publisher])
+      release -> resolve_current_release(release, releases, sidebar?)
     end
-    |> Releases.mark_vulnerable_one()
   end
 
-  defp resolve_current_release(release, _releases) do
-    Releases.mark_vulnerable_one(release)
+  defp resolve_current_release(release, _releases, sidebar?) do
+    preloads = if sidebar?, do: [:requirements, :publisher], else: [:requirements]
+
+    release
+    |> Releases.preload(preloads)
+    |> Releases.mark_vulnerable_one()
   end
 
   defp daily_graph(package_or_release) do
