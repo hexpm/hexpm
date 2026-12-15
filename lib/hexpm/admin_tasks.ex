@@ -694,7 +694,7 @@ defmodule Hexpm.AdminTasks do
   # a bystander's, so it gets dropped and notify_removal logs that nobody was
   # reachable.
   defp verified_only(user) do
-    %{user | emails: Enum.filter(user.emails, & &1.verified)}
+    %{user | emails: Enum.filter(user.emails, &Email.verified?/1)}
   end
 
   defp delete_user(user, opts) do

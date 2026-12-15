@@ -15,6 +15,8 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
   import HexpmWeb.Dashboard.Email.Components.DeleteEmailModal
   import HexpmWeb.ViewIcons, only: [icon: 3]
 
+  alias Hexpm.Accounts.Email
+
   use Phoenix.VerifiedRoutes,
     endpoint: HexpmWeb.Endpoint,
     router: HexpmWeb.Router,
@@ -104,10 +106,10 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
       <%!-- Status Column --%>
       <td class="px-4 py-4">
         <div class="flex flex-wrap gap-2">
-          <.badge :if={not @email.verified}>Not Verified</.badge>
+          <.badge :if={not Email.verified?(@email)}>Not Verified</.badge>
           <.badge :if={@email.primary}>Primary</.badge>
           <.badge :if={@email.public}>Public</.badge>
-          <.badge :if={@email.verified and not @email.public}>Private</.badge>
+          <.badge :if={Email.verified?(@email) and not @email.public}>Private</.badge>
           <.badge :if={@email.gravatar}>Gravatar</.badge>
         </div>
       </td>
@@ -116,7 +118,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
       <td class="px-4 py-4">
         <div class="flex items-center justify-end gap-1">
           <%!-- Set as Primary --%>
-          <%= if @email.verified and not @email.primary do %>
+          <%= if Email.verified?(@email) and not @email.primary do %>
             <.sudo_form
               current_user={@current_user}
               action={~p"/dashboard/email/primary"}
@@ -130,7 +132,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
           <% end %>
 
           <%!-- Set as Public / Private --%>
-          <%= if @email.verified and not @email.public do %>
+          <%= if Email.verified?(@email) and not @email.public do %>
             <.sudo_form
               current_user={@current_user}
               action={~p"/dashboard/email/public"}
@@ -148,7 +150,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
             </.sudo_form>
           <% end %>
 
-          <%= if @email.verified and @email.public do %>
+          <%= if Email.verified?(@email) and @email.public do %>
             <.sudo_form
               current_user={@current_user}
               action={~p"/dashboard/email/public"}
@@ -167,7 +169,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
           <% end %>
 
           <%!-- Set as Gravatar / Unset Gravatar --%>
-          <%= if @email.verified and not @email.gravatar do %>
+          <%= if Email.verified?(@email) and not @email.gravatar do %>
             <.sudo_form
               current_user={@current_user}
               action={~p"/dashboard/email/gravatar"}
@@ -185,7 +187,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
             </.sudo_form>
           <% end %>
 
-          <%= if @email.verified and @email.gravatar do %>
+          <%= if Email.verified?(@email) and @email.gravatar do %>
             <.sudo_form
               current_user={@current_user}
               action={~p"/dashboard/email/gravatar"}
@@ -204,7 +206,7 @@ defmodule HexpmWeb.Dashboard.Email.Components.EmailManagementCard do
           <% end %>
 
           <%!-- Resend Verification --%>
-          <%= unless @email.verified do %>
+          <%= unless Email.verified?(@email) do %>
             <.sudo_form
               current_user={@current_user}
               action={~p"/dashboard/email/resend"}

@@ -4,6 +4,7 @@ defmodule Hexpm.Changeset do
   """
 
   import Ecto.Changeset
+  import Ecto.Query, only: [from: 2]
 
   def validate_list_required(changeset, field, opts \\ []) do
     validate_change(changeset, field, fn
@@ -122,7 +123,10 @@ defmodule Hexpm.Changeset do
 
   defp validate_unique_verified_email(changeset, field, opts) do
     validate_change(changeset, field, fn _, email ->
-      case Hexpm.Repo.get_by(Hexpm.Accounts.Email, email: email, verified: true) do
+      query =
+        from(e in Hexpm.Accounts.Email, where: e.email == ^email and not is_nil(e.verified_at))
+
+      case Hexpm.Repo.one(query) do
         nil ->
           []
 

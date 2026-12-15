@@ -2244,7 +2244,7 @@ defmodule Hexpm.Accounts.SSO do
   defp update_identity_email(identity, provider_email) do
     user_emails =
       identity.user.emails
-      |> Enum.filter(& &1.verified)
+      |> Enum.filter(&Email.verified?/1)
       |> Enum.map(&String.downcase(&1.email))
 
     normalized_provider_email = provider_email && String.downcase(provider_email)

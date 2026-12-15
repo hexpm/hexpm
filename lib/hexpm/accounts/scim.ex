@@ -916,7 +916,7 @@ defmodule Hexpm.Accounts.SCIM do
         on:
           organization_user.user_id == email.user_id and
             organization_user.organization_id == ^organization_id,
-        where: email.verified,
+        where: not is_nil(email.verified_at),
         select: email.email
       )
 
@@ -992,7 +992,8 @@ defmodule Hexpm.Accounts.SCIM do
     user.emails
     |> Enum.sort_by(&(not &1.primary))
     |> Enum.find_value(fn email ->
-      email.verified && OrganizationDomain.from_email(email.email) in domains && email.email
+      Email.verified?(email) && OrganizationDomain.from_email(email.email) in domains &&
+        email.email
     end)
   end
 

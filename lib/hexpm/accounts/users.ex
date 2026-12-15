@@ -48,7 +48,8 @@ defmodule Hexpm.Accounts.Users do
   def get_email(email, preload \\ [])
 
   def get_email(email, preload) when is_binary(email) do
-    Repo.get_by(Email, email: String.downcase(email), verified: true)
+    from(e in Email, where: e.email == ^String.downcase(email) and not is_nil(e.verified_at))
+    |> Repo.one()
     |> Repo.preload(preload)
   end
 
@@ -256,7 +257,7 @@ defmodule Hexpm.Accounts.Users do
     email
   end
 
-  def email_verification(%User{}, %Email{verified: true} = email) do
+  def email_verification(%User{}, %Email{verified_at: %DateTime{}} = email) do
     email
   end
 
@@ -743,7 +744,7 @@ defmodule Hexpm.Accounts.Users do
       !new_email ->
         Multi.error(multi, error_op_name, :unknown_email)
 
-      !new_email.verified ->
+      not Email.verified?(new_email) ->
         Multi.error(multi, error_op_name, :not_verified)
 
       old_email && new_email.id == old_email.id ->
@@ -774,7 +775,7 @@ defmodule Hexpm.Accounts.Users do
       !email ->
         {:error, :unknown_email}
 
-      email.verified ->
+      Email.verified?(email) ->
         {:error, :already_verified}
 
       true ->

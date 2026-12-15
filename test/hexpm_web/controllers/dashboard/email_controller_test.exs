@@ -208,7 +208,9 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     new_email = Fake.sequence(:email)
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
-    Ecto.Changeset.change(email, %{verified: true}) |> Hexpm.Repo.update!()
+
+    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    |> Hexpm.Repo.update!()
 
     conn =
       build_conn()
@@ -243,7 +245,9 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     new_email = Fake.sequence(:email)
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
-    Ecto.Changeset.change(email, %{verified: true}) |> Hexpm.Repo.update!()
+
+    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    |> Hexpm.Repo.update!()
 
     conn =
       build_conn()
@@ -279,7 +283,9 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     new_email = Fake.sequence(:email)
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
-    Ecto.Changeset.change(email, %{verified: true}) |> Hexpm.Repo.update!()
+
+    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    |> Hexpm.Repo.update!()
 
     conn =
       build_conn()

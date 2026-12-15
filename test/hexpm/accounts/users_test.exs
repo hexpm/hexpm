@@ -928,7 +928,11 @@ defmodule Hexpm.Accounts.UsersTest do
 
       {:ok, user} = Users.add_email(user, %{email: "new@example.com"}, audit: audit_data(user))
       new_email = Enum.find(user.emails, &(&1.email == "new@example.com"))
-      Repo.update!(Ecto.Changeset.change(new_email, verified: true))
+
+      Repo.update!(
+        Ecto.Changeset.change(new_email, verified: true, verified_at: DateTime.utc_now())
+      )
+
       user = Users.get_by_id(user.id, [:emails])
       :ok = Users.primary_email(user, %{"email" => "new@example.com"}, audit: audit_data(user))
 

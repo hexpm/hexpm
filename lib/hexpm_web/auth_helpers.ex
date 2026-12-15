@@ -2,7 +2,7 @@ defmodule HexpmWeb.AuthHelpers do
   import Plug.Conn
   import HexpmWeb.ControllerHelpers, only: [render_error: 3]
 
-  alias Hexpm.Accounts.{Auth, Organization, Organizations, User, TFA}
+  alias Hexpm.Accounts.{Auth, Email, Organization, Organizations, User, TFA}
   alias Hexpm.Accounts.OrganizationAuth
   alias Hexpm.Permissions
   alias Hexpm.SecurityLog
@@ -118,7 +118,7 @@ defmodule HexpmWeb.AuthHelpers do
 
   defp verified_user?(%User{}, email, opts) do
     allow_unconfirmed = Keyword.get(opts, :allow_unconfirmed, false)
-    allow_unconfirmed || (email && email.verified)
+    allow_unconfirmed || (email && Email.verified?(email))
   end
 
   defp verified_user?(%Organization{}, _email, _opts) do

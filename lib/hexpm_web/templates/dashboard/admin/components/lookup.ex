@@ -12,7 +12,7 @@ defmodule HexpmWeb.Dashboard.Admin.Components.Lookup do
   import HexpmWeb.Components.Table, only: [table: 1]
   import HexpmWeb.ViewHelpers, only: [pretty_datetime: 1]
 
-  alias Hexpm.Accounts.User
+  alias Hexpm.Accounts.{Email, User}
   alias Hexpm.PackageReports.Report
 
   @link "text-primary-600 dark:text-primary-400 hover:underline"
@@ -51,7 +51,7 @@ defmodule HexpmWeb.Dashboard.Admin.Components.Lookup do
       <:row>
         <tr :for={email <- Enum.sort_by(@lookup.user.emails, & &1.email)}>
           <td class="px-0 py-2 text-sm font-mono break-all">{email.email}</td>
-          <td class="px-4 py-2 text-sm">{yes_no(email.verified)}</td>
+          <td class="px-4 py-2 text-sm">{yes_no(Email.verified?(email))}</td>
           <td class="px-4 py-2 text-sm">{yes_no(email.primary)}</td>
         </tr>
       </:row>

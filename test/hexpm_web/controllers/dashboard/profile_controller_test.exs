@@ -183,7 +183,9 @@ defmodule HexpmWeb.Dashboard.ProfileControllerTest do
     original_email = hd(c.user.emails)
     user = add_email(c.user, "new@mail.com")
     email = Enum.find(user.emails, &(&1.email == "new@mail.com"))
-    Ecto.Changeset.change(email, %{verified: true}) |> Hexpm.Repo.update!()
+
+    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    |> Hexpm.Repo.update!()
 
     conn =
       build_conn()
@@ -202,7 +204,9 @@ defmodule HexpmWeb.Dashboard.ProfileControllerTest do
     user = add_email(c.user, "gravatar@mail.com")
     original_email = hd(c.user.emails)
     email = Enum.find(user.emails, &(&1.email == "gravatar@mail.com"))
-    Ecto.Changeset.change(email, %{verified: true}) |> Hexpm.Repo.update!()
+
+    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    |> Hexpm.Repo.update!()
 
     conn =
       build_conn()

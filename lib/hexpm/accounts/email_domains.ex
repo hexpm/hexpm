@@ -86,7 +86,7 @@ defmodule Hexpm.Accounts.EmailDomains do
     hosts =
       from(email in Email,
         join: user in assoc(email, :user),
-        where: is_nil(user.organization_id) and email.verified,
+        where: is_nil(user.organization_id) and not is_nil(email.verified_at),
         distinct: true,
         select: %{
           host: EmailDomain.host(email.email),

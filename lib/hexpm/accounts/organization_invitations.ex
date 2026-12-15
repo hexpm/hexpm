@@ -368,7 +368,7 @@ defmodule Hexpm.Accounts.OrganizationInvitations do
   defp account_query(%User{id: user_id}) do
     emails =
       from(email in Email,
-        where: email.user_id == ^user_id and email.verified,
+        where: email.user_id == ^user_id and not is_nil(email.verified_at),
         select: email.email
       )
 
@@ -502,7 +502,7 @@ defmodule Hexpm.Accounts.OrganizationInvitations do
   def revoke_for_user(organization, %User{} = user, audit: audit_data) do
     emails =
       for email <- Repo.preload(user, :emails).emails,
-          email.verified,
+          not is_nil(email.verified_at),
           do: OrganizationInvitation.normalize_email(email.email)
 
     from(invitation in pending_query(organization),
