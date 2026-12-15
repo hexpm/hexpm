@@ -679,6 +679,42 @@ defmodule HexpmWeb.ControllerHelpers do
   def safe_return_path(_), do: nil
 
   @doc """
+  Sends the browser to `path` after the login, two-factor or recovery code form.
+
+  Chrome applies `form-action` to every redirect that follows a form submission,
+  so a redirect to an organization's SSO login URL, which redirects to the
+  provider, would be blocked. For that URL the response is a page that continues
+  there with a navigation of its own.
+  """
+  def redirect_after_login(conn, path) do
+    if sso_login_path?(conn, path) do
+      # The Refresh header would replace a flash message, such as the breached
+      # password warning, before it can be read, so the page shows a button
+      # instead.
+      refresh? = conn.assigns.flash == %{}
+      conn = if refresh?, do: put_resp_header(conn, "refresh", "0;url=#{path}"), else: conn
+
+      conn
+      |> put_view(HexpmWeb.SSOView)
+      |> render("continue.html",
+        title: "Single sign-on",
+        container: "container page page-xs login",
+        path: path,
+        refresh: refresh?
+      )
+    else
+      redirect(conn, to: path)
+    end
+  end
+
+  defp sso_login_path?(conn, path) do
+    match?(
+      %{plug: HexpmWeb.SSOController, plug_opts: :start},
+      Phoenix.Router.route_info(HexpmWeb.Router, "GET", URI.parse(path).path, conn.host)
+    )
+  end
+
+  @doc """
   The login page, carrying `return` when it is a local path.
   """
   def login_path(return) do

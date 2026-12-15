@@ -95,7 +95,7 @@ defmodule HexpmWeb.LoginController do
     conn
     |> start_session_internal(user)
     |> HexpmWeb.Plugs.Sudo.set_sudo_authenticated()
-    |> redirect_return(user, return)
+    |> redirect_after_login(safe_return_path(return) || ~p"/users/#{user}")
   end
 
   defp redirect_return(conn, user, return) do

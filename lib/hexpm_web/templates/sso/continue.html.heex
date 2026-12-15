@@ -1,0 +1,12 @@
+<.auth_layout
+  title="Single sign-on"
+  subtitle="Continuing to your organization's identity provider"
+>
+  <p :if={@refresh} class="text-sm text-grey-700 dark:text-grey-200">
+    If nothing happens,
+    <.text_link href={@path} variant="primary">continue to single sign-on</.text_link>
+  </p>
+  <.button_link :if={!@refresh} href={@path} variant="primary" full_width>
+    Continue to single sign-on
+  </.button_link>
+</.auth_layout>

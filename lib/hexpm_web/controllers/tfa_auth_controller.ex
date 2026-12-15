@@ -23,7 +23,7 @@ defmodule HexpmWeb.TFAAuthController do
       |> delete_session("tfa_user_id")
       |> start_session_internal(user)
       |> HexpmWeb.Plugs.Sudo.set_sudo_authenticated()
-      |> redirect(to: safe_return_path(session_data["return"]) || ~p"/users/#{user}")
+      |> redirect_after_login(safe_return_path(session_data["return"]) || ~p"/users/#{user}")
     else
       SecurityLog.auth_failure(conn, :tfa, :invalid_code, user_id: user.id)
 
