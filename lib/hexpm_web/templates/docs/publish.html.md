@@ -55,14 +55,19 @@ You can also configure links for package pages and ExDoc in the `project` functi
 <dl class="dl-horizontal">
   <dt><code>:source_url</code></dt>
   <dd>The HTTPS URL of the source repository root.</dd>
+  <dt><code>:homepage_url</code></dt>
+  <dd>An URL to the homepage of your application. This will be used to link back to your homepage from within the generated documentation.</dd>
+</dl>
+
+Hex and ExDoc read the following source link options from `:docs`.
+
+<dl class="dl-horizontal">
   <dt><code>:source_ref</code></dt>
   <dd>The branch, tag or commit for this release, for example <code>"v#{@version}"</code>.</dd>
   <dt><code>:source_directory</code></dt>
   <dd>The project's directory relative to the repository root, for example <code>"apps/demo"</code>. Omit it for a project at the root.</dd>
   <dt><code>:source_url_pattern</code></dt>
   <dd>A custom file URL using <code>%{path}</code>. This overrides the inferred URL.</dd>
-  <dt><code>:homepage_url</code></dt>
-  <dd>An URL to the homepage of your application. This will be used to link back to your homepage from within the generated documentation.</dd>
 </dl>
 
 Consult the [ExDoc documentation](https://github.com/elixir-lang/ex_doc#using-exdoc-with-mix) for more information on improving the generated documentation.

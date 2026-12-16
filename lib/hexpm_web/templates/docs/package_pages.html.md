@@ -53,7 +53,7 @@ A link to a file displayed in a tab opens that tab. For other links, Hex.pm chec
 
 If there's no matching page, Hex.pm looks for the exact file in the package.
 
-For public packages, Hex.pm can also link to the source repository. Set `:source_url` in your Mix project to show a Source link on the package page. Use `:source_ref` for the release tag, branch or commit. If the project is in a subdirectory, set `:source_directory` relative to the repository root.
+For public packages, Hex.pm can also link to the source repository. Set `:source_url` in your Mix project to show a Source link on the package page. Under `:docs`, set `:source_ref` to the release tag, branch or commit. If the project is in a subdirectory, set `:source_directory` to its path relative to the repository root.
 
 ```elixir
 def project do
@@ -61,13 +61,15 @@ def project do
     app: :demo,
     version: @version,
     source_url: "https://github.com/acme/project",
-    source_ref: "v#{@version}",
-    source_directory: "apps/demo"
+    docs: [
+      source_ref: "v#{@version}",
+      source_directory: "apps/demo"
+    ]
   ]
 end
 ```
 
-With these settings, `[License](../LICENSE)` points to `apps/LICENSE` at the release tag. Omit `:source_directory` for a project at the repository root. An explicit `:source_url_pattern` supplies the full file URL, including any subdirectory.
+With these settings, `[License](../LICENSE)` points to `apps/LICENSE` at the release tag. Omit `:source_directory` for a project at the repository root. An explicit `:source_url_pattern` under `:docs` supplies the full file URL, including any subdirectory.
 
 If the release and its documentation don't identify the repository, Hex.pm looks for a single GitHub or GitLab project labeled `GitHub`, `GitLab`, `Repository`, `Source` or `Source Code` in your package links. It ignores capitalization in these labels.
 
