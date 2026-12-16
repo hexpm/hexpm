@@ -23,6 +23,33 @@ defmodule Hexpm.Repository.ReleaseMetadataTest do
     assert changeset.changes.source_paths == [@entry]
   end
 
+  test "structured metadata identifies the project directory even for named refs" do
+    params = %{
+      app: "demo",
+      files: ["README.md"],
+      build_tools: ["mix"],
+      source_url: "https://github.com/org/repo",
+      source_ref: "release/1",
+      source_directory: "pkg",
+      source_paths: [@entry]
+    }
+
+    assert ReleaseMetadata.changeset(%ReleaseMetadata{}, params).valid?
+
+    for {field, value} <- [
+          source_url: "https://user:pass@example.org/repo",
+          source_url: "https://github.com/org/repo?secret",
+          source_url: "https://example.org/repo",
+          source_directory: "a/../b",
+          source_ref: "../main",
+          source_ref: "/path",
+          source_directory: "a\\b",
+          source_url_pattern: "https://example.org/custom/%{path}"
+        ] do
+      refute ReleaseMetadata.changeset(%ReleaseMetadata{}, Map.put(params, field, value)).valid?
+    end
+  end
+
   test "rejects malformed or ambiguous patterns" do
     for pattern <- [
           "http://example.org/%{path}",

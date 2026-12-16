@@ -22,7 +22,13 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
       )
 
     meta =
-      build(:release_metadata, source_url_pattern: opts[:pattern], source_paths: opts[:paths])
+      build(:release_metadata,
+        source_url: opts[:url],
+        source_ref: opts[:ref],
+        source_directory: opts[:directory],
+        source_url_pattern: opts[:pattern],
+        source_paths: opts[:paths]
+      )
 
     release = build(:release, meta: meta, oidc_claims: opts[:claims])
 
@@ -42,6 +48,61 @@ defmodule HexpmWeb.Readme.LinkResolverTest do
   defp image(ctx, src), do: elem(LinkResolver.resolve(ctx, src, :image), 0)
 
   defp render(doc, ctx), do: Renderer.render(doc, ctx.package, ctx.version, fn -> ctx end)
+
+  test "keeps branches and repository directories separate" do
+    ctx =
+      context(
+        url: "https://github.com/acme/demo",
+        ref: "release/1#tag",
+        directory: "apps/my demo",
+        index: %{"pattern" => @pattern},
+        paths: [["README.md", "examples", "samples", "directory"]]
+      )
+
+    assert link(ctx, "api.ex") ==
+             "https://github.com/acme/demo/blob/release/1%23tag/apps/my%20demo/api.ex"
+
+    assert link(ctx, "../../LICENSE") ==
+             "https://github.com/acme/demo/blob/release/1%23tag/LICENSE"
+
+    refute link(ctx, "../../../outside")
+    assert link(ctx, "examples") == "https://github.com/acme/demo/tree/release/1%23tag/samples"
+
+    assert image(ctx, "../logo.png") ==
+             "https://raw.githubusercontent.com/acme/demo/release/1%23tag/apps/logo.png"
+  end
+
+  test "inferred patterns use the same encoded size limit as explicit patterns" do
+    ctx = context(url: "https://github.com/acme/demo", directory: String.duplicate("é", 400))
+    refute link(ctx, "api.ex")
+    refute image(ctx, "logo.png")
+  end
+
+  test "an explicit repository prevents guessing a different project from package links" do
+    for url <- ["https://code.example.org/acme/demo", "https://bitbucket.org/acme/demo"] do
+      ctx = context(url: url, links: %{"GitHub" => "https://github.com/acme/other"})
+      refute link(ctx, "api.ex")
+      refute image(ctx, "logo.png")
+    end
+  end
+
+  test "structured source URLs use host routes, explicit overrides and private isolation" do
+    assert link(context(url: "https://gitlab.com/group/sub/demo"), "lib.ex") ==
+             "https://gitlab.com/group/sub/demo/-/blob/HEAD/lib.ex"
+
+    refute link(context(url: "https://bitbucket.org/acme/demo"), "lib.ex")
+
+    assert link(context(url: "https://bitbucket.org/acme/demo", ref: "v1"), "lib.ex") ==
+             "https://bitbucket.org/acme/demo/src/v1/lib.ex"
+
+    assert link(
+             context(url: "https://github.com/acme/demo", pattern: "https://example.org/%{path}"),
+             "lib.ex"
+           ) ==
+             "https://example.org/lib.ex"
+
+    refute link(context(url: "https://github.com/acme/demo", repository: "private"), "lib.ex")
+  end
 
   test "tabs take precedence over guides and guides take precedence over packaged source" do
     index = %{

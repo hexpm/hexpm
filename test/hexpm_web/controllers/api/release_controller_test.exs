@@ -949,6 +949,13 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
         "build_tools" => ["mix"],
         "licenses" => ["MIT"],
         "files" => ["README.md"],
+        "source_url" => "https://github.com/acme/demo",
+        "source_ref" => "v1.0.0",
+        "source_directory" => "apps/demo",
+        "links" => %{
+          "GitHub" => "https://github.com/acme/demo/",
+          "Issues" => "https://github.com/acme/demo/issues"
+        },
         "source_url_pattern" => pattern,
         "source_paths" => paths,
         "requirements" => %{}
@@ -962,7 +969,17 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
         |> put_req_header("content-type", "application/octet-stream")
         |> put_req_header("authorization", key_for(user))
 
-      conn |> post("/api/publish", tar) |> json_response(201)
+      result = conn |> post("/api/publish", tar) |> json_response(201)
+      assert result["meta"]["source_url"] == meta["source_url"]
+      assert result["meta"]["source_ref"] == meta["source_ref"]
+      assert result["meta"]["source_directory"] == meta["source_directory"]
+      package = build_conn() |> get("/api/packages/#{name}") |> json_response(200)
+      assert package["meta"]["source_url"] == meta["source_url"]
+      assert package["meta"]["links"] == meta["links"]
+      html = build_conn() |> get("/packages/#{name}") |> html_response(200)
+      assert html =~ ~r/href="https:\/\/github.com\/acme\/demo"[^>]*>\s*Source\s*</
+      refute html =~ ~s(href="https://github.com/acme/demo/")
+      assert html =~ ~s(href="https://github.com/acme/demo/issues")
       release = fn -> Hexpm.Repository.Releases.get("hexpm", name, "1.0.0") end
       assert release.().meta.source_url_pattern == pattern
       assert release.().meta.source_paths == paths
@@ -974,6 +991,11 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
 
       replacement = create_tar(%{name: name, version: "1.0.0", description: "Updated"})
       conn |> post("/api/publish?replace=true", replacement) |> json_response(200)
+      package = build_conn() |> get("/api/packages/#{name}") |> json_response(200)
+      refute Map.has_key?(package["meta"], "source_url")
+      assert release.().meta.source_url == nil
+      assert release.().meta.source_ref == nil
+      assert release.().meta.source_directory == nil
       assert release.().meta.source_url_pattern == nil
       assert release.().meta.source_paths == nil
     end

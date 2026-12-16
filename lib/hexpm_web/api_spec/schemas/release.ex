@@ -65,6 +65,19 @@ defmodule HexpmWeb.ApiSpec.Schemas.Release do
         type: :object,
         properties: %{
           app: %Schema{type: :string, description: "OTP application name"},
+          source_url: %Schema{type: :string, description: "Source repository URL"},
+          source_ref: %Schema{
+            type: :string,
+            description: "Branch, tag or commit for this release"
+          },
+          source_directory: %Schema{
+            type: :string,
+            description: "Project directory relative to the repository root"
+          },
+          source_url_pattern: %Schema{
+            type: :string,
+            description: "Explicit file URL with a %{path} placeholder"
+          },
           build_tools: %Schema{
             type: :array,
             items: %Schema{type: :string},

@@ -3,6 +3,17 @@ defmodule HexpmWeb.PackageControllerTest do
 
   alias Hexpm.Repository.Releases
 
+  test "different source links keep distinct labels" do
+    url = "https://github.com/acme/demo"
+    links = %{"Source" => url <> "/tree/main/apps/demo", "GitHub" => url <> ".git"}
+    package = insert(:package, meta: build(:package_metadata, source_url: url, links: links))
+    insert(:release, package: package)
+    html = build_conn() |> get("/packages/#{package.name}") |> html_response(200)
+    assert html =~ ~r/href="https:\/\/github.com\/acme\/demo"[^>]*>\s*Source repository\s*</
+    assert html =~ ~s(href="#{url}/tree/main/apps/demo")
+    refute html =~ ~s(href="#{url}.git")
+  end
+
   setup do
     user1 = insert(:user)
     user2 = insert(:user)

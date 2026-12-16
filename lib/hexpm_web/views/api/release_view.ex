@@ -29,11 +29,17 @@ defmodule HexpmWeb.API.ReleaseView do
         "rebar.config": PackageView.dep_snippet(:rebar, release.package, release),
         "erlang.mk": PackageView.dep_snippet(:erlang_mk, release.package, release)
       },
-      meta: %{
-        app: release.meta.app,
-        build_tools: Enum.uniq(release.meta.build_tools),
-        elixir: release.meta.elixir
-      },
+      meta:
+        %{
+          app: release.meta.app,
+          build_tools: Enum.uniq(release.meta.build_tools),
+          elixir: release.meta.elixir
+        }
+        |> Map.merge(
+          release.meta
+          |> Map.take(~w(source_url source_ref source_directory source_url_pattern)a)
+          |> Map.reject(fn {_, value} -> is_nil(value) end)
+        ),
       downloads: downloads(release.downloads),
       publisher: render_one(release.publisher, UserView, "minimal.json"),
       oidc_claims: oidc_claims(release.oidc_claims)
