@@ -5,6 +5,8 @@ defmodule Hexpm.OAuth.JWT do
 
   use Joken.Config
 
+  alias Hexpm.JWT.SigningKey
+
   @impl true
   def token_config do
     default_claims(
@@ -41,12 +43,7 @@ defmodule Hexpm.OAuth.JWT do
         extra_claims
       end
 
-    signer = get_signer(%{"typ" => "at+jwt"})
-
-    case generate_and_sign(extra_claims, signer) do
-      {:ok, token, _claims} -> {:ok, token, jti}
-      error -> error
-    end
+    sign(extra_claims, jti, %{"typ" => "at+jwt"})
   end
 
   @doc """
@@ -72,12 +69,7 @@ defmodule Hexpm.OAuth.JWT do
       "exp" => now + expires_in
     }
 
-    signer = get_signer()
-
-    case generate_and_sign(extra_claims, signer) do
-      {:ok, token, _claims} -> {:ok, token, jti}
-      error -> error
-    end
+    sign(extra_claims, jti, %{})
   end
 
   @doc """
@@ -85,8 +77,7 @@ defmodule Hexpm.OAuth.JWT do
   Returns {:ok, claims} if valid, {:error, reason} otherwise.
   """
   def verify_and_decode(token) do
-    signer = get_signer()
-    verify_and_validate(token, signer)
+    verify_with_public_keys(token, &verify_and_validate/2)
   end
 
   @doc """
@@ -95,8 +86,7 @@ defmodule Hexpm.OAuth.JWT do
   token must still be found so its session can be ended.
   """
   def verify_signature(token) do
-    signer = get_signer()
-    verify(token, signer)
+    verify_with_public_keys(token, &verify/2)
   end
 
   @doc """
@@ -126,10 +116,39 @@ defmodule Hexpm.OAuth.JWT do
     |> Base.url_encode64(padding: false)
   end
 
-  defp get_signer(headers \\ %{}) do
-    key = Application.get_env(:hexpm, :jwt_signing_key)
-    Joken.Signer.create("ES256", %{"pem" => key}, headers)
+  defp sign(extra_claims, jti, headers) do
+    with {:ok, claims} <- generate_claims(extra_claims) do
+      {:ok, SigningKey.sign_token(SigningKey.jwt_key(), claims, headers), jti}
+    end
   end
+
+  # A token is accepted when any of the configured public keys verifies its
+  # signature, so tokens signed with a key that is being replaced stay valid
+  # until they expire. A key verifies with the algorithm of its curve, ES256
+  # for P-256 and ES384 for P-384, and only tokens whose header names that
+  # algorithm.
+  defp verify_with_public_keys(token, verify) do
+    Enum.reduce_while(public_key_signers(), {:error, :signature_error}, fn signer, error ->
+      case verify.(token, signer) do
+        {:error, :signature_error} -> {:cont, error}
+        result -> {:halt, result}
+      end
+    end)
+  end
+
+  defp public_key_signers() do
+    :hexpm
+    |> Application.fetch_env!(:jwt_public_keys)
+    |> :public_key.pem_decode()
+    |> Enum.map(fn entry ->
+      jwk = JOSE.JWK.from_pem(:public_key.pem_encode([entry]))
+      {_fields, %{"crv" => curve}} = JOSE.JWK.to_map(jwk)
+      Joken.Signer.create(curve_algorithm(curve), jwk)
+    end)
+  end
+
+  defp curve_algorithm("P-256"), do: "ES256"
+  defp curve_algorithm("P-384"), do: "ES384"
 
   defp unix_now do
     System.system_time(:second)

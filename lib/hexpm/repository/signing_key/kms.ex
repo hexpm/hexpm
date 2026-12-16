@@ -6,25 +6,11 @@ defmodule Hexpm.Repository.SigningKey.KMS do
 
   @behaviour Hexpm.Repository.SigningKey
 
-  @url "https://cloudkms.googleapis.com/v1/"
   @algorithm "EC_SIGN_P384_SHA384"
-  @request_opts [receive_timeout: 5_000]
 
   @impl true
   def sign(key_version, bytes) do
-    url = @url <> key_version <> ":asymmetricSign"
-    body = %{"digest" => %{"sha384" => Base.encode64(:crypto.hash(:sha384, bytes))}}
-
-    request = fn ->
-      headers = [{"content-type", "application/json"} | headers()]
-      Hexpm.HTTP.impl().post(url, headers, body, @request_opts)
-    end
-
-    case request(:post, url, request) do
-      {:ok, 200, _headers, %{"signature" => signature}} -> Base.decode64!(signature)
-      {:ok, status, _headers, _body} -> raise "KMS POST #{url} returned status #{status}"
-      {:error, reason} -> raise "KMS POST #{url} failed: #{inspect(reason)}"
-    end
+    Hexpm.KMS.asymmetric_sign(key_version, :sha384, bytes)
   end
 
   @doc """
@@ -35,53 +21,12 @@ defmodule Hexpm.Repository.SigningKey.KMS do
   def public_key(key_version) do
     case :persistent_term.get({__MODULE__, key_version}, nil) do
       nil ->
-        der = fetch_public_key(key_version)
+        der = Hexpm.KMS.public_key(key_version, @algorithm)
         :persistent_term.put({__MODULE__, key_version}, der)
         der
 
       der ->
         der
     end
-  end
-
-  defp fetch_public_key(key_version) do
-    url = @url <> key_version <> "/publicKey"
-    request = fn -> Hexpm.HTTP.impl().get(url, headers(), @request_opts) end
-
-    case request(:get, url, request) do
-      {:ok, 200, _headers, %{"pem" => pem, "algorithm" => @algorithm}} ->
-        [{:SubjectPublicKeyInfo, der, :not_encrypted}] = :public_key.pem_decode(pem)
-        der
-
-      {:ok, 200, _headers, %{"algorithm" => algorithm}} ->
-        raise "KMS key #{key_version} has algorithm #{algorithm}, expected #{@algorithm}"
-
-      {:ok, status, _headers, _body} ->
-        raise "KMS GET #{url} returned status #{status}"
-
-      {:error, reason} ->
-        raise "KMS GET #{url} failed: #{inspect(reason)}"
-    end
-  end
-
-  defp headers() do
-    case Application.get_env(:hexpm, :kms_auth) do
-      nil ->
-        token = Goth.fetch!(Hexpm.Goth)
-        [{"authorization", "#{token.type} #{token.token}"}]
-
-      {module, function} ->
-        apply(module, function, [])
-    end
-  end
-
-  defp request(method, url, fun) do
-    Hexpm.HTTP.track_request(method, url, fn ->
-      Hexpm.HTTP.retry(fun, "kms #{url}",
-        attempts: 5,
-        base_delay: 200,
-        statuses: [429, 500..599]
-      )
-    end)
   end
 end

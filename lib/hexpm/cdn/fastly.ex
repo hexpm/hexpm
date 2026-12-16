@@ -136,12 +136,13 @@ defmodule Hexpm.CDN.Fastly do
   defp check(%{url: url} = target, pop) do
     :telemetry.span([:hexpm, :cdn, :verify], %{url: url, pop: pop}, fn ->
       result =
-        case HTTP.impl().head(url, headers(target, pop),
-               decode_body: false,
-               request_timeout: @probe_timeout
-             ) do
-          {:ok, status, headers, _body} -> compare(target, status, headers)
-          {:error, reason} -> {:error, reason}
+        with {:ok, request_headers} <- headers(target, pop),
+             {:ok, status, headers, _body} <-
+               HTTP.impl().head(url, request_headers,
+                 decode_body: false,
+                 request_timeout: @probe_timeout
+               ) do
+          compare(target, status, headers)
         end
 
       if pop != :nearest and verify_result(result) == :error do
@@ -164,23 +165,35 @@ defmodule Hexpm.CDN.Fastly do
 
   defp headers(target, pop) do
     key = Application.get_env(:hexpm, :fastly_key)
-    [{"hex-cache-probe", pop}, {"fastly-key", key} | target_headers(target)]
+
+    with {:ok, headers} <- target_headers(target) do
+      {:ok, [{"hex-cache-probe", pop}, {"fastly-key", key} | headers]}
+    end
   end
 
   defp target_headers(target) do
     case Map.get(target, :repository) do
-      nil -> []
-      repository -> [{"authorization", "Bearer " <> repository_token(repository)}]
+      nil ->
+        {:ok, []}
+
+      repository ->
+        with {:ok, token} <- repository_token(repository) do
+          {:ok, [{"authorization", "Bearer " <> token}]}
+        end
     end
   end
 
+  # Signing is a Cloud KMS request, so a refused or failed request fails this
+  # check the way a failed fetch does, instead of crashing the verification.
   defp repository_token(repository) do
     {:ok, token, _jti} =
       Hexpm.OAuth.JWT.generate_access_token("cdn-verify", "system", ["repository:#{repository}"],
         expires_in: 120
       )
 
-    token
+    {:ok, token}
+  rescue
+    error in RuntimeError -> {:error, {:sign, Exception.message(error)}}
   end
 
   # A target without a number was written before writes were numbered, so
