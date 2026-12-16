@@ -95,6 +95,12 @@ defmodule HexpmWeb.PageControllerTest do
     assert html =~ ~r/(week|weeks|day|days|hour|hours|minute|minutes) ago/
   end
 
+  test "footer links to the abuse policy as Report Abuse" do
+    html = build_conn() |> get("/") |> response(200)
+
+    assert html =~ ~r{<a[^>]*href="/policies/abuse"[^>]*>\s*Report Abuse\s*</a>}
+  end
+
   test "pricing identifies per-user pricing and organization policy tiers" do
     html = build_conn() |> get("/pricing") |> response(200)
 
