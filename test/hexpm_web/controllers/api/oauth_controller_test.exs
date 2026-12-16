@@ -1501,11 +1501,10 @@ defmodule HexpmWeb.API.OAuthControllerTest do
       assert {:ok, _token} = Tokens.lookup(token.access_token, :access)
     end
 
-    test "returns error for user key with repositories permission requesting 'repositories' scope",
-         %{
-           client: client,
-           user: user
-         } do
+    test "drops 'repositories' scope for user key with repositories permission and warns", %{
+      client: client,
+      user: user
+    } do
       org = insert(:organization)
       insert(:organization_user, organization: org, user: user)
 
@@ -1520,20 +1519,16 @@ defmodule HexpmWeb.API.OAuthControllerTest do
           "scope" => "repositories"
         })
 
-      response = json_response(conn, 400)
-      assert response["error"] == "invalid_scope"
-
-      assert response["error_description"] ==
-               "user keys no longer grant repository access, use an organization key"
+      assert json_response(conn, 200)["scope"] == ""
 
       assert get_resp_header(conn, "x-hex-message") == [
                "\"User API keys no longer grant repository access. Use mix hex.user auth for " <>
                  "development or an organization key (mix hex.organization key ORGANIZATION " <>
-                 "generate) for CI\";level=fatal"
+                 "generate) for CI\";level=warn"
              ]
     end
 
-    test "returns error for user key requesting specific 'repository:' scope", %{
+    test "drops 'repository:' scope for user key and warns", %{
       client: client,
       user: user
     } do
@@ -1554,14 +1549,13 @@ defmodule HexpmWeb.API.OAuthControllerTest do
           "scope" => "repository:#{org.name}"
         })
 
-      response = json_response(conn, 400)
-      assert response["error"] == "invalid_scope"
+      assert json_response(conn, 200)["scope"] == ""
       assert [message] = get_resp_header(conn, "x-hex-message")
       assert message =~ "User API keys no longer grant repository access"
-      assert message =~ ";level=fatal"
+      assert message =~ ";level=warn"
     end
 
-    test "returns error for user key with mixed scopes including repositories", %{
+    test "keeps api scope and drops repositories for user key with mixed scopes", %{
       client: client,
       user: user
     } do
@@ -1585,10 +1579,9 @@ defmodule HexpmWeb.API.OAuthControllerTest do
           "scope" => "api repositories"
         })
 
-      response = json_response(conn, 400)
-      assert response["error"] == "invalid_scope"
+      assert json_response(conn, 200)["scope"] == "api"
       assert [message] = get_resp_header(conn, "x-hex-message")
-      assert message =~ ";level=fatal"
+      assert message =~ ";level=warn"
     end
 
     test "user key with api and repositories permissions can exchange for 'api' scope", %{
@@ -1780,7 +1773,7 @@ defmodule HexpmWeb.API.OAuthControllerTest do
       assert response["scope"] == "api"
     end
 
-    test "returns error when api-only user key requests 'repositories' scope", %{
+    test "drops 'repositories' scope for api-only user key without a message", %{
       user: user,
       client: client
     } do
@@ -1799,16 +1792,15 @@ defmodule HexpmWeb.API.OAuthControllerTest do
           "scope" => "repositories"
         })
 
-      response = json_response(conn, 400)
-      assert response["error"] == "invalid_scope"
-      assert [message] = get_resp_header(conn, "x-hex-message")
-      assert message =~ ";level=fatal"
+      assert json_response(conn, 200)["scope"] == ""
+      assert get_resp_header(conn, "x-hex-message") == []
     end
 
-    test "refuses a personal 'repositories' key naming an organization it cannot reach", %{
-      user: user,
-      client: client
-    } do
+    test "drops the scope of a personal 'repositories' key naming an organization it cannot reach",
+         %{
+           user: user,
+           client: client
+         } do
       other = insert(:organization)
 
       key =
@@ -1826,7 +1818,7 @@ defmodule HexpmWeb.API.OAuthControllerTest do
           "scope" => "repository:#{other.name}"
         })
 
-      assert json_response(conn, 400)["error"] == "invalid_scope"
+      assert json_response(conn, 200)["scope"] == ""
     end
 
     test "refuses an organization 'repositories' key naming another organization", %{
@@ -1853,10 +1845,11 @@ defmodule HexpmWeb.API.OAuthControllerTest do
       assert json_response(conn, 400)["error"] == "invalid_scope"
     end
 
-    test "refuses a personal 'repositories' key naming an organization it is a member of", %{
-      user: user,
-      client: client
-    } do
+    test "drops the scope of a personal 'repositories' key naming an organization it is a member of",
+         %{
+           user: user,
+           client: client
+         } do
       org = insert(:organization)
       insert(:organization_user, organization: org, user: user)
 
@@ -1875,7 +1868,7 @@ defmodule HexpmWeb.API.OAuthControllerTest do
           "scope" => "repository:#{org.name}"
         })
 
-      assert json_response(conn, 400)["error"] == "invalid_scope"
+      assert json_response(conn, 200)["scope"] == ""
     end
 
     test "succeeds for organization key requesting 'repositories' scope", %{client: client} do
@@ -2049,7 +2042,7 @@ defmodule HexpmWeb.API.OAuthControllerTest do
       assert response["scope"] == "repository:#{org.name}"
     end
 
-    test "user key with repository permissions error is not sent to Hex 2.4", %{
+    test "user key with repository permissions message is not sent to Hex 2.4", %{
       client: client,
       user: user
     } do
@@ -2069,7 +2062,7 @@ defmodule HexpmWeb.API.OAuthControllerTest do
           "scope" => "repositories"
         })
 
-      assert json_response(conn, 400)["error"] == "invalid_scope"
+      assert json_response(conn, 200)["scope"] == ""
       assert get_resp_header(conn, "x-hex-message") == []
     end
 

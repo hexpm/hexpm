@@ -31,7 +31,7 @@ defmodule HexpmWeb.ControllerHelpers do
     cache(conn, control, vary)
   end
 
-  def put_user_repository_key_error(conn) do
+  def put_user_repository_key_message(conn, level) when level in ["warn", "fatal"] do
     if crashes_on_hex_message?(conn) do
       conn
     else
@@ -40,7 +40,7 @@ defmodule HexpmWeb.ControllerHelpers do
           "development or an organization key (mix hex.organization key ORGANIZATION generate) " <>
           "for CI"
 
-      put_resp_header(conn, "x-hex-message", ~s("#{message}";level=fatal))
+      put_resp_header(conn, "x-hex-message", ~s("#{message}";level=#{level}))
     end
   end
 

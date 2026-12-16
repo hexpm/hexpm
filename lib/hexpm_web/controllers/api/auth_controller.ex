@@ -159,7 +159,7 @@ defmodule HexpmWeb.API.AuthController do
   defp maybe_put_user_repository_key_error(conn, %Key{} = key, domain)
        when domain in ["repository", "repositories"] do
     if Key.user_repository_key?(key) do
-      put_user_repository_key_error(conn)
+      put_user_repository_key_message(conn, "fatal")
     else
       conn
     end

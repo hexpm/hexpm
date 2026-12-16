@@ -378,8 +378,16 @@ defmodule HexpmWeb.API.OAuthController do
     with {:ok, client_id} <- validate_client_credentials_client(safe_param(params, "client_id")),
          {:ok, api_key_secret} <- validate_api_key_secret(safe_param(params, "client_secret")),
          {:ok, auth_info} <- authenticate_api_key(api_key_secret, conn),
-         :ok <- validate_user_key_repository_scopes(params["scope"], auth_info.auth_credential),
-         {:ok, scopes} <- expand_and_validate_scopes(params["scope"], auth_info) do
+         {scope, dropped_repository_scopes?} =
+           drop_user_key_repository_scopes(params["scope"], auth_info.auth_credential),
+         {:ok, scopes} <- expand_and_validate_scopes(scope, auth_info) do
+      conn =
+        if dropped_repository_scopes? and Key.user_repository_key?(auth_info.auth_credential) do
+          put_user_repository_key_message(conn, "warn")
+        else
+          conn
+        end
+
       usage_info = build_usage_info(conn)
 
       # Determine user or organization from the API key
@@ -409,14 +417,6 @@ defmodule HexpmWeb.API.OAuthController do
           )
       end
     else
-      {:error, :user_repository_key} ->
-        conn
-        |> put_user_repository_key_error()
-        |> render_oauth_error(
-          :invalid_scope,
-          "user keys no longer grant repository access, use an organization key"
-        )
-
       {:error, error} when is_atom(error) ->
         render_oauth_error(conn, error, error_description(error))
 
@@ -583,21 +583,17 @@ defmodule HexpmWeb.API.OAuthController do
 
   defp jwt_bearer_error(_reason), do: {:server_error, "Failed to mint token"}
 
-  defp validate_user_key_repository_scopes(scope_string, %Key{user_id: user_id})
-       when not is_nil(user_id) and (is_binary(scope_string) or is_nil(scope_string)) do
-    repository_scope? =
-      (scope_string || "")
+  defp drop_user_key_repository_scopes(scope_string, %Key{user_id: user_id})
+       when not is_nil(user_id) and is_binary(scope_string) do
+    {repository_scopes, scopes} =
+      scope_string
       |> String.split(" ", trim: true)
-      |> Enum.any?(&(&1 == "repositories" or String.starts_with?(&1, "repository:")))
+      |> Enum.split_with(&(&1 == "repositories" or String.starts_with?(&1, "repository:")))
 
-    if repository_scope? do
-      {:error, :user_repository_key}
-    else
-      :ok
-    end
+    {Enum.join(scopes, " "), repository_scopes != []}
   end
 
-  defp validate_user_key_repository_scopes(_scope_string, _auth_credential), do: :ok
+  defp drop_user_key_repository_scopes(scope_string, _auth_credential), do: {scope_string, false}
 
   defp validate_client_supports_grant(client, grant_type) do
     if Clients.supports_grant_type?(client, grant_type) do
