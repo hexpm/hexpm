@@ -670,6 +670,9 @@ defmodule Hexpm.Accounts.SCIM do
       not Resource.email_shaped?(user_name) ->
         {:error, :invalid_value}
 
+      get_resource_by_user_name(connection, user_name) ->
+        {:error, :uniqueness}
+
       # While a membership stands the name is a label; deactivate and
       # reactivate is the account-transfer path.
       resolved.state == :member ->

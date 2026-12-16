@@ -1228,6 +1228,24 @@ defmodule Hexpm.Accounts.SCIMTest do
       assert "old@example.com" in emails
     end
 
+    test "renaming an invited person to a member's name is a uniqueness conflict", context do
+      user = insert(:user)
+      email = hd(user.emails).email
+
+      {:ok, %{resource: resource}} =
+        create_user(context.connection, %{"userName" => "old@example.com"})
+
+      {:ok, %{state: :member}} = create_user(context.connection, %{"userName" => email})
+
+      assert {:error, :uniqueness} =
+               patch_user(context.connection, resource.scim_id, [
+                 %{"op" => "replace", "path" => "userName", "value" => email}
+               ])
+
+      assert {:ok, %{state: :invited, resource: %{user_name: "old@example.com"}}} =
+               SCIM.get_user(context.connection, resource.scim_id)
+    end
+
     test "a refused operation rolls back the whole PATCH", context do
       user = insert(:user)
 
