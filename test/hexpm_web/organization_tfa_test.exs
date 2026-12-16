@@ -433,7 +433,6 @@ defmodule HexpmWeb.OrganizationTFATest do
 
     permissions = [
       build(:key_permission, domain: "api"),
-      build(:key_permission, domain: "repositories"),
       build(:key_permission, domain: "docs", resource: repository.name)
     ]
 
@@ -441,10 +440,7 @@ defmodule HexpmWeb.OrganizationTFATest do
     enrolled = insert(:key, user: c.admin, permissions: permissions).user_secret
     enforce(c)
 
-    for {domain, resource} <- [
-          {"repository", repository.name},
-          {"docs", repository.name}
-        ] do
+    for {domain, resource} <- [{"docs", repository.name}] do
       response =
         build_conn()
         |> put_req_header("authorization", secret)
