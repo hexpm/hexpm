@@ -108,6 +108,7 @@ defmodule HexpmWeb.Components.Footer do
             external
           />
           <.footer_link href="mailto:security@hex.pm" label="Report Security Issue" />
+          <.footer_link href={~p"/policies/abuse"} label="Report Abuse" />
           <.footer_link href="mailto:support@hex.pm" label="Contact Support" />
         </.footer_link_column>
 
