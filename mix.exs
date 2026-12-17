@@ -61,7 +61,7 @@ defmodule Hexpm.MixProject do
       {:geolix, "~> 2.0"},
       {:geolix_adapter_mmdb2, "~> 0.6"},
       {:goth, "~> 1.4"},
-      {:hex_core, "~> 0.22.0", hex_core_opts()},
+      {:hex_core, hex_core_opts()},
       {:secret_scan, "~> 0.1"},
       {:joken, "~> 2.6"},
       {:lasso, "~> 0.1.4", only: :test},
@@ -168,7 +168,7 @@ defmodule Hexpm.MixProject do
     if path = System.get_env("HEX_CORE_PATH") do
       [path: path]
     else
-      []
+      [github: "hexpm/hex_core", ref: "df809bab259dec3a8417cb7d26f3e1c6a00705ef", depth: 1]
     end
   end
 
