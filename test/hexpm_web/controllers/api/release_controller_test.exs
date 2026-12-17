@@ -539,6 +539,52 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
       refute Hexpm.Repo.get_by(Package, name: meta.name)
     end
 
+    test "removes extracted contents that leave a directory without owner permissions", %{
+      user: user
+    } do
+      meta = %{name: Fake.sequence(:package), version: "1.0.0", description: "description"}
+      dir = "dir-#{System.unique_integer([:positive])}"
+
+      contents =
+        :zlib.gzip([
+          Hexpm.TarballHelpers.tar_entry("mix.exs", ?0, "mix.exs"),
+          Hexpm.TarballHelpers.tar_entry("#{dir}/", ?5, "", 0o300),
+          Hexpm.TarballHelpers.tar_entry("#{dir}/file", ?0, "file"),
+          Hexpm.TarballHelpers.tar_end()
+        ])
+
+      {:ok, outer} = :erl_tar.extract({:binary, create_tar(meta)}, [:memory])
+      outer = Map.new(outer)
+      checksum = :crypto.hash(:sha256, [outer[~c"VERSION"], outer[~c"metadata.config"], contents])
+      path = Path.join(Application.get_env(:hexpm, :tmp_dir), "#{dir}.tar")
+
+      :ok =
+        :erl_tar.create(to_charlist(path), [
+          {~c"VERSION", outer[~c"VERSION"]},
+          {~c"CHECKSUM", Base.encode16(checksum)},
+          {~c"metadata.config", outer[~c"metadata.config"]},
+          {~c"contents.tar.gz", contents}
+        ])
+
+      extracted = Path.join([Application.get_env(:hexpm, :tmp_dir), "release-tarball-*", dir])
+
+      on_exit(fn ->
+        for path <- Path.wildcard(extracted) do
+          File.chmod!(path, 0o700)
+          File.rm_rf!(Path.dirname(path))
+        end
+      end)
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/octet-stream")
+        |> put_req_header("authorization", key_for(user))
+        |> post("/api/publish", File.read!(path))
+
+      assert json_response(conn, 201)
+      assert Path.wildcard(extracted) == []
+    end
+
     test "authenticates before extracting release contents" do
       meta = %{name: Fake.sequence(:package), version: "1.0.0", description: "description"}
 

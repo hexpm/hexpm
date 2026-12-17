@@ -475,6 +475,7 @@ defmodule HexpmWeb.API.ReleaseController do
       try do
         unpack_release_metadata(body_path, String.to_charlist(tmp_dir))
       after
+        Hexpm.TmpDir.ensure_accessible(tmp_dir)
         Hexpm.TmpDir.cleanup()
       end
     end
