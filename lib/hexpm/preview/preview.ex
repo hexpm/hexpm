@@ -231,7 +231,7 @@ defmodule Hexpm.Preview do
       {:ok, tarball_path} ->
         output_dir = Hexpm.TmpDir.tmp_dir("preview-package")
 
-        case :hex_tarball.unpack({:file, to_charlist(tarball_path)}, to_charlist(output_dir)) do
+        case Hexpm.Tarball.unpack({:file, to_charlist(tarball_path)}, to_charlist(output_dir)) do
           {:ok, %{metadata: metadata}} ->
             Hexpm.TmpDir.ensure_accessible(output_dir)
 
