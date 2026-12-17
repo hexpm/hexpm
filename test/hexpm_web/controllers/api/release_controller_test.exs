@@ -536,7 +536,7 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
         |> post("/api/publish", tarball)
 
       assert json_response(conn, 422)["errors"] == %{
-               "tar" => "unsupported file type in tarball: dir/ (directory)"
+               "tar" => "unsupported file type in tarball: dir (directory)"
              }
 
       refute Hexpm.Repo.get_by(Package, name: meta.name)
@@ -586,6 +586,31 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
 
       assert json_response(conn, 201)
       assert Path.wildcard(extracted) == []
+    end
+
+    test "rejects release with a repeated name in the outer tarball", %{user: user} do
+      meta = %{name: Fake.sequence(:package), version: "1.0.0", description: "description"}
+      tarball = create_tar(meta)
+      {:ok, outer} = :erl_tar.extract({:binary, tarball}, [:memory])
+      {_, contents} = List.keyfind(outer, ~c"contents.tar.gz", 0)
+      tarball = binary_part(tarball, 0, byte_size(tarball) - 1024)
+
+      tarball =
+        tarball <>
+          Hexpm.TarballHelpers.tar_entry("Contents.tar.gz", ?0, contents) <>
+          Hexpm.TarballHelpers.tar_end()
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/octet-stream")
+        |> put_req_header("authorization", key_for(user))
+        |> post("/api/publish", tarball)
+
+      assert json_response(conn, 422)["errors"] == %{
+               "tar" => "duplicate file in tarball: Contents.tar.gz"
+             }
+
+      refute Hexpm.Repo.get_by(Package, name: meta.name)
     end
 
     test "authenticates before extracting release contents" do

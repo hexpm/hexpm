@@ -13,6 +13,12 @@ defmodule Hexpm.Tarball do
   @spec unpack_docs({:file, charlist()}, charlist()) :: :ok | {:error, term()}
   def unpack_docs(input, output), do: run(fn -> :hex_tarball.unpack_docs(input, output) end)
 
+  @doc """
+  Checks a docs tarball the way `unpack_docs/2` does, without extracting it.
+  """
+  @spec check_docs({:file, charlist()}) :: :ok | {:error, term()}
+  def check_docs(input), do: run(fn -> :hex_tarball.check_docs(input) end)
+
   @spec format_error(term()) :: String.t()
   def format_error(:timeout), do: "tarball takes too long to unpack"
   def format_error(:out_of_memory), do: "tarball needs too much memory to unpack"

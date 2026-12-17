@@ -300,9 +300,28 @@ defmodule HexpmWeb.API.DocsController do
 
   defp check_tarball(path) do
     case Hexpm.TarballLimits.check_docs(path) do
-      :ok -> nil
+      :ok -> check_docs_entries(path)
       {:error, :too_big} -> "too big (uncompressed)"
       {:error, reason} -> Hexpm.TarballLimits.format_error(reason)
+    end
+  end
+
+  defp check_docs_entries(path) do
+    case Hexpm.Tarball.check_docs({:file, to_charlist(path)}) do
+      :ok ->
+        nil
+
+      {:error, {:tarball, {:too_big_uncompressed, _}}} ->
+        "too big (uncompressed)"
+
+      {:error, {:tarball, _} = reason} ->
+        Hexpm.Tarball.format_error(reason)
+
+      {:error, reason} when reason in [:timeout, :out_of_memory] ->
+        Hexpm.Tarball.format_error(reason)
+
+      {:error, reason} ->
+        Hexpm.Tarball.format_error({:tarball, reason})
     end
   end
 

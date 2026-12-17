@@ -4,16 +4,15 @@ defmodule Hexpm.TarballLimits do
   extracted to disk.
 
   A tarball may have at most 10,000 entries, each path at most 255 bytes
-  and 16 segments deep. Docs tarballs may contain only regular files and
-  directories, package contents may also contain symlinks. The outer package
-  tarball may contain only regular files at its root. A symlink target is
-  held to the same length and depth as a path, must be a relative path that
-  stays inside the tarball, and neither a path nor a symlink target may pass
-  through a symlink. A PAX extended header may hold the path, linkpath,
-  mtime, uid and gid records and extended attributes. A docs tarball may not
-  repeat the path of a regular file that has no owner write permission,
-  because `:hex_erl_tar` fails with `:eacces` when it opens that file to
-  extract the later entry.
+  and 16 segments deep. A symlink target is held to the same length and depth
+  as a path, must be a relative path that stays inside the tarball, and
+  neither a path nor a symlink target may pass through a symlink. A PAX
+  extended header may hold the path, linkpath, mtime, uid and gid records and
+  extended attributes.
+
+  `:hex_tarball` checks the rest before it unpacks a tarball: the entry
+  types, the names in the outer package tarball and repeated read-only files
+  in docs.
 
   The headers are read the way `:hex_erl_tar` reads them: PAX and GNU long
   name headers override the entry name, symlinks, hard links and directories
@@ -41,12 +40,9 @@ defmodule Hexpm.TarballLimits do
           | :too_big
           | {:path_too_long, binary()}
           | {:path_too_deep, binary()}
-          | {:unsupported_type, binary(), atom()}
-          | {:unexpected_file, binary()}
           | {:unsafe_path, binary()}
           | {:unsupported_extended_header, binary()}
           | {:unsafe_symlink, binary(), binary()}
-          | {:read_only_duplicate, binary()}
           | {:invalid, atom()}
 
   @doc """
@@ -64,7 +60,7 @@ defmodule Hexpm.TarballLimits do
   def check_package(path) do
     case package_outer(path) do
       {:ok, nil} -> :ok
-      {:ok, contents} -> scan(gzip_source(contents), [:regular, :directory, :symlink], nil)
+      {:ok, contents} -> scan(gzip_source(contents), nil, true)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -77,7 +73,7 @@ defmodule Hexpm.TarballLimits do
     if too_big_to_check?(path) do
       :ok
     else
-      scan(gzip_source(File.read!(path)), [:regular, :directory], nil, MapSet.new())
+      scan(gzip_source(File.read!(path)), nil)
     end
   end
 
@@ -96,12 +92,6 @@ defmodule Hexpm.TarballLimits do
   def format_error({:path_too_deep, name}),
     do: "path in tarball is nested deeper than #{@max_depth} levels: #{printable(name)}"
 
-  def format_error({:unsupported_type, name, type}),
-    do: "unsupported file type in tarball: #{printable(name)} (#{type})"
-
-  def format_error({:unexpected_file, name}),
-    do: "unexpected file in tarball: #{printable(name)}"
-
   def format_error({:unsupported_extended_header, key}),
     do: "unsupported extended header in tarball: #{printable(key)}"
 
@@ -110,9 +100,6 @@ defmodule Hexpm.TarballLimits do
 
   def format_error({:unsafe_symlink, name, target}),
     do: "unsafe symlink in tarball: #{printable(name)} -> #{printable(target)}"
-
-  def format_error({:read_only_duplicate, name}),
-    do: "duplicate of a read-only file in tarball: #{printable(name)}"
 
   def format_error({:invalid, :bad_header}), do: "invalid tarball: bad header"
   def format_error({:invalid, :eof}), do: "invalid tarball: unexpected end of file"
@@ -142,7 +129,7 @@ defmodule Hexpm.TarballLimits do
     if too_big_to_check?(path) do
       {:ok, nil}
     else
-      scan(binary_source(File.read!(path)), [:regular], "contents.tar.gz")
+      scan(binary_source(File.read!(path)), "contents.tar.gz")
     end
   end
 
@@ -150,17 +137,13 @@ defmodule Hexpm.TarballLimits do
 
   defp gzip_source(binary), do: %{buffer: <<>>, source: {:gzip, binary}}
 
-  # With `capture` set the tarball is an outer package tarball: every entry
-  # must be a regular file at the root, and the data of the last entry named
-  # `capture` is returned, matching which file the extraction keeps. With
-  # `read_only` set to a set, it tracks the paths of regular files without
-  # owner write permission and rejects a later regular file with the same path.
-  defp scan(reader, types, capture, read_only \\ nil) do
+  # With `capture` set the data of the root entry with that name is returned.
+  # With `links` set the tarball may hold symlinks, which are checked.
+  defp scan(reader, capture, links \\ false) do
     state = %{
-      types: types,
       capture: capture,
       captured: nil,
-      read_only: read_only,
+      links: links,
       symlinks: MapSet.new(),
       traversed: MapSet.new(),
       entries: 0,
@@ -232,21 +215,11 @@ defmodule Hexpm.TarballLimits do
     type = type(header.typeflag)
     segments = segments(name)
 
-    unless type in state.types, do: fail({:unsupported_type, name, type})
     if byte_size(name) > @max_path_bytes, do: fail({:path_too_long, name})
     if length(segments) > @max_depth, do: fail({:path_too_deep, name})
 
-    if state.capture && (length(segments) != 1 or hd(segments) == ".."),
-      do: fail({:unexpected_file, name})
-
     target = Map.get(state.extended, "linkpath", header.linkname)
-
-    state =
-      if :symlink in state.types,
-        do: track_links(state, type, segments, name, target),
-        else: state
-
-    state = track_read_only(state, type, segments, header.mode, name)
+    state = if state.links, do: track_links(state, type, segments, name, target), else: state
     state = add_size(state, header.size)
     state = %{state | entries: entries, extended: %{}, extended_count: 0}
 
@@ -313,24 +286,6 @@ defmodule Hexpm.TarballLimits do
     resolve(path, segments, [path |> Enum.reverse() |> Enum.join("/") | traversed])
   end
 
-  # erl_tar can't extract a file over a read-only file with the same path,
-  # see https://github.com/erlang/otp/pull/12426.
-  defp track_read_only(%{read_only: nil} = state, _type, _segments, _mode, _name), do: state
-
-  defp track_read_only(state, :regular, segments, mode, name) do
-    path = Enum.join(segments, "/")
-    if path in state.read_only, do: fail({:read_only_duplicate, name})
-
-    read_only =
-      if (parse_numeric(mode) &&& 0o200) == 0,
-        do: MapSet.put(state.read_only, path),
-        else: state.read_only
-
-    %{state | read_only: read_only}
-  end
-
-  defp track_read_only(state, _type, _segments, _mode, _name), do: state
-
   defp add_size(state, size) do
     total_size = state.total_size + size
     if total_size > @max_uncompressed_size, do: fail(:too_big)
@@ -356,7 +311,7 @@ defmodule Hexpm.TarballLimits do
   defp type(_typeflag), do: :unknown
 
   defp parse_header(block) do
-    <<name::binary-100, mode::binary-8, _uid::binary-8, _gid::binary-8, size::binary-12,
+    <<name::binary-100, _mode::binary-8, _uid::binary-8, _gid::binary-8, size::binary-12,
       _mtime::binary-12, checksum::binary-8, typeflag, linkname::binary-100, magic::binary-6,
       _version::binary-2, _::binary-80, prefix::binary-155, _::binary-8, trailer::binary-4>> =
       block
@@ -374,7 +329,7 @@ defmodule Hexpm.TarballLimits do
     name = if prefix == "", do: name, else: prefix <> "/" <> name
     size = if typeflag in [?1, ?2, ?5], do: 0, else: parse_numeric(size)
 
-    %{name: name, typeflag: typeflag, size: size, mode: mode, linkname: parse_string(linkname)}
+    %{name: name, typeflag: typeflag, size: size, linkname: parse_string(linkname)}
   end
 
   defp verify_checksum(block, expected) do

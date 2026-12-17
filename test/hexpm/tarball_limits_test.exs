@@ -2,7 +2,7 @@ defmodule Hexpm.TarballLimitsTest do
   use ExUnit.Case, async: true
 
   import Hexpm.TarballHelpers,
-    only: [tar_entry: 2, tar_entry: 3, tar_entry: 4, tar_entry: 5, tar_end: 0]
+    only: [tar_entry: 2, tar_entry: 3, tar_entry: 5, tar_end: 0]
 
   alias Hexpm.TarballLimits
 
@@ -61,16 +61,6 @@ defmodule Hexpm.TarballLimitsTest do
       assert TarballLimits.check_docs(write(tmp_dir, :zlib.gzip(tar))) == :ok
     end
 
-    test "rejects symlinks", %{tmp_dir: tmp_dir} do
-      tar = [tar_entry("index.html", ?0, "html"), tar_entry("link", ?2), tar_end()]
-      path = write(tmp_dir, :zlib.gzip(tar))
-
-      assert TarballLimits.check_docs(path) == {:error, {:unsupported_type, "link", :symlink}}
-
-      assert TarballLimits.format_error({:unsupported_type, "link", :symlink}) ==
-               "unsupported file type in tarball: link (symlink)"
-    end
-
     test "reads every gzip member", %{tmp_dir: tmp_dir} do
       first = :zlib.gzip(tar_entry("index.html", ?0, "html"))
       second = :zlib.gzip([Enum.map(files(10_000), &tar_entry(elem(&1, 0), ?0)), tar_end()])
@@ -96,33 +86,6 @@ defmodule Hexpm.TarballLimitsTest do
       assert TarballLimits.check_docs(path) == {:error, {:invalid, :bad_header}}
     end
 
-    test "rejects a file that repeats a read-only file", %{tmp_dir: tmp_dir} do
-      tar = [
-        tar_entry("#", ?0, "first", 0),
-        tar_entry("index.html", ?0, "html", 0),
-        tar_entry("./#", ?0, "second", 0),
-        tar_end()
-      ]
-
-      path = write(tmp_dir, :zlib.gzip(tar))
-
-      assert TarballLimits.check_docs(path) == {:error, {:read_only_duplicate, "./#"}}
-
-      assert TarballLimits.format_error({:read_only_duplicate, "./#"}) ==
-               "duplicate of a read-only file in tarball: ./#"
-    end
-
-    test "accepts a file that repeats a writable file", %{tmp_dir: tmp_dir} do
-      tar = [
-        tar_entry("#", ?0, "first", 0o200),
-        tar_entry("#", ?0, "second", 0),
-        tar_entry("index.html", ?0, "html", 0),
-        tar_end()
-      ]
-
-      assert TarballLimits.check_docs(write(tmp_dir, :zlib.gzip(tar))) == :ok
-    end
-
     test "rejects truncated gzip", %{tmp_dir: tmp_dir} do
       gzip = docs([{"index.html", :crypto.strong_rand_bytes(10_000)}])
       path = write(tmp_dir, binary_part(gzip, 0, byte_size(gzip) - 100))
@@ -139,36 +102,12 @@ defmodule Hexpm.TarballLimitsTest do
       assert TarballLimits.check_package(write(tmp_dir, tarball)) == :ok
     end
 
-    test "rejects hard links and other special files", %{tmp_dir: tmp_dir} do
-      for {typeflag, type} <- [{?1, :link}, {?3, :char}, {?6, :fifo}] do
-        contents = :zlib.gzip([tar_entry("special", typeflag), tar_end()])
-        path = write(tmp_dir, outer(contents))
-
-        assert TarballLimits.check_package(path) ==
-                 {:error, {:unsupported_type, "special", type}}
-      end
-    end
-
     test "rejects 10,001 files in the contents", %{tmp_dir: tmp_dir} do
       tarball = create_tar(%{name: "foo", version: "1.0.0"}, files(10_001))
       path = write(tmp_dir, tarball)
 
       assert TarballLimits.check_package(path) == {:error, :too_many_entries}
       assert TarballLimits.check_package_outer(path) == :ok
-    end
-
-    test "checks the last contents.tar.gz in the outer tarball", %{tmp_dir: tmp_dir} do
-      good = :zlib.gzip([tar_entry("mix.exs", ?0), tar_end()])
-      bad = :zlib.gzip([tar_entry("link", ?6), tar_end()])
-
-      tar = [
-        tar_entry("contents.tar.gz", ?0, good),
-        tar_entry("contents.tar.gz", ?0, bad),
-        tar_end()
-      ]
-
-      assert TarballLimits.check_package(write(tmp_dir, tar)) ==
-               {:error, {:unsupported_type, "link", :fifo}}
     end
 
     test "accepts symlinks to files, directories and other symlinks", %{tmp_dir: tmp_dir} do
@@ -306,20 +245,6 @@ defmodule Hexpm.TarballLimitsTest do
                "unsupported extended header in tarball: atime"
     end
 
-    test "allows only root regular files in the outer tarball", %{tmp_dir: tmp_dir} do
-      contents = :zlib.gzip([tar_entry("mix.exs", ?0), tar_end()])
-
-      path = write(tmp_dir, [tar_entry("dir/contents.tar.gz", ?0, contents), tar_end()])
-
-      assert TarballLimits.check_package_outer(path) ==
-               {:error, {:unexpected_file, "dir/contents.tar.gz"}}
-
-      path = write(tmp_dir, [tar_entry("dir/", ?5), tar_end()])
-
-      assert TarballLimits.check_package_outer(path) ==
-               {:error, {:unsupported_type, "dir/", :directory}}
-    end
-
     test "leaves tarballs over the compressed size limit to hex_tarball", %{tmp_dir: tmp_dir} do
       path = write(tmp_dir, :binary.copy(<<1>>, 16 * 1024 * 1024 + 1))
       assert TarballLimits.check_package(path) == :ok
@@ -344,7 +269,10 @@ defmodule Hexpm.TarballLimitsTest do
 
   defp docs(files) do
     {:ok, tarball} =
-      :hex_tarball.create_docs(for {name, data} <- files, do: {to_charlist(name), data})
+      :hex_tarball.create_docs(
+        for({name, data} <- files, do: {to_charlist(name), data}),
+        unlimited()
+      )
 
     tarball
   end
@@ -360,8 +288,17 @@ defmodule Hexpm.TarballLimitsTest do
   defp create_tar(meta, files) do
     meta = Map.merge(%{app: meta.name, build_tools: ["mix"], requirements: %{}}, meta)
     files = for {name, data} <- files, do: {to_charlist(name), data}
-    {:ok, %{tarball: tarball}} = :hex_tarball.create(meta, files)
+    {:ok, %{tarball: tarball}} = :hex_tarball.create(meta, files, unlimited())
     tarball
+  end
+
+  # `:hex_tarball` refuses to create a tarball over its limits.
+  defp unlimited() do
+    Map.merge(:hex_core.default_config(), %{
+      tarball_max_files: :infinity,
+      tarball_max_path_length: :infinity,
+      tarball_max_path_depth: :infinity
+    })
   end
 
   defp fix_checksum(header) do
