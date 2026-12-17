@@ -1,7 +1,8 @@
 defmodule Hexpm.TarballLimitsTest do
   use ExUnit.Case, async: true
 
-  import Hexpm.TarballHelpers, only: [tar_entry: 2, tar_entry: 3, tar_entry: 4, tar_end: 0]
+  import Hexpm.TarballHelpers,
+    only: [tar_entry: 2, tar_entry: 3, tar_entry: 4, tar_entry: 5, tar_end: 0]
 
   alias Hexpm.TarballLimits
 
@@ -170,6 +171,141 @@ defmodule Hexpm.TarballLimitsTest do
                {:error, {:unsupported_type, "link", :fifo}}
     end
 
+    test "accepts symlinks to files, directories and other symlinks", %{tmp_dir: tmp_dir} do
+      entries = [
+        tar_entry("lib/", ?5),
+        tar_entry("lib/a.ex", ?0),
+        symlink("b.ex", "lib/a.ex"),
+        symlink("lib/c.ex", "../b.ex"),
+        symlink("src", "lib"),
+        symlink("priv/./d", "./../lib/../lib/a.ex")
+      ]
+
+      assert check_contents(tmp_dir, entries) == :ok
+    end
+
+    test "rejects symlinks that are empty, absolute or lead outside", %{tmp_dir: tmp_dir} do
+      for {name, target} <- [
+            {"link", ""},
+            {"link", "."},
+            {"link", "lib/.."},
+            {"lib/link", "../lib/.."},
+            {"link", "/etc/hosts"},
+            {"link", ".."},
+            {"link", "../file"},
+            {"lib/link", "../../file"},
+            {"lib/.", ".."},
+            {"lib/", ".."},
+            {"link", "lib/../../file"}
+          ] do
+        assert check_contents(tmp_dir, [symlink(name, target)]) ==
+                 {:error, {:unsafe_symlink, name, target}}
+      end
+
+      assert TarballLimits.format_error({:unsafe_symlink, "link", "../file"}) ==
+               "unsafe symlink in tarball: link -> ../file"
+    end
+
+    test "limits the length and depth of symlink targets", %{tmp_dir: tmp_dir} do
+      long = String.duplicate("a", 256)
+      deep = Enum.map_join(1..17, "/", fn _ -> "a" end)
+
+      for {target, error} <- [{long, {:path_too_long, long}}, {deep, {:path_too_deep, deep}}] do
+        entries = [tar_entry("././@LongLink", ?K, target <> <<0>>), symlink("link", "short")]
+        assert check_contents(tmp_dir, entries) == {:error, error}
+      end
+
+      ok = [
+        tar_entry("././@LongLink", ?K, String.duplicate("a", 255) <> <<0>>),
+        symlink("l", "s")
+      ]
+
+      assert check_contents(tmp_dir, ok) == :ok
+    end
+
+    test "rejects paths and symlink targets that pass through a symlink", %{tmp_dir: tmp_dir} do
+      link = symlink("link", "lib")
+      file = tar_entry("link/file", ?0)
+      other = symlink("other", "link/file")
+
+      assert check_contents(tmp_dir, [link, file]) == {:error, {:unsafe_path, "link/file"}}
+      assert check_contents(tmp_dir, [file, link]) == {:error, {:unsafe_symlink, "link", "lib"}}
+
+      assert check_contents(tmp_dir, [link, other]) ==
+               {:error, {:unsafe_symlink, "other", "link/file"}}
+
+      assert check_contents(tmp_dir, [other, link]) == {:error, {:unsafe_symlink, "link", "lib"}}
+
+      assert TarballLimits.format_error({:unsafe_path, "link/file"}) ==
+               "unsafe path in tarball: link/file"
+    end
+
+    test "compares names with an incomplete UTF-8 sequence by the name they are extracted with",
+         %{
+           tmp_dir: tmp_dir
+         } do
+      link = symlink("link\xE9", "lib")
+      file = tar_entry("linké/file", ?0)
+
+      assert check_contents(tmp_dir, [link, file]) == {:error, {:unsafe_path, "linké/file"}}
+      assert check_contents(tmp_dir, [file, link]) == {:error, {:unsafe_symlink, "linké", "lib"}}
+    end
+
+    test "rejects extended header paths that aren't UTF-8", %{tmp_dir: tmp_dir} do
+      for key <- ["path", "linkpath"] do
+        entries = [tar_entry("pax", ?x, pax_record(key <> "=a\xFF")), symlink("link", "file")]
+        assert check_contents(tmp_dir, entries) == {:error, {:invalid, :bad_extended_header}}
+      end
+
+      entries = [tar_entry("pax", ?x, pax_record("path=café")), tar_entry("file", ?0)]
+      assert check_contents(tmp_dir, entries) == :ok
+    end
+
+    test "allows the path, linkpath, mtime, uid, gid and xattr extended headers", %{
+      tmp_dir: tmp_dir
+    } do
+      records =
+        Enum.map_join(
+          [
+            "path=file",
+            "linkpath=other",
+            "mtime=1700000000.123456789",
+            "uid=1000",
+            "gid=1000",
+            "SCHILY.xattr.com.apple.provenance=x",
+            "LIBARCHIVE.xattr.com.apple.provenance=eA"
+          ],
+          &pax_record/1
+        )
+
+      assert check_contents(tmp_dir, [tar_entry("pax", ?x, records), tar_entry("f", ?0)]) == :ok
+
+      long_number = String.duplicate("1", 21)
+
+      for record <- ["atime=1700000000", "comment=text", "gname=staff"] do
+        [key, _value] = String.split(record, "=")
+        entries = [tar_entry("pax", ?x, pax_record(record)), tar_entry("file", ?0)]
+
+        assert check_contents(tmp_dir, entries) ==
+                 {:error, {:unsupported_extended_header, key}}
+      end
+
+      for record <- [
+            "uid=abc",
+            "gid=-1",
+            "mtime=abc",
+            "mtime=1.",
+            "uid=1.5",
+            "uid=" <> long_number
+          ] do
+        entries = [tar_entry("pax", ?x, pax_record(record)), tar_entry("file", ?0)]
+        assert check_contents(tmp_dir, entries) == {:error, {:invalid, :bad_extended_header}}
+      end
+
+      assert TarballLimits.format_error({:unsupported_extended_header, "atime"}) ==
+               "unsupported extended header in tarball: atime"
+    end
+
     test "allows only root regular files in the outer tarball", %{tmp_dir: tmp_dir} do
       contents = :zlib.gzip([tar_entry("mix.exs", ?0), tar_end()])
 
@@ -188,6 +324,20 @@ defmodule Hexpm.TarballLimitsTest do
       path = write(tmp_dir, :binary.copy(<<1>>, 16 * 1024 * 1024 + 1))
       assert TarballLimits.check_package(path) == :ok
     end
+  end
+
+  # The length counts its own digits, the space and the newline.
+  defp pax_record(record) do
+    rest = byte_size(record) + 2
+    length = Enum.find(rest..(rest + 3), &(&1 == rest + byte_size(Integer.to_string(&1))))
+    "#{length} #{record}\n"
+  end
+
+  defp symlink(name, target), do: tar_entry(name, ?2, "", 0o777, target)
+
+  defp check_contents(tmp_dir, entries) do
+    contents = :zlib.gzip([entries, tar_end()])
+    TarballLimits.check_package(write(tmp_dir, outer(contents)))
   end
 
   defp files(count), do: for(i <- 1..count, do: {"file#{i}.html", ""})
