@@ -6,7 +6,11 @@ defmodule Hexpm.TarballLimits do
   A tarball may have at most 10,000 entries, each path at most 255 bytes
   and 16 segments deep. Docs tarballs may contain only regular files and
   directories, package contents may also contain symlinks. The outer package
-  tarball may contain only regular files at its root. A docs tarball may not
+  tarball may contain only regular files at its root. A symlink target is
+  held to the same length and depth as a path, must be a relative path that
+  stays inside the tarball, and neither a path nor a symlink target may pass
+  through a symlink. A PAX extended header may hold the path, linkpath,
+  mtime, uid and gid records and extended attributes. A docs tarball may not
   repeat the path of a regular file that has no owner write permission,
   because `:hex_erl_tar` fails with `:eacces` when it opens that file to
   extract the later entry.
@@ -39,6 +43,9 @@ defmodule Hexpm.TarballLimits do
           | {:path_too_deep, binary()}
           | {:unsupported_type, binary(), atom()}
           | {:unexpected_file, binary()}
+          | {:unsafe_path, binary()}
+          | {:unsupported_extended_header, binary()}
+          | {:unsafe_symlink, binary(), binary()}
           | {:read_only_duplicate, binary()}
           | {:invalid, atom()}
 
@@ -95,6 +102,15 @@ defmodule Hexpm.TarballLimits do
   def format_error({:unexpected_file, name}),
     do: "unexpected file in tarball: #{printable(name)}"
 
+  def format_error({:unsupported_extended_header, key}),
+    do: "unsupported extended header in tarball: #{printable(key)}"
+
+  def format_error({:unsafe_path, name}),
+    do: "unsafe path in tarball: #{printable(name)}"
+
+  def format_error({:unsafe_symlink, name, target}),
+    do: "unsafe symlink in tarball: #{printable(name)} -> #{printable(target)}"
+
   def format_error({:read_only_duplicate, name}),
     do: "duplicate of a read-only file in tarball: #{printable(name)}"
 
@@ -145,6 +161,8 @@ defmodule Hexpm.TarballLimits do
       capture: capture,
       captured: nil,
       read_only: read_only,
+      symlinks: MapSet.new(),
+      traversed: MapSet.new(),
       entries: 0,
       total_size: 0,
       extended: %{},
@@ -198,7 +216,7 @@ defmodule Hexpm.TarballLimits do
 
     extended =
       case typeflag do
-        ?x -> parse_pax(data, state.extended)
+        ?x -> Map.merge(state.extended, parse_pax_records(data))
         ?L -> Map.put(state.extended, "path", parse_string(data))
         ?K -> Map.put(state.extended, "linkpath", parse_string(data))
       end
@@ -221,6 +239,13 @@ defmodule Hexpm.TarballLimits do
     if state.capture && (length(segments) != 1 or hd(segments) == ".."),
       do: fail({:unexpected_file, name})
 
+    target = Map.get(state.extended, "linkpath", header.linkname)
+
+    state =
+      if :symlink in state.types,
+        do: track_links(state, type, segments, name, target),
+        else: state
+
     state = track_read_only(state, type, segments, header.mode, name)
     state = add_size(state, header.size)
     state = %{state | entries: entries, extended: %{}, extended_count: 0}
@@ -231,6 +256,61 @@ defmodule Hexpm.TarballLimits do
     else
       {skip_data(reader, header.size), state}
     end
+  end
+
+  # Paths and symlink targets are resolved by name only. A path that leaves
+  # the tarball is left to the extraction, which rejects it.
+  defp track_links(state, type, segments, name, target) do
+    case resolve([], segments) do
+      :outside ->
+        state
+
+      {path, traversed} ->
+        state = traverse(state, traversed, {:unsafe_path, name})
+        if type == :symlink, do: track_symlink(state, path, name, target), else: state
+    end
+  end
+
+  defp track_symlink(state, path, name, target) do
+    target_segments = segments(target)
+    unsafe = {:unsafe_symlink, name, target}
+
+    if byte_size(target) > @max_path_bytes, do: fail({:path_too_long, target})
+    if length(target_segments) > @max_depth, do: fail({:path_too_deep, target})
+    if path == [] or target_segments == [] or match?("/" <> _, target), do: fail(unsafe)
+
+    case resolve(Enum.drop(path, -1), target_segments) do
+      :outside ->
+        fail(unsafe)
+
+      {[], _traversed} ->
+        fail(unsafe)
+
+      {_resolved, traversed} ->
+        state = traverse(state, traversed, unsafe)
+        path = Enum.join(path, "/")
+        if path in state.traversed, do: fail(unsafe)
+        %{state | symlinks: MapSet.put(state.symlinks, path)}
+    end
+  end
+
+  defp traverse(state, traversed, error) do
+    if Enum.any?(traversed, &(&1 in state.symlinks)), do: fail(error)
+    %{state | traversed: Enum.into(traversed, state.traversed)}
+  end
+
+  # Returns the segments `segments` lead to from `base` and the directories
+  # passed on the way, or `:outside` when they lead above the root.
+  defp resolve(base, segments), do: resolve(Enum.reverse(base), segments, [])
+
+  defp resolve(path, [], traversed), do: {Enum.reverse(path), traversed}
+  defp resolve([], [".." | _segments], _traversed), do: :outside
+  defp resolve([_ | path], [".." | segments], traversed), do: resolve(path, segments, traversed)
+  defp resolve(path, [segment], traversed), do: resolve([segment | path], [], traversed)
+
+  defp resolve(path, [segment | segments], traversed) do
+    path = [segment | path]
+    resolve(path, segments, [path |> Enum.reverse() |> Enum.join("/") | traversed])
   end
 
   # erl_tar can't extract a file over a read-only file with the same path,
@@ -277,7 +357,7 @@ defmodule Hexpm.TarballLimits do
 
   defp parse_header(block) do
     <<name::binary-100, mode::binary-8, _uid::binary-8, _gid::binary-8, size::binary-12,
-      _mtime::binary-12, checksum::binary-8, typeflag, _linkname::binary-100, magic::binary-6,
+      _mtime::binary-12, checksum::binary-8, typeflag, linkname::binary-100, magic::binary-6,
       _version::binary-2, _::binary-80, prefix::binary-155, _::binary-8, trailer::binary-4>> =
       block
 
@@ -294,7 +374,7 @@ defmodule Hexpm.TarballLimits do
     name = if prefix == "", do: name, else: prefix <> "/" <> name
     size = if typeflag in [?1, ?2, ?5], do: 0, else: parse_numeric(size)
 
-    %{name: name, typeflag: typeflag, size: size, mode: mode}
+    %{name: name, typeflag: typeflag, size: size, mode: mode, linkname: parse_string(linkname)}
   end
 
   defp verify_checksum(block, expected) do
@@ -326,11 +406,36 @@ defmodule Hexpm.TarballLimits do
     end
   end
 
+  # A name that ends in an incomplete UTF-8 sequence is read as Latin-1 and
+  # extracted with its UTF-8 encoding. Other names that aren't UTF-8 fail to
+  # extract.
   defp parse_string(binary) do
-    case :binary.split(binary, <<0>>) do
-      [string | _] -> string
-    end
+    [string | _] = :binary.split(binary, <<0>>)
+    if String.valid?(string), do: string, else: :unicode.characters_to_binary(string, :latin1)
   end
+
+  defp parse_pax_records(data) do
+    extended = parse_pax(data, %{})
+    Enum.each(extended, &check_pax_record/1)
+    extended
+  end
+
+  defp check_pax_record({key, value}) when key in ["path", "linkpath"] do
+    unless String.valid?(value), do: fail({:invalid, :bad_extended_header})
+  end
+
+  defp check_pax_record({key, value}) when key in ["uid", "gid"] do
+    unless value =~ ~r/\A[0-9]{1,20}\z/, do: fail({:invalid, :bad_extended_header})
+  end
+
+  defp check_pax_record({"mtime", value}) do
+    unless value =~ ~r/\A[0-9]{1,20}(\.[0-9]{1,20})?\z/,
+      do: fail({:invalid, :bad_extended_header})
+  end
+
+  defp check_pax_record({"SCHILY.xattr." <> _, _value}), do: :ok
+  defp check_pax_record({"LIBARCHIVE.xattr." <> _, _value}), do: :ok
+  defp check_pax_record({key, _value}), do: fail({:unsupported_extended_header, key})
 
   defp parse_pax(<<>>, extended), do: extended
 

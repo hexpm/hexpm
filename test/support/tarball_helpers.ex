@@ -62,7 +62,7 @@ defmodule Hexpm.TarballHelpers do
   Builds a ustar entry by hand, for entry types and header layouts that
   `:erl_tar.create` doesn't write.
   """
-  def tar_entry(name, typeflag, data \\ "", mode \\ 0o644) do
+  def tar_entry(name, typeflag, data \\ "", mode \\ 0o644, linkname \\ "") do
     size = if typeflag in [?1, ?2, ?5], do: 0, else: byte_size(data)
 
     header =
@@ -75,7 +75,7 @@ defmodule Hexpm.TarballHelpers do
         pad("00000000000", 12),
         "        ",
         typeflag,
-        pad("", 100),
+        pad(linkname, 100),
         "ustar\0",
         "00",
         pad("", 247)

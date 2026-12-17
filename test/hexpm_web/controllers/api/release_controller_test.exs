@@ -477,7 +477,10 @@ defmodule HexpmWeb.API.ReleaseControllerTest do
         |> post("/api/publish", create_tar_with_symlink(meta, "README.md", "../../README.md"))
 
       result = json_response(conn, 422)
-      assert result["errors"]["tar"] =~ "unsafe_symlink"
+
+      assert result["errors"]["tar"] ==
+               "unsafe symlink in tarball: README.md -> ../../README.md"
+
       refute Hexpm.Repo.get_by(Package, name: meta.name)
     end
 
