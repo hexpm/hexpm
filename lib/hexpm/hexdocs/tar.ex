@@ -16,7 +16,7 @@ defmodule Hexpm.Hexdocs.Tar do
     version = Keyword.get(opts, :version, "UNKNOWN")
     output_dir = Hexpm.TmpDir.tmp_dir("docs")
 
-    case :hex_tarball.unpack_docs({:file, to_charlist(path)}, to_charlist(output_dir)) do
+    case Hexpm.Tarball.unpack_docs({:file, to_charlist(path)}, to_charlist(output_dir)) do
       :ok ->
         Hexpm.TmpDir.ensure_accessible(output_dir)
 

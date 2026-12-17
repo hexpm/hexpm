@@ -485,7 +485,7 @@ defmodule HexpmWeb.API.ReleaseController do
   defp check_tarball({:error, reason}), do: {:error, Hexpm.TarballLimits.format_error(reason)}
 
   defp unpack_release_metadata(body_path, output) do
-    case :hex_tarball.unpack({:file, String.to_charlist(body_path)}, output) do
+    case Hexpm.Tarball.unpack({:file, String.to_charlist(body_path)}, output) do
       {:ok, %{inner_checksum: inner_checksum, outer_checksum: outer_checksum, metadata: metadata}} ->
         with :ok <- check_metadata_structs(metadata),
              :ok <- check_metadata_string(metadata, "name"),
@@ -495,7 +495,7 @@ defmodule HexpmWeb.API.ReleaseController do
         end
 
       {:error, reason} ->
-        {:error, List.to_string(:hex_tarball.format_error(reason))}
+        {:error, Hexpm.Tarball.format_error(reason)}
     end
   end
 
