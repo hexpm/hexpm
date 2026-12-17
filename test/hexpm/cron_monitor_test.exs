@@ -43,6 +43,7 @@ defmodule Hexpm.CronMonitorTest do
                monitor_slug: "test-monitor",
                monitor_config: [
                  schedule: [type: :crontab, value: "0 1 * * *"],
+                 checkin_margin: 5,
                  timezone: "Etc/UTC"
                ]
              ]

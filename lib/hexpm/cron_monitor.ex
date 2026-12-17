@@ -34,6 +34,7 @@ defmodule Hexpm.CronMonitor do
            monitor_slug: slug,
            monitor_config: [
              schedule: [type: :crontab, value: schedule],
+             checkin_margin: 5,
              timezone: "Etc/UTC"
            ]
          ) do
