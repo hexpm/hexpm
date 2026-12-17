@@ -64,6 +64,7 @@ defmodule Hexpm.Repository.TyposquatWorkerTest do
 
       assert opts[:monitor_config] == [
                schedule: [type: :crontab, value: "30 0 * * *"],
+               checkin_margin: 5,
                timezone: "Etc/UTC"
              ]
 

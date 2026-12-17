@@ -433,6 +433,7 @@ defmodule Hexpm.Repository.DownloadsWorkerTest do
 
       assert opts[:monitor_config] == [
                schedule: [type: :crontab, value: "0 1 * * *"],
+               checkin_margin: 5,
                timezone: "Etc/UTC"
              ]
 

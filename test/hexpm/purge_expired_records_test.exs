@@ -16,6 +16,7 @@ defmodule Hexpm.PurgeExpiredRecordsTest do
 
       assert opts[:monitor_config] == [
                schedule: [type: :crontab, value: "0 2 * * *"],
+               checkin_margin: 5,
                timezone: "Etc/UTC"
              ]
 
