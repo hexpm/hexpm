@@ -70,7 +70,7 @@ defmodule Hexpm.Diff.Generator do
   defp unpack(tarball, request, version) do
     path = Hexpm.TmpDir.tmp_dir("diff-#{request.package}-#{version}")
 
-    case :hex_tarball.unpack({:file, to_charlist(tarball)}, to_charlist(path)) do
+    case Hexpm.Tarball.unpack({:file, to_charlist(tarball)}, to_charlist(path)) do
       {:ok, _} ->
         Hexpm.TmpDir.ensure_accessible(path)
         {:ok, path}
