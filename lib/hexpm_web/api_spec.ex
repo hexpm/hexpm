@@ -170,8 +170,8 @@ defmodule HexpmWeb.ApiSpec do
   The private repository of an organization is served from
   `https://repo.hex.pm/repos/ORGANIZATION/`. Requests to it are sent with
   `Authorization: Bearer <token>`, where the token has the `repository:ORGANIZATION` scope. Get
-  the token from `POST /api/oauth/token` with the client credentials grant, an API key with the
-  `repository` or `repositories` permission as `client_secret`, no `client_id`, and the scope
+  the token from `POST /api/oauth/token` with the client credentials grant, an organization API key
+  with the `repository` or `repositories` permission as `client_secret`, no `client_id`, and the scope
   `repository:ORGANIZATION`. In CI, a [workload identity](#section/Workload-identity) token with
   that scope works too.
 
