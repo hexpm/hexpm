@@ -1,5 +1,5 @@
 defmodule Hexpm.PackageReports.Maintainers do
-  alias Hexpm.Accounts.{Organization, User}
+  alias Hexpm.Accounts.{Email, Organization, User}
   alias Hexpm.Repository.Owners
   alias Hexpm.Repo
 
@@ -31,7 +31,7 @@ defmodule Hexpm.PackageReports.Maintainers do
   def contact(%User{} = user) do
     contact = %{name: display_name(user), username: user.username}
 
-    case Enum.find(user.emails, &(&1.primary && &1.verified)) do
+    case Enum.find(user.emails, &(&1.primary && Email.verified?(&1))) do
       nil -> contact
       email -> Map.put(contact, :email, email.email)
     end

@@ -10,6 +10,7 @@
       <div class="flex-1 min-w-0 space-y-4 sm:space-y-8">
         <.email_management_card
           emails={@emails}
+          blocked_email_ids={@blocked_email_ids}
           create_changeset={@create_changeset}
           current_user={@current_user}
         />

@@ -27,17 +27,30 @@ defmodule HexpmWeb.EmailVerificationController do
     end
   end
 
-  def verify(conn, %{"username" => username, "email" => email, "key" => key}) do
-    success = Users.verify_email(username, email, key) == :ok
+  def verify(conn, %{"username" => username, "email" => email, "key" => key} = params) do
+    case Users.verify_email(username, email, key, conn.assigns.current_user) do
+      :ok ->
+        conn
+        |> put_flash(:info, "Your email #{email} has been verified.")
+        |> redirect(to: ~p"/")
 
-    conn =
-      if success do
-        put_flash(conn, :info, "Your email #{email} has been verified.")
-      else
-        put_flash(conn, :error, "Your email #{email} failed to verify.")
-      end
+      {:error, :login_required} when is_nil(conn.assigns.current_user) ->
+        return_path = ~p"/email/verify?#{Map.take(params, ["username", "email", "key"])}"
 
-    redirect(conn, to: ~p"/")
+        conn
+        |> put_flash(:info, "Log in to verify your email #{email}.")
+        |> redirect(to: ~p"/login?return=#{return_path}")
+
+      {:error, :login_required} ->
+        conn
+        |> put_flash(:error, "Log in as #{username} to verify the email #{email}.")
+        |> redirect(to: ~p"/")
+
+      :error ->
+        conn
+        |> put_flash(:error, "Your email #{email} failed to verify.")
+        |> redirect(to: ~p"/")
+    end
   end
 
   defp render_show(conn, captcha_error \\ nil) do

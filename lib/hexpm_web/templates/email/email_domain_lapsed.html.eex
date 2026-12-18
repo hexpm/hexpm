@@ -1,0 +1,23 @@
+<%
+email_url = url(email_uri(), ~p"/dashboard/email")
+%>
+
+<h1 style="color: #030913; font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 24px 0; text-align: center;">
+  Email Domain May Have Expired
+</h1>
+
+<p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
+  <%= Common.greeting(@username) %>
+</p>
+
+<%= for address <- @addresses do %>
+<p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
+  The domain of <strong><%= address %></strong> appears to have expired or been registered again, so mail to it may reach someone else.
+  Hex.pm won't send password resets to <strong><%= address %></strong> until you verify it again.
+</p>
+<% end %>
+
+<p style="color: #304254; font-size: 16px; line-height: 24px; margin: 0 0 16px 0;">
+  If you still own the domain, verify the address on your email settings page:
+  <a href="<%= email_url %>" style="color: #0f59d8; text-decoration: none; word-break: break-all;"><%= email_url %></a>
+</p>

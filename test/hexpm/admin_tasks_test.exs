@@ -192,7 +192,7 @@ defmodule Hexpm.AdminTasksTest do
       password_reset =
         Repo.insert!(%Hexpm.Accounts.PasswordReset{
           key_hash: :crypto.hash(:sha256, "test_key"),
-          primary_email: "test@example.com",
+          email: "test@example.com",
           user_id: user.id
         })
 
@@ -2274,6 +2274,21 @@ defmodule Hexpm.AdminTasksTest do
 
     test "returns error for nonexistent user" do
       assert {:error, :user_not_found} = AdminTasks.security_password_reset("nonexistent")
+    end
+
+    test "returns an error and changes nothing when no address can receive the reset" do
+      user = insert(:user, emails: [build(:email, email: "user@lapsed.com")])
+
+      insert(:email_domain,
+        host: "lapsed.com",
+        lapsed_at: DateTime.add(DateTime.utc_now(), 60)
+      )
+
+      assert {:error, :no_reset_address} =
+               AdminTasks.security_password_reset(user.username, disable_password: true)
+
+      assert Repo.get!(User, user.id).password
+      assert Repo.preload(user, :password_resets, force: true).password_resets == []
     end
 
     test "returns error for organization user" do

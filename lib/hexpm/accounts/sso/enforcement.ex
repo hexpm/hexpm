@@ -459,7 +459,7 @@ defmodule Hexpm.Accounts.SSO.Enforcement do
       join: address in assoc(user, :emails),
       where: member.user_id in ^user_ids,
       where: is_nil(as(:identity).id),
-      where: address.primary and address.verified,
+      where: address.primary and not is_nil(address.verified_at),
       select: {user, address.email}
     )
     |> Repo.all()
@@ -490,7 +490,7 @@ defmodule Hexpm.Accounts.SSO.Enforcement do
       join: user in assoc(member, :user),
       join: address in assoc(user, :emails),
       where: is_nil(member.sso_enforcement),
-      where: address.primary and address.verified,
+      where: address.primary and not is_nil(address.verified_at),
       select: {user, address.email, not is_nil(as(:identity).id)}
     )
     |> Repo.all()
@@ -934,7 +934,7 @@ defmodule Hexpm.Accounts.SSO.Enforcement do
       join: address in assoc(user, :emails),
       where: member.organization_id == ^organization.id,
       where: member.role == "admin",
-      where: address.primary and address.verified,
+      where: address.primary and not is_nil(address.verified_at),
       select: {user, address.email}
     )
     |> Repo.all()
@@ -947,7 +947,7 @@ defmodule Hexpm.Accounts.SSO.Enforcement do
   def user_emails(user) do
     from(address in Email,
       where: address.user_id == ^user.id,
-      where: address.primary and address.verified,
+      where: address.primary and not is_nil(address.verified_at),
       select: address.email
     )
     |> Repo.all()

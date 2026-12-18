@@ -4,6 +4,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
   alias Hexpm.Accounts.{Email, EmailDomain, EmailDomains}
   alias Hexpm.Accounts.EmailDomains.CheckWorker
   alias Hexpm.CronMonitor.SentryMock
+  alias Hexpm.Emails.OutboxEntry
 
   @bootstrap_url "https://data.iana.org/rdap/dns.json"
   @com "https://rdap.verisign.com/com/v1/"
@@ -605,6 +606,123 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
     end
   end
 
+  describe "notifications" do
+    setup do
+      user =
+        insert(:user,
+          emails: [
+            build(:email,
+              email: "user@example.com",
+              verified_at: ~U[2020-01-01 00:00:00.000000Z]
+            ),
+            build(:email,
+              email: "user@example.net",
+              primary: false,
+              public: false,
+              gravatar: false
+            )
+          ]
+        )
+
+      %{user: user}
+    end
+
+    test "tell the owner at their other addresses when a domain lapses" do
+      stub_rdap(%{
+        "example.com" => {200, registered(status: ["pending delete"])},
+        "example.net" => {200, registered()}
+      })
+
+      EmailDomains.check_all()
+
+      assert [entry] = Repo.all(OutboxEntry)
+      assert entry.type == "email_domain_lapsed"
+      assert entry.recipients == ["user@example.net"]
+    end
+
+    test "tell the owner once" do
+      stub_rdap(%{
+        "example.com" => {200, registered(status: ["pending delete"])},
+        "example.net" => {200, registered()}
+      })
+
+      now = ~U[2026-12-15 03:30:00.000000Z]
+
+      EmailDomains.check_all(now)
+      EmailDomains.check_all(DateTime.add(now, 1, :day))
+
+      assert [_entry] = Repo.all(OutboxEntry)
+    end
+
+    test "tell the owner when the domain was registered again", %{user: user} do
+      stub_rdap(%{
+        "example.com" => {200, registered(registration: "2025-01-01T00:00:00Z")},
+        "example.net" => {200, registered()}
+      })
+
+      EmailDomains.check_all()
+
+      assert [entry] = Repo.all(OutboxEntry)
+      assert entry.recipients == ["user@example.net"]
+      assert entry.scope_key == "user:#{user.id}"
+    end
+
+    test "tell the owner once when several hosts of one domain lapse together" do
+      user =
+        insert(:user,
+          emails: [
+            build(:email, email: "user@example.de", verified_at: ~U[2020-01-01 00:00:00.000000Z]),
+            build(:email,
+              email: "user@other.example.net",
+              primary: false,
+              public: false,
+              gravatar: false
+            )
+          ]
+        )
+
+      insert(:email,
+        user: user,
+        email: "user@mail.example.de",
+        primary: false,
+        public: false,
+        gravatar: false,
+        verified_at: ~U[2020-01-01 00:00:00.000000Z]
+      )
+
+      stub_rdap(%{"example.com" => {200, registered()}, "example.net" => {200, registered()}})
+      Resolver.put("example.de", :nxdomain)
+      first = ~U[2026-12-15 03:30:00.000000Z]
+
+      EmailDomains.check_all(first)
+      EmailDomains.check_all(DateTime.add(first, 1, :day))
+
+      assert [entry] =
+               Repo.all(from(e in OutboxEntry, where: e.scope_key == ^"user:#{user.id}"))
+
+      assert entry.recipients == ["user@other.example.net"]
+    end
+
+    test "send nothing when there is no other address to send to" do
+      Repo.delete_all(from(e in Email, where: e.email == "user@example.net"))
+      stub_rdap(%{"example.com" => {200, registered(status: ["pending delete"])}})
+
+      EmailDomains.check_all()
+
+      assert domain("example.com").lapsed_at
+      assert Repo.all(OutboxEntry) == []
+    end
+
+    test "notify_blocked/1 tells the owners of addresses that are already blocked" do
+      insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+
+      EmailDomain.blocked_emails() |> Repo.all() |> EmailDomains.notify_blocked()
+
+      assert [entry] = Repo.all(OutboxEntry)
+      assert entry.recipients == ["user@example.net"]
+    end
+  end
+
   describe "CheckWorker" do
     test "checks the domains" do
       insert_user("user@example.com")
@@ -615,7 +733,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
         ExUnit.CaptureLog.with_log(fn -> CheckWorker.perform(%Oban.Job{}) end)
 
       assert result == :ok
-      assert log =~ "1 primary addresses on 1 hosts would be blocked"
+      assert log =~ "1 primary addresses on 1 hosts are blocked"
       assert domain("example.com").lapsed_at
     end
 

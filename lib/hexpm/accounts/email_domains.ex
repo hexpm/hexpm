@@ -11,6 +11,7 @@ defmodule Hexpm.Accounts.EmailDomains do
   use Hexpm.Context
 
   alias Hexpm.Accounts.EmailDomains.{RDAP, Resolver}
+  alias Hexpm.Emails.Outbox
 
   require EmailDomain
   require Logger
@@ -68,6 +69,46 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   @doc """
+  The ids of the given addresses that are blocked.
+  """
+  def blocked_ids(emails) do
+    ids = Enum.map(emails, & &1.id)
+
+    from(email in EmailDomain.blocked_emails(), where: email.id in ^ids, select: email.id)
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  @doc """
+  Tells each owner of a blocked address, at their other verified addresses
+  that aren't blocked. Owners without one see it on the dashboard instead.
+  """
+  def notify_blocked(emails) do
+    emails
+    |> Repo.preload(user: :emails)
+    |> Enum.group_by(& &1.user_id)
+    |> Enum.each(fn {user_id, [%{user: user} | _] = blocked} ->
+      blocked_ids = blocked_ids(user.emails)
+
+      recipients =
+        for email <- user.emails,
+            Email.verified?(email),
+            not MapSet.member?(blocked_ids, email.id),
+            do: %{email | user: user}
+
+      if recipients != [] do
+        user
+        |> Emails.email_domain_lapsed(blocked, recipients)
+        |> Outbox.enqueue!(
+          category: "email_domain_lapsed",
+          group_key: "email-domain-lapsed:#{user_id}",
+          scope_key: "user:#{user_id}"
+        )
+      end
+    end)
+  end
+
+  @doc """
   How many primary addresses are blocked, and on how many hosts.
   """
   def blocked_primary_counts() do
@@ -86,7 +127,7 @@ defmodule Hexpm.Accounts.EmailDomains do
     hosts =
       from(email in Email,
         join: user in assoc(email, :user),
-        where: is_nil(user.organization_id) and email.verified,
+        where: is_nil(user.organization_id) and not is_nil(email.verified_at),
         distinct: true,
         select: %{
           host: EmailDomain.host(email.email),
@@ -168,7 +209,7 @@ defmodule Hexpm.Accounts.EmailDomains do
         {:cont, record_dns(acc, rows, result, now)}
 
       {{:ok, {rows, result}}, _done}, acc ->
-        {:cont, record(acc, rows, rdap_changes(result, now))}
+        {:cont, record(acc, [{rows, rdap_changes(result, now)}])}
 
       {{:exit, _reason}, _done}, acc ->
         {:cont, %{acc | failed: acc.failed + 1}}
@@ -203,18 +244,46 @@ defmodule Hexpm.Accounts.EmailDomains do
     end
   end
 
-  defp record_dns(acc, rows, :error, _now), do: record(acc, rows, nil)
-
   defp record_dns(acc, rows, result, now) do
-    Enum.reduce(rows, acc, &record(&2, [&1], dns_changes(&1, result, now)))
+    record(acc, Enum.map(rows, &{[&1], dns_changes(&1, result, now)}))
   end
 
-  # A lookup that fails isn't evidence the domain is gone, so it changes nothing.
-  defp record(acc, _rows, nil), do: %{acc | failed: acc.failed + 1}
+  # Records the changes for the hosts of one registrable domain, then notifies
+  # once for every address they blocked. A lookup that fails isn't evidence the
+  # domain is gone, so it changes nothing.
+  defp record(acc, [{_rows, nil} | _]), do: %{acc | failed: acc.failed + 1}
 
-  defp record(acc, rows, changes) do
-    update(Enum.map(rows, & &1.id), changes)
+  defp record(acc, updates) do
+    rows = Enum.flat_map(updates, &elem(&1, 0))
+
+    hosts = Enum.map(rows, & &1.host)
+    blocking? = Enum.any?(updates, fn {_rows, changes} -> blocking?(changes) end)
+
+    # In one transaction, so a notification that fails to queue rolls the
+    # update back and the next run sees the address become blocked again.
+    {:ok, _} =
+      Repo.transaction(fn ->
+        before = if blocking?, do: blocked_on(hosts), else: %{}
+
+        Enum.each(updates, fn {rows, changes} -> update(Enum.map(rows, & &1.id), changes) end)
+
+        if blocking? do
+          hosts |> blocked_on() |> Map.drop(Map.keys(before)) |> Map.values() |> notify_blocked()
+        end
+      end)
+
     %{acc | checked: acc.checked + length(rows)}
+  end
+
+  defp blocking?(changes),
+    do: Keyword.has_key?(changes, :lapsed_at) or Keyword.has_key?(changes, :registered_at)
+
+  defp blocked_on(hosts) do
+    from([email, domain: domain] in EmailDomain.blocked_emails(),
+      where: domain.host in ^hosts
+    )
+    |> Repo.all()
+    |> Map.new(&{&1.id, &1})
   end
 
   defp rdap_changes({:ok, info}, now) do
@@ -224,6 +293,8 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   defp rdap_changes(:error, _now), do: nil
+
+  defp dns_changes(_row, :error, _now), do: nil
 
   defp dns_changes(_row, :exists, now) do
     [expires_at: nil, nxdomain_since: nil, last_checked_at: now]

@@ -48,7 +48,8 @@ defmodule Hexpm.Accounts.Users do
   def get_email(email, preload \\ [])
 
   def get_email(email, preload) when is_binary(email) do
-    Repo.get_by(Email, email: String.downcase(email), verified: true)
+    from(e in Email, where: e.email == ^String.downcase(email) and not is_nil(e.verified_at))
+    |> Repo.one()
     |> Repo.preload(preload)
   end
 
@@ -256,11 +257,15 @@ defmodule Hexpm.Accounts.Users do
     email
   end
 
-  def email_verification(%User{}, %Email{verified: true} = email) do
+  def email_verification(%User{}, %Email{verified_at: %DateTime{}} = email) do
     email
   end
 
   def email_verification(%User{} = user, %Email{} = email) do
+    send_verification(user, email)
+  end
+
+  defp send_verification(user, email) do
     email =
       Email.verification(email)
       |> Repo.update!()
@@ -514,36 +519,72 @@ defmodule Hexpm.Accounts.Users do
     end
   end
 
-  def verify_email(username, email, key) do
-    with %User{organization_id: nil, emails: emails} <- get(username, :emails),
+  def verify_email(username, email, key, current_user) do
+    with %User{organization_id: nil, emails: emails} = user <- get(username, :emails),
          %Email{} = email <- Enum.find(emails, &(&1.email == email)),
          true <- Email.verify?(email, key),
+         :ok <- check_verifier(user, email, current_user),
          {:ok, _} <- Email.verify(email) |> Repo.update() do
       :ok
     else
+      {:error, :login_required} -> {:error, :login_required}
       _ -> :error
     end
   end
+
+  # The link reaches whoever receives mail for the address, which for an address
+  # on a lapsed domain can be someone else. Only the primary address of an
+  # account that has never verified it, the one a new account signs up with, can
+  # be verified without logging in as its owner.
+  defp check_verifier(%User{id: id}, _email, %User{id: id}), do: :ok
+  defp check_verifier(_user, %Email{primary: true, verified: false}, _current_user), do: :ok
+  defp check_verifier(_user, _email, _current_user), do: {:error, :login_required}
 
   def password_reset_init(name, audit: audit_data) do
     user = get(name, [:emails])
 
     if user && not User.organization?(user) do
-      changeset = PasswordReset.changeset(build_assoc(user, :password_resets), user)
+      emails = password_reset_emails(user)
 
-      {:ok, %{reset: reset}} =
-        Multi.new()
-        |> Multi.insert(:reset, changeset)
-        |> audit(audit_data, "password.reset.init", nil)
+      {:ok, changes} =
+        emails
+        |> Enum.reduce(Multi.new(), fn email, multi ->
+          changeset = PasswordReset.changeset(build_assoc(user, :password_resets), email.email)
+          Multi.insert(multi, {:reset, email.email}, changeset)
+        end)
+        |> audit(audit_data, "password.reset.init", emails)
         |> Repo.transaction()
 
-      Emails.password_reset_request(user, reset)
-      |> Mailer.deliver!()
+      for email <- emails do
+        Emails.password_reset_request(user, Map.fetch!(changes, {:reset, email.email}))
+        |> Mailer.deliver!()
+      end
 
       :ok
     else
       {:error, :not_found}
     end
+  end
+
+  @doc """
+  The addresses a password reset goes to: the primary address, or, when its
+  domain lapsed after it was verified, every other verified address whose
+  domain hasn't. The user's emails have to be loaded.
+  """
+  def password_reset_emails(%User{emails: emails}) do
+    blocked = EmailDomains.blocked_ids(emails)
+    usable = Enum.reject(emails, &MapSet.member?(blocked, &1.id))
+
+    case Enum.find(usable, & &1.primary) do
+      nil -> Enum.filter(usable, &Email.verified?/1)
+      primary -> [primary]
+    end
+  end
+
+  def can_reset_password?(user, key) do
+    user = Repo.preload(user, [:emails, :password_resets])
+    emails = user |> password_reset_emails() |> Enum.map(& &1.email)
+    Enum.any?(user.password_resets, &PasswordReset.can_reset?(&1, emails, key))
   end
 
   def password_reset_finish(username, key, params, revoke_all_access?, audit: audit_data) do
@@ -554,7 +595,7 @@ defmodule Hexpm.Accounts.Users do
         Multi.new()
         |> Multi.run(:user, fn _repo, _ ->
           user = user |> lock!() |> Repo.preload(:password_resets)
-          if User.can_reset_password?(user, key), do: {:ok, user}, else: {:error, :invalid_key}
+          if can_reset_password?(user, key), do: {:ok, user}, else: {:error, :invalid_key}
         end)
         |> Multi.merge(fn %{user: user} -> password_reset(user, params, revoke_all_access?) end)
         |> audit(audit_data, "password.reset.finish", nil)
@@ -743,7 +784,7 @@ defmodule Hexpm.Accounts.Users do
       !new_email ->
         Multi.error(multi, error_op_name, :unknown_email)
 
-      !new_email.verified ->
+      not Email.verified?(new_email) ->
         Multi.error(multi, error_op_name, :not_verified)
 
       old_email && new_email.id == old_email.id ->
@@ -774,11 +815,11 @@ defmodule Hexpm.Accounts.Users do
       !email ->
         {:error, :unknown_email}
 
-      email.verified ->
+      Email.verified?(email) and not MapSet.member?(EmailDomains.blocked_ids([email]), email.id) ->
         {:error, :already_verified}
 
       true ->
-        email_verification(user, email)
+        send_verification(user, email)
         :ok
     end
   end

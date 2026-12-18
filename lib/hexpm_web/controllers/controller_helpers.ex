@@ -4,7 +4,7 @@ defmodule HexpmWeb.ControllerHelpers do
   import Plug.Conn
   import Phoenix.Controller
 
-  alias Hexpm.Accounts.{Auth, Organizations, User}
+  alias Hexpm.Accounts.{Auth, Email, Organizations, User}
   alias Hexpm.UserSessions
   alias Hexpm.Repository.{Packages, Releases, Repositories, Repository}
 
@@ -375,7 +375,7 @@ defmodule HexpmWeb.ControllerHelpers do
   def password_auth(username, password) do
     case Auth.password_auth(username, password) do
       {:ok, %{user: user, email: email}} ->
-        if email.verified,
+        if Email.verified?(email),
           do: {:ok, user},
           else: {:error, :unverified_email}
 

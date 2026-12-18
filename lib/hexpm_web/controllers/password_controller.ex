@@ -91,10 +91,9 @@ defmodule HexpmWeb.PasswordController do
   end
 
   defp validate_reset_key(username, key) do
-    # Need to preload both :password_resets and :emails for can_reset_password?
     user = Users.get(username, [:emails, :password_resets])
 
-    if user && User.can_reset_password?(user, key) do
+    if user && Users.can_reset_password?(user, key) do
       :ok
     else
       {:error, :invalid_key}

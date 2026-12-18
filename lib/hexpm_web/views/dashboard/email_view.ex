@@ -7,7 +7,7 @@ defmodule HexpmWeb.Dashboard.EmailView do
     emails =
       user.emails
       |> Email.order_emails()
-      |> Enum.filter(& &1.verified)
+      |> Enum.filter(&Email.verified?/1)
       |> Enum.map(&{&1.email, &1.email})
 
     [{"Don't show a public email address", "none"}] ++ emails
@@ -20,7 +20,7 @@ defmodule HexpmWeb.Dashboard.EmailView do
   def gravatar_email_options(user) do
     emails =
       user.emails
-      |> Enum.filter(& &1.verified)
+      |> Enum.filter(&Email.verified?/1)
       |> Enum.map(&{&1.email, &1.email})
 
     [{"Don't show an avatar", "none"}] ++ emails

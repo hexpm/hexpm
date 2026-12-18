@@ -1,0 +1,7 @@
+<% email_url = url(email_uri(), ~p"/dashboard/email") %>Email Domain May Have Expired
+
+<%= Common.greeting(@username) %>
+<%= for address <- @addresses do %>
+The domain of <%= address %> appears to have expired or been registered again, so mail to it may reach someone else. Hex.pm won't send password resets to <%= address %> until you verify it again.
+<% end %>
+If you still own the domain, verify the address on your email settings page: <%= email_url %>

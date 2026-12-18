@@ -144,6 +144,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
 
     conn =
       build_conn()
+      |> test_login(c.user)
       |> get("/email/verify", %{
         username: c.user.username,
         email: dup_email.email,
@@ -208,7 +209,9 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     new_email = Fake.sequence(:email)
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
-    Ecto.Changeset.change(email, %{verified: true}) |> Hexpm.Repo.update!()
+
+    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    |> Hexpm.Repo.update!()
 
     conn =
       build_conn()
@@ -243,7 +246,9 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     new_email = Fake.sequence(:email)
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
-    Ecto.Changeset.change(email, %{verified: true}) |> Hexpm.Repo.update!()
+
+    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    |> Hexpm.Repo.update!()
 
     conn =
       build_conn()
@@ -279,7 +284,9 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     new_email = Fake.sequence(:email)
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
-    Ecto.Changeset.change(email, %{verified: true}) |> Hexpm.Repo.update!()
+
+    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    |> Hexpm.Repo.update!()
 
     conn =
       build_conn()
@@ -342,5 +349,87 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "verification email has been sent"
 
     refute email_verification_key() == added_key
+  end
+
+  describe "an address whose domain lapsed" do
+    setup do
+      user =
+        insert(:user,
+          emails: [
+            build(:email,
+              email: "user@mail.lapsed.co.uk",
+              verified_at: ~U[2020-01-01 00:00:00.000000Z]
+            )
+          ]
+        )
+
+      insert(:email_domain,
+        host: "mail.lapsed.co.uk",
+        lapsed_at: ~U[2026-01-01 00:00:00.000000Z]
+      )
+
+      %{user: user}
+    end
+
+    test "is marked", %{user: user} do
+      conn =
+        build_conn()
+        |> test_login(user)
+        |> get("/dashboard/email")
+
+      assert response(conn, 200) =~
+               "The domain lapsed.co.uk appears to have expired or been registered again."
+
+      assert response(conn, 200) =~ "Resend verification"
+    end
+
+    test "is marked when the local part has an @" do
+      user =
+        insert(:user,
+          emails: [
+            build(:email,
+              email: ~s("user@example.com"@mail.lapsed.co.uk),
+              verified_at: ~U[2020-01-01 00:00:00.000000Z]
+            )
+          ]
+        )
+
+      conn =
+        build_conn()
+        |> test_login(user)
+        |> get("/dashboard/email")
+
+      assert response(conn, 200) =~
+               "The domain lapsed.co.uk appears to have expired or been registered again."
+    end
+
+    test "can be verified again", %{user: user} do
+      conn =
+        build_conn()
+        |> test_login(user)
+        |> post("/dashboard/email/resend", %{email: "user@mail.lapsed.co.uk"})
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "verification email has been sent"
+      key = email_verification_key()
+
+      assert :ok = Users.verify_email(user.username, "user@mail.lapsed.co.uk", key, user)
+
+      conn =
+        build_conn()
+        |> test_login(user)
+        |> get("/dashboard/email")
+
+      refute response(conn, 200) =~ "expired or been registered again"
+    end
+  end
+
+  test "doesn't mark other addresses", c do
+    conn =
+      build_conn()
+      |> test_login(c.user)
+      |> get("/dashboard/email")
+
+    refute response(conn, 200) =~ "expired or been registered again"
+    refute response(conn, 200) =~ "Resend verification"
   end
 end

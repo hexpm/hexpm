@@ -104,7 +104,7 @@ defmodule Hexpm.Accounts.Organization do
         join: u in assoc(ou, :user),
         join: e in assoc(u, :emails),
         where: ou.role == "admin",
-        where: e.verified and e.primary,
+        where: not is_nil(e.verified_at) and e.primary,
         where: is_nil(u.deactivated_at),
         distinct: true,
         select: e.email

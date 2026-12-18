@@ -67,6 +67,49 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
     end
   end
 
+  describe "GET /email/verify for an address other than an unverified primary" do
+    setup do
+      user = insert(:user)
+      {:ok, user} = Users.add_email(user, %{email: "new@example.com"}, audit: audit_data(user))
+      %{user: user, key: email_verification_key()}
+    end
+
+    test "asks the owner to log in first", c do
+      params = %{username: c.user.username, email: "new@example.com", key: c.key}
+      conn = get(build_conn(), "/email/verify", params)
+
+      "/login?return=" <> return = redirected_to(conn)
+      return = URI.parse(URI.decode_www_form(return))
+      assert return.path == "/email/verify"
+      assert URI.decode_query(return.query) == Map.new(params, fn {k, v} -> {to_string(k), v} end)
+
+      refute verified?("new@example.com")
+    end
+
+    test "verifies for the logged in owner", c do
+      conn =
+        build_conn()
+        |> test_login(c.user)
+        |> get("/email/verify", %{username: c.user.username, email: "new@example.com", key: c.key})
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "has been verified"
+      assert verified?("new@example.com")
+    end
+
+    test "refuses another logged in user", c do
+      conn =
+        build_conn()
+        |> test_login(insert(:user))
+        |> get("/email/verify", %{username: c.user.username, email: "new@example.com", key: c.key})
+
+      assert redirected_to(conn) == "/"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Log in as #{c.user.username}"
+      refute verified?("new@example.com")
+    end
+
+    defp verified?(address), do: Hexpm.Repo.get_by!(Hexpm.Accounts.Email, email: address).verified
+  end
+
   describe "GET /email/verification" do
     test "show verification form" do
       conn = get(build_conn(), "/email/verification")

@@ -486,7 +486,11 @@ defmodule Hexpm.Accounts.AuditLog do
     }
   end
 
-  defp extract_params("password.reset.init", nil), do: %{}
+  # The entry has no user_id, so nothing scrubs it when the account is deleted.
+  # It records where the reset went without the addresses.
+  defp extract_params("password.reset.init", []), do: %{sent_to: "none"}
+  defp extract_params("password.reset.init", [%Email{primary: true}]), do: %{sent_to: "primary"}
+  defp extract_params("password.reset.init", [%Email{} | _]), do: %{sent_to: "other"}
   defp extract_params("password.reset.finish", nil), do: %{}
   defp extract_params("password.update", nil), do: %{}
 

@@ -237,7 +237,7 @@ defmodule Hexpm.Emails do
 
   def password_reset_request(user, reset) do
     base_email(:password_reset_request)
-    |> email_to(user)
+    |> email_to(%Email{email: reset.email, user: user})
     |> subject("Hex.pm - A password reset was requested for your account")
     |> assign(:username, user.username)
     |> assign(:key, reset.key)
@@ -246,7 +246,7 @@ defmodule Hexpm.Emails do
 
   def security_password_reset(user, reset) do
     base_email(:security_password_reset)
-    |> email_to(user)
+    |> email_to(%Email{email: reset.email, user: user})
     |> subject("Hex.pm - Your password was reset for security reasons")
     |> assign(:username, user.username)
     |> assign(:key, reset.key)
@@ -379,6 +379,15 @@ defmodule Hexpm.Emails do
       %URI{scheme: s} when s in ["http", "https"] -> url
       _ -> nil
     end
+  end
+
+  def email_domain_lapsed(user, blocked, recipients) do
+    base_email(:email_domain_lapsed)
+    |> email_to(recipients)
+    |> subject("Hex.pm - Password resets can no longer go to an address on your account")
+    |> assign(:username, user.username)
+    |> assign(:addresses, Enum.map(blocked, & &1.email))
+    |> render_body(:email_domain_lapsed)
   end
 
   def email_added(user, new_email) do

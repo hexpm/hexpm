@@ -398,7 +398,7 @@ defmodule HexpmWeb.Dashboard.AdminView do
       end
 
     # The notice goes to the primary address, and only once it is verified.
-    primary = Enum.find(lookup.user.emails, &(&1.primary and &1.verified))
+    primary = Enum.find(lookup.user.emails, &(&1.primary and Email.verified?(&1)))
 
     email =
       cond do

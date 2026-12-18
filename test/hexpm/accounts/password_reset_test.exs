@@ -17,31 +17,31 @@ defmodule Hexpm.Accounts.PasswordResetTest do
     test "returns true for valid reset within 24 hours" do
       reset = %PasswordReset{
         key_hash: :crypto.hash(:sha256, "valid_key"),
-        primary_email: "test@example.com",
+        email: "test@example.com",
         inserted_at: NaiveDateTime.utc_now()
       }
 
-      assert PasswordReset.can_reset?(reset, "test@example.com", "valid_key")
+      assert PasswordReset.can_reset?(reset, ["test@example.com"], "valid_key")
     end
 
     test "returns false when key does not match" do
       reset = %PasswordReset{
         key_hash: :crypto.hash(:sha256, "valid_key"),
-        primary_email: "test@example.com",
+        email: "test@example.com",
         inserted_at: NaiveDateTime.utc_now()
       }
 
-      refute PasswordReset.can_reset?(reset, "test@example.com", "wrong_key")
+      refute PasswordReset.can_reset?(reset, ["test@example.com"], "wrong_key")
     end
 
-    test "returns false when email does not match" do
+    test "returns false when the address can no longer receive resets" do
       reset = %PasswordReset{
         key_hash: :crypto.hash(:sha256, "valid_key"),
-        primary_email: "test@example.com",
+        email: "test@example.com",
         inserted_at: NaiveDateTime.utc_now()
       }
 
-      refute PasswordReset.can_reset?(reset, "other@example.com", "valid_key")
+      refute PasswordReset.can_reset?(reset, ["other@example.com"], "valid_key")
     end
 
     test "returns false when reset is older than 24 hours" do
@@ -50,21 +50,21 @@ defmodule Hexpm.Accounts.PasswordResetTest do
 
       reset = %PasswordReset{
         key_hash: :crypto.hash(:sha256, "valid_key"),
-        primary_email: "test@example.com",
+        email: "test@example.com",
         inserted_at: expired_time
       }
 
-      refute PasswordReset.can_reset?(reset, "test@example.com", "valid_key")
+      refute PasswordReset.can_reset?(reset, ["test@example.com"], "valid_key")
     end
 
     test "returns false when the given key is nil" do
       reset = %PasswordReset{
         key_hash: :crypto.hash(:sha256, "valid_key"),
-        primary_email: "test@example.com",
+        email: "test@example.com",
         inserted_at: NaiveDateTime.utc_now()
       }
 
-      refute PasswordReset.can_reset?(reset, "test@example.com", nil)
+      refute PasswordReset.can_reset?(reset, ["test@example.com"], nil)
     end
   end
 end

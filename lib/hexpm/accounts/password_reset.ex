@@ -4,24 +4,24 @@ defmodule Hexpm.Accounts.PasswordReset do
   schema "password_resets" do
     field :key_hash, :binary, redact: true
     field :key, :string, virtual: true, redact: true
-    field :primary_email, :string
+    field :email, :string, source: :primary_email
     belongs_to :user, User
 
     timestamps(updated_at: false)
   end
 
-  def changeset(reset, user) do
+  def changeset(reset, email) do
     key = Auth.gen_key()
 
     change(reset, %{
       key: key,
       key_hash: hash(key),
-      primary_email: User.email(user, :primary)
+      email: email
     })
   end
 
-  def can_reset?(reset, primary_email, key) do
-    valid_email? = primary_email == reset.primary_email
+  def can_reset?(reset, emails, key) do
+    valid_email? = reset.email in emails
     valid_key? = is_binary(key) and Plug.Crypto.secure_compare(reset.key_hash, hash(key))
     within_time? = Hexpm.Utils.within_last_day?(reset.inserted_at)
 

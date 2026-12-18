@@ -400,7 +400,7 @@ defmodule Hexpm.Accounts.OrganizationDeletions do
       join: address in assoc(user, :emails),
       where: member.organization_id == ^organization.id,
       where: member.role == "admin",
-      where: address.primary and address.verified,
+      where: address.primary and not is_nil(address.verified_at),
       where: is_nil(user.deactivated_at),
       select: address.email
     )

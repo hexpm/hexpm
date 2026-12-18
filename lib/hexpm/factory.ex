@@ -15,14 +15,20 @@ defmodule Hexpm.Factory do
     }
   end
 
-  def email_factory() do
+  def email_factory(attrs) do
+    attrs = Map.new(attrs)
+    default_verified_at = if Map.get(attrs, :verified, true), do: DateTime.utc_now()
+    verified_at = Map.get(attrs, :verified_at, default_verified_at)
+
     %Hexpm.Accounts.Email{
       email: Fake.sequence(:email),
-      verified: true,
+      verified: not is_nil(verified_at),
+      verified_at: verified_at,
       primary: true,
       public: true,
       gravatar: true
     }
+    |> merge_attributes(attrs)
   end
 
   def email_domain_factory() do

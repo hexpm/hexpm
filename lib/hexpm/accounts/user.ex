@@ -144,14 +144,6 @@ defmodule Hexpm.Accounts.User do
     |> update_change(:password, &Auth.gen_password/1)
   end
 
-  def can_reset_password?(user, key) do
-    primary_email = email(user, :primary)
-
-    Enum.any?(user.password_resets, fn reset ->
-      PasswordReset.can_reset?(reset, primary_email, key)
-    end)
-  end
-
   def set_role(user, params) do
     cast(user, params, ~w(role)a)
     |> validate_required(~w(role)a)
@@ -166,7 +158,7 @@ defmodule Hexpm.Accounts.User do
   defp email(email), do: email.email
 
   def verified_primary_email?(%User{emails: emails}) do
-    Enum.any?(emails, &(&1.primary and &1.verified))
+    Enum.any?(emails, &(&1.primary and Email.verified?(&1)))
   end
 
   def public_profile?(%User{organization_id: id}) when not is_nil(id), do: true
@@ -177,7 +169,7 @@ defmodule Hexpm.Accounts.User do
       from(
         u in Hexpm.Accounts.User,
         join: e in assoc(u, :emails),
-        where: e.email == ^username_or_email and e.verified,
+        where: e.email == ^username_or_email and not is_nil(e.verified_at),
         preload: ^preload
       )
     else
@@ -190,7 +182,7 @@ defmodule Hexpm.Accounts.User do
       from(
         u in Hexpm.Accounts.User,
         join: e in assoc(u, :emails),
-        where: e.email == ^username_or_email and e.verified and e.public,
+        where: e.email == ^username_or_email and not is_nil(e.verified_at) and e.public,
         preload: ^preload
       )
     else
@@ -223,7 +215,7 @@ defmodule Hexpm.Accounts.User do
     from(
       u in Hexpm.Accounts.User,
       join: e in assoc(u, :emails),
-      where: e.verified and e.primary,
+      where: not is_nil(e.verified_at) and e.primary,
       where: is_nil(u.organization_id) and not u.service and is_nil(u.deactivated_at),
       select: e.email
     )

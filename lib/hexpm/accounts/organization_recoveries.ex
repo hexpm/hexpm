@@ -415,7 +415,7 @@ defmodule Hexpm.Accounts.OrganizationRecoveries do
   defp old_admin_addresses(%OrganizationRecovery{old_admin_id: id}) do
     Repo.all(
       from(email in Email,
-        where: email.user_id == ^id and email.verified,
+        where: email.user_id == ^id and not is_nil(email.verified_at),
         preload: :user
       )
     )

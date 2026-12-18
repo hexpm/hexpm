@@ -694,7 +694,7 @@ defmodule Hexpm.AdminTasks do
   # a bystander's, so it gets dropped and notify_removal logs that nobody was
   # reachable.
   defp verified_only(user) do
-    %{user | emails: Enum.filter(user.emails, & &1.verified)}
+    %{user | emails: Enum.filter(user.emails, &Email.verified?/1)}
   end
 
   defp delete_user(user, opts) do
@@ -1779,6 +1779,10 @@ defmodule Hexpm.AdminTasks do
 
       iex> AdminTasks.security_password_reset("org_username")
       {:error, :organization_user}
+
+      # Every address is blocked or unverified
+      iex> AdminTasks.security_password_reset("carol")
+      {:error, :no_reset_address}
   """
   @spec security_password_reset(String.t(), keyword()) :: :ok | {:error, atom()}
   def security_password_reset(username_or_email, opts \\ []) do
@@ -1798,34 +1802,45 @@ defmodule Hexpm.AdminTasks do
 
   defp reset_password_for_security(username_or_email, disable_password, revoke_all_access) do
     with {:ok, user} <- find_user(username_or_email),
-         :ok <- check_not_organization(user) do
-      Repo.transaction(fn ->
-        # Disable password if requested
-        if disable_password do
-          user
-          |> Ecto.Changeset.change(password: nil)
-          |> Repo.update!()
-        end
+         :ok <- check_not_organization(user),
+         {:ok, emails} <- reset_emails(user) do
+      {:ok, resets} =
+        Repo.transaction(fn ->
+          # Disable password if requested
+          if disable_password do
+            user
+            |> Ecto.Changeset.change(password: nil)
+            |> Repo.update!()
+          end
 
-        # Revoke all keys and sessions if requested
-        if revoke_all_access do
-          {session_query, token_query, org_session_query} = Hexpm.UserSessions.revoke_all(user)
-          Repo.update_all(session_query, [])
-          Repo.update_all(token_query, [])
-          Repo.update_all(org_session_query, [])
-          Repo.update_all(Key.revoke_all(user), [])
-        end
+          # Revoke all keys and sessions if requested
+          if revoke_all_access do
+            {session_query, token_query, org_session_query} = Hexpm.UserSessions.revoke_all(user)
+            Repo.update_all(session_query, [])
+            Repo.update_all(token_query, [])
+            Repo.update_all(org_session_query, [])
+            Repo.update_all(Key.revoke_all(user), [])
+          end
 
-        # Create password reset record
-        changeset = PasswordReset.changeset(Ecto.build_assoc(user, :password_resets), user)
-        reset = Repo.insert!(changeset)
+          for email <- emails do
+            PasswordReset.changeset(Ecto.build_assoc(user, :password_resets), email.email)
+            |> Repo.insert!()
+          end
+        end)
 
-        # Send security password reset email
+      for reset <- resets do
         Emails.security_password_reset(user, reset)
         |> Mailer.deliver!()
-      end)
+      end
 
       :ok
+    end
+  end
+
+  defp reset_emails(user) do
+    case Users.password_reset_emails(user) do
+      [] -> {:error, :no_reset_address}
+      emails -> {:ok, emails}
     end
   end
 

@@ -231,7 +231,7 @@ defmodule HexpmWeb.Dashboard.Organization.Components.BillingHelpers do
   defp proration_charge(_bank_transfer), do: "charged a proration"
 
   def default_billing_emails(user, billing_email) do
-    emails = user.emails |> Enum.filter(& &1.verified) |> Enum.map(& &1.email)
+    emails = user.emails |> Enum.filter(&Hexpm.Accounts.Email.verified?/1) |> Enum.map(& &1.email)
     [billing_email | emails] |> Enum.reject(&is_nil/1) |> Enum.uniq()
   end
 

@@ -55,6 +55,8 @@ defmodule Hexpm.Accounts.Email do
     |> put_verification_key()
   end
 
+  def verified?(%__MODULE__{verified_at: verified_at}), do: not is_nil(verified_at)
+
   def verify?(nil, _key), do: false
 
   def verify?(email, key) do
@@ -75,6 +77,7 @@ defmodule Hexpm.Accounts.Email do
       verification_expiry: nil
     })
     |> unique_constraint(:email, name: "emails_email_key", message: "already in use")
+    |> unique_constraint(:email, name: "emails_email_verified_at_key", message: "already in use")
   end
 
   def update_email(email, new_address) do
@@ -87,7 +90,7 @@ defmodule Hexpm.Accounts.Email do
   end
 
   def order_emails(emails) do
-    Enum.sort_by(emails, &[not &1.primary, not &1.public, not &1.verified, -&1.id])
+    Enum.sort_by(emails, &[not &1.primary, not &1.public, not verified?(&1), -&1.id])
   end
 
   defp put_verification_key(changeset) do
@@ -109,6 +112,7 @@ defmodule Hexpm.Accounts.Email do
     |> validate_format(:email, @format)
     |> validate_domain_not_blocked()
     |> unique_constraint(:email, name: "emails_email_key")
+    |> unique_constraint(:email, name: "emails_email_verified_at_key")
     |> unique_constraint(:email, name: "emails_email_user_key")
   end
 
