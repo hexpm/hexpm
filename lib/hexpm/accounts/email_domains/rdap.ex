@@ -55,7 +55,7 @@ defmodule Hexpm.Accounts.EmailDomains.RDAP do
 
   @doc """
   Looks up a registrable domain. Returns `{:ok, info}` for a registered domain,
-  `:not_found` when the registry says the name isn't registered,
+  `:not_found` when the server has no record of the name,
   `:rate_limited` when the server asks to slow down, and `:error` for anything
   that doesn't say what state the domain is in.
   """

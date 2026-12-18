@@ -127,19 +127,50 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       refute domain("example.com").lapsed_at
     end
 
-    test "marks a domain the registry says isn't registered as lapsed" do
+    test "marks a domain the registry has no record of lapsed after NXDOMAIN on two days" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {404, ""}})
+      Resolver.put("example.com", :nxdomain)
+
+      first = ~U[2026-12-15 03:30:00.000000Z]
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(first)
+      domain = domain("example.com")
+      assert domain.nxdomain_since == first
+      refute domain.lapsed_at
+
+      second = DateTime.add(first, 1, :day)
+      EmailDomains.check_all(second)
+      assert domain("example.com").lapsed_at == second
+    end
+
+    test "doesn't mark a domain lapsed when the registry has no record of it but it resolves" do
       insert_user("user@example.com")
       stub_rdap(%{"example.com" => {404, ""}})
 
       now = ~U[2026-12-15 12:00:00.000000Z]
-      EmailDomains.check_all(now)
+      assert {:ok, %{checked: 1, failed: 0}} = EmailDomains.check_all(now)
 
-      assert domain("example.com").lapsed_at == now
+      domain = domain("example.com")
+      refute domain.lapsed_at
+      refute domain.nxdomain_since
+      assert domain.last_checked_at == now
+    end
+
+    test "changes nothing when the registry has no record of a domain and the resolver doesn't answer" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {404, ""}})
+      Resolver.put("example.com", :unreachable)
+
+      assert {:ok, %{checked: 0, failed: 1}} = EmailDomains.check_all()
+
+      domain = domain("example.com")
+      refute domain.lapsed_at
+      refute domain.last_checked_at
     end
 
     test "keeps the lapse after the domain is registered again" do
       insert_user("user@example.com")
-      stub_rdap(%{"example.com" => {404, ""}})
+      stub_rdap(%{"example.com" => {200, registered(status: ["redemption period"])}})
       lapsed = ~U[2026-12-15 12:00:00.000000Z]
       EmailDomains.check_all(lapsed)
 
@@ -241,7 +272,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
           {:ok, 200, [], bootstrap()}
 
         "https://rdap.identitydigital.services/rdap/domain/example.io", _headers, _opts ->
-          {:ok, 404, [], ""}
+          {:ok, 200, [], registered(status: ["pending delete"])}
       end)
 
       now = ~U[2026-12-15 12:00:00.000000Z]
@@ -444,7 +475,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
   describe "CheckWorker" do
     test "checks the domains" do
       insert_user("user@example.com")
-      stub_rdap(%{"example.com" => {404, ""}})
+      stub_rdap(%{"example.com" => {200, registered(status: ["pending delete"])}})
       expect_monitor(:ok)
 
       {result, log} =
