@@ -73,7 +73,6 @@ defmodule Hexpm.Accounts.Email do
       verification_expiry: nil
     })
     |> unique_constraint(:email, name: "emails_email_key", message: "already in use")
-    |> unique_constraint(:email, name: "emails_email_verified_at_key", message: "already in use")
   end
 
   def update_email(email, new_address) do
@@ -108,7 +107,6 @@ defmodule Hexpm.Accounts.Email do
     |> validate_format(:email, @format)
     |> validate_domain_not_blocked()
     |> unique_constraint(:email, name: "emails_email_key")
-    |> unique_constraint(:email, name: "emails_email_verified_at_key")
     |> unique_constraint(:email, name: "emails_email_user_key")
   end
 
