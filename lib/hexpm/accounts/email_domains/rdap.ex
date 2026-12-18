@@ -60,7 +60,9 @@ defmodule Hexpm.Accounts.EmailDomains.RDAP do
   that doesn't say what state the domain is in.
   """
   def lookup(server, domain) do
-    url = String.trim_trailing(server, "/") <> "/domain/" <> domain
+    url =
+      String.trim_trailing(server, "/") <>
+        "/domain/" <> URI.encode(domain, &URI.char_unreserved?/1)
 
     case HTTP.impl().get(url, [{"accept", "application/rdap+json"}], http_opts()) do
       {:ok, 200, _headers, body} ->

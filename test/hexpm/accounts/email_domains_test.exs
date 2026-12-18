@@ -214,6 +214,16 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert domain("mail.example.com").lapsed_at == now
     end
 
+    test "percent-encodes the domain in the lookup URL" do
+      insert_user("user@ex?ample.com")
+      stub_rdap(%{"ex%3Fample.com" => {200, registered(status: ["pending delete"])}})
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(now)
+
+      assert domain("ex?ample.com").lapsed_at == now
+    end
+
     test "asks Identity Digital for the TLDs the bootstrap file doesn't list" do
       insert_user("user@example.io")
 
