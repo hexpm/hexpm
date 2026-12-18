@@ -342,6 +342,61 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert domain("ex?ample.com").lapsed_at == now
     end
 
+    test "follows a redirect to the server that holds the name" do
+      insert_user("user@example.com")
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, _opts ->
+          {:ok, 200, [], bootstrap()}
+
+        @com <> "domain/example.com", _headers, _opts ->
+          {:ok, 302, [{"location", "https://rdap.example.org/domain/example.com"}], ""}
+
+        "https://rdap.example.org/domain/example.com", _headers, _opts ->
+          {:ok, 200, [], registered(status: ["pending delete"])}
+      end)
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      assert {:ok, %{checked: 1, failed: 0}} = EmailDomains.check_all(now)
+      assert domain("example.com").lapsed_at == now
+    end
+
+    test "changes nothing when redirects don't end" do
+      insert_user("user@example.com")
+      calls = :counters.new(1, [])
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, _opts ->
+          {:ok, 200, [], bootstrap()}
+
+        url, _headers, _opts ->
+          :counters.add(calls, 1, 1)
+          {:ok, 302, [{"location", url}], ""}
+      end)
+
+      assert {:ok, %{checked: 0, failed: 1}} = EmailDomains.check_all()
+      assert :counters.get(calls, 1) == 4
+      refute domain("example.com").last_checked_at
+    end
+
+    test "doesn't follow a redirect away from HTTPS or without a host" do
+      insert_user("user@example.com")
+      insert_user("user@example2.com")
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, _opts ->
+          {:ok, 200, [], bootstrap()}
+
+        @com <> "domain/example.com", _headers, _opts ->
+          {:ok, 302, [{"location", "http://rdap.example.org/domain/example.com"}], ""}
+
+        @com <> "domain/example2.com", _headers, _opts ->
+          {:ok, 302, [{"location", "https:/domain/example2.com"}], ""}
+      end)
+
+      assert {:ok, %{checked: 0, failed: 2}} = EmailDomains.check_all()
+    end
+
     test "asks Identity Digital for the TLDs the bootstrap file doesn't list" do
       insert_user("user@example.io")
 

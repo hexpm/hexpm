@@ -22,6 +22,7 @@ defmodule Hexpm.Accounts.EmailDomains.RDAP do
   @lapsed_statuses ["redemption period", "pending delete"]
 
   @timeout 10_000
+  @max_redirects 3
   @max_body_bytes 1_000_000
 
   @doc """
@@ -64,7 +65,19 @@ defmodule Hexpm.Accounts.EmailDomains.RDAP do
       String.trim_trailing(server, "/") <>
         "/domain/" <> URI.encode(domain, &URI.char_unreserved?/1)
 
+    get(url, @max_redirects)
+  end
+
+  # A registry can redirect a query to the server that holds the name, as
+  # hostmaster.ua does for names under dp.ua (RFC 7480 section 5.2).
+  defp get(url, redirects) do
     case HTTP.impl().get(url, [{"accept", "application/rdap+json"}], http_opts()) do
+      {:ok, status, headers, _body} when status in [301, 302, 303, 307, 308] and redirects > 0 ->
+        case List.keyfind(headers, "location", 0) do
+          {"location", location} -> follow(URI.merge(url, location), redirects)
+          nil -> :error
+        end
+
       {:ok, 200, _headers, body} ->
         case JSON.decode(body) do
           {:ok, %{} = response} -> {:ok, parse(response)}
@@ -81,6 +94,11 @@ defmodule Hexpm.Accounts.EmailDomains.RDAP do
         :error
     end
   end
+
+  defp follow(%URI{scheme: "https", host: host} = uri, redirects) when host not in [nil, ""],
+    do: get(URI.to_string(uri), redirects - 1)
+
+  defp follow(_uri, _redirects), do: :error
 
   defp parse(response) do
     statuses =
