@@ -26,6 +26,7 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
 
   @cluster_event [:hexpm, :cluster, :connected_nodes]
   @organizations_event [:hexpm, :organizations, :billing]
+  @email_domains_event [:hexpm, :email_domains, :coverage]
   @key_list_event [:hexpm, :registry, :key_list]
   @key_list_read_event [:hexpm, :registry, :key_list, :read]
   @signing_keys_event [:hexpm, :registry, :signing_keys]
@@ -265,6 +266,39 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
           )
         end
       ),
+      # Counts over the email_domains table, which the daily check changes,
+      # so every five minutes.
+      Polling.build(
+        :hexpm_email_domain_polling_metrics,
+        :timer.minutes(5),
+        {__MODULE__, :execute_email_domain_metrics, []},
+        [
+          last_value("hexpm.email_domains.never_checked",
+            event_name: @email_domains_event,
+            measurement: :never_checked,
+            description: "Mail hosts the email domain check has never successfully checked."
+          ),
+          last_value("hexpm.email_domains.overdue",
+            event_name: @email_domains_event,
+            measurement: :overdue,
+            description:
+              "Mail hosts checked before that were due for a check a day ago and " <>
+                "haven't been checked since."
+          ),
+          last_value("hexpm.email_domains.lapsed",
+            event_name: @email_domains_event,
+            measurement: :lapsed,
+            description: "Mail hosts whose domain was seen lapsed."
+          ),
+          last_value("hexpm.email_domains.blocked_primary_emails",
+            event_name: @email_domains_event,
+            measurement: :blocked_primary_emails,
+            description:
+              "Primary addresses of personal accounts that password resets skip because " <>
+                "their domain lapsed or was registered after they were verified."
+          )
+        ]
+      ),
       # Two reads from the repository bucket, and the lists change at most
       # once a week.
       Polling.build(
@@ -420,6 +454,23 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
     exception -> skip_organization_metrics(Exception.message(exception))
   catch
     :exit, reason -> skip_organization_metrics(inspect(reason))
+  end
+
+  # A failure skips the reading for the same reasons as the organization
+  # counts.
+  @doc false
+  def execute_email_domain_metrics do
+    :telemetry.execute(@email_domains_event, Hexpm.Accounts.EmailDomains.coverage_counts(), %{})
+  rescue
+    exception -> skip_email_domain_metrics(Exception.message(exception))
+  catch
+    :exit, reason -> skip_email_domain_metrics(inspect(reason))
+  end
+
+  defp skip_email_domain_metrics(reason) do
+    require Logger
+    Logger.warning("email domain metrics skipped: #{reason}")
+    :ok
   end
 
   defp skip_organization_metrics(reason) do
