@@ -367,7 +367,15 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
 
     test "leaves out organization addresses" do
       insert(:organization,
-        user: build(:user, emails: [build(:email, email: "billing@example.com")])
+        user:
+          build(:user,
+            emails: [
+              build(:email,
+                email: "billing@example.com",
+                verified_at: ~U[2020-01-01 00:00:00.000000Z]
+              )
+            ]
+          )
       )
 
       insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
