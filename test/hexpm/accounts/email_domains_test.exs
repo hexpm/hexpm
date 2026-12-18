@@ -582,6 +582,54 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
     end
   end
 
+  describe "coverage_counts/1" do
+    test "counts hosts never checked, overdue and lapsed" do
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      insert(:email_domain, host: "never.com")
+      insert(:email_domain, host: "today.com", last_checked_at: DateTime.add(now, -1, :hour))
+
+      # Checked daily, so due 23 hours after a check: due since 2 hours ago,
+      # since 23.5 hours ago, and since 25 hours ago.
+      insert(:email_domain, host: "due-2h.com", last_checked_at: DateTime.add(now, -25, :hour))
+
+      insert(:email_domain,
+        host: "due-23h30m.com",
+        last_checked_at: DateTime.add(now, -2790, :minute)
+      )
+
+      insert(:email_domain, host: "due-25h.com", last_checked_at: DateTime.add(now, -48, :hour))
+
+      # Checked weekly, so due 7 days less an hour after a check: due since
+      # 23.5 hours ago and since 25 hours ago.
+      expires_at = DateTime.add(now, 30, :day)
+
+      insert(:email_domain,
+        host: "weekly-23h30m.com",
+        last_checked_at: DateTime.add(now, -11_430, :minute),
+        expires_at: expires_at
+      )
+
+      insert(:email_domain,
+        host: "weekly-25h.com",
+        last_checked_at: DateTime.add(now, -192, :hour),
+        expires_at: expires_at
+      )
+
+      insert(:email_domain,
+        host: "lapsed.com",
+        last_checked_at: DateTime.add(now, -1, :hour),
+        lapsed_at: ~U[2026-12-01 00:00:00.000000Z]
+      )
+
+      assert EmailDomains.coverage_counts(now) == %{
+               never_checked: 1,
+               overdue: 2,
+               lapsed: 1,
+               blocked_primary_emails: 0
+             }
+    end
+  end
+
   describe "blocked_primary_counts/0" do
     test "counts blocked primary addresses and their hosts" do
       insert_email("one@example.com", ~U[2020-01-01 00:00:00.000000Z])
