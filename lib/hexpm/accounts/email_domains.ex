@@ -12,6 +12,7 @@ defmodule Hexpm.Accounts.EmailDomains do
 
   alias Hexpm.Accounts.EmailDomains.{RDAP, Resolver}
 
+  require EmailDomain
   require Logger
 
   # Runs start on a daily cron, so a domain stamped by yesterday's run is a few
@@ -71,7 +72,7 @@ defmodule Hexpm.Accounts.EmailDomains do
         where: email.primary,
         select: %{
           emails: count(email.id),
-          hosts: count(fragment("split_part(?, '@', 2)", email.email), :distinct)
+          hosts: count(EmailDomain.host(email.email), :distinct)
         }
       )
     )
@@ -84,7 +85,7 @@ defmodule Hexpm.Accounts.EmailDomains do
         where: is_nil(user.organization_id) and email.verified,
         distinct: true,
         select: %{
-          host: fragment("split_part(?, '@', 2)", email.email),
+          host: EmailDomain.host(email.email),
           inserted_at: type(^now, :utc_datetime_usec),
           updated_at: type(^now, :utc_datetime_usec)
         }

@@ -70,6 +70,15 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert Repo.all(from(d in EmailDomain, select: d.host)) == ["example.com"]
     end
 
+    test "adds the lowercased host after the last @" do
+      insert_user(~s("user@example.net"@Example.COM))
+      stub_rdap(%{"example.com" => {200, registered()}})
+
+      assert {:ok, _counts} = EmailDomains.check_all()
+
+      assert Repo.all(from(d in EmailDomain, select: d.host)) == ["example.com"]
+    end
+
     test "records the registration and expiry dates" do
       insert_user("user@example.com")
 
@@ -391,6 +400,13 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
 
       assert blocked_ids() == []
+    end
+
+    test "matches the lowercased host after the last @" do
+      email = insert_email(~s("user@example.net"@Example.COM), ~U[2020-01-01 00:00:00.000000Z])
+      insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+
+      assert blocked_ids() == [email.id]
     end
 
     test "matches the whole host" do

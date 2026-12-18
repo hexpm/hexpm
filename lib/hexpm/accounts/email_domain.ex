@@ -12,6 +12,13 @@ defmodule Hexpm.Accounts.EmailDomain do
     timestamps()
   end
 
+  @doc "The lowercased text after the last @ of an address, in a query."
+  defmacro host(email) do
+    quote do
+      fragment("lower(substring(? from '[^@]*$'))", unquote(email))
+    end
+  end
+
   @doc """
   Personal accounts' addresses that mail may reach someone else at: the domain
   was seen lapsed, or was registered, after the address was last verified.
@@ -21,7 +28,7 @@ defmodule Hexpm.Accounts.EmailDomain do
       join: user in assoc(email, :user),
       join: domain in __MODULE__,
       as: :domain,
-      on: domain.host == fragment("split_part(?, '@', 2)", email.email),
+      on: domain.host == host(email.email),
       where: is_nil(user.organization_id),
       where:
         domain.lapsed_at > coalesce(email.verified_at, email.inserted_at) or
