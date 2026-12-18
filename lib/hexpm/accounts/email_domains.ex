@@ -22,7 +22,11 @@ defmodule Hexpm.Accounts.EmailDomains do
   @weekly 7 * 24 * 60 * 60 - @run_margin
   @expiry_window 7 * 24 * 60 * 60
 
-  @rdap_concurrency 2
+  # Registries throttle RDAP queries from one address, so each server gets one
+  # query at a time with a pause between them, and at most this many per run.
+  # A run's lookups beyond that stay due for the next run.
+  @rdap_interval 1_000
+  @rdap_lookups_per_run 600
   @rdap_timeout 30_000
   @dns_concurrency 5
   @dns_timeout 5_000
@@ -55,7 +59,7 @@ defmodule Hexpm.Accounts.EmailDomains do
           ordered: false,
           timeout: :infinity
         )
-        |> Enum.reduce(%{checked: 0, failed: 0}, fn {:ok, counts}, acc ->
+        |> Enum.reduce(%{checked: 0, failed: 0, deferred: 0}, fn {:ok, counts}, acc ->
           Map.merge(acc, counts, fn _key, a, b -> a + b end)
         end)
 
@@ -110,22 +114,27 @@ defmodule Hexpm.Accounts.EmailDomains do
     )
   end
 
-  # One lookup per registrable domain, grouped by where the lookup goes so each
-  # RDAP server gets its own concurrency limit.
+  # One lookup per registrable domain, in the order they fell due, grouped by
+  # where the lookup goes. RDAP lookups are grouped by host, since a registry
+  # serves several TLDs from different paths on one host.
   defp plan(domains, servers) do
+    rows = Enum.group_by(domains, &registrable_domain(&1.host))
+
     domains
-    |> Enum.group_by(&registrable_domain(&1.host))
-    |> Enum.group_by(fn {registrable, _rows} -> method(registrable, servers) end)
+    |> Enum.map(&registrable_domain(&1.host))
+    |> Enum.uniq()
+    |> Enum.map(&lookup(&1, Map.fetch!(rows, &1), servers))
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 
-  defp method(nil, _servers), do: :none
+  defp lookup(nil, rows, _servers), do: {:none, {nil, rows}}
 
-  defp method(registrable, servers) do
+  defp lookup(registrable, rows, servers) do
     tld = registrable |> String.split(".") |> List.last()
 
     case Map.fetch(servers, tld) do
-      {:ok, server} -> {:rdap, server}
-      :error -> :dns
+      {:ok, server} -> {{:rdap, URI.parse(server).host}, {registrable, rows, server}}
+      :error -> {:dns, {registrable, rows}}
     end
   end
 
@@ -135,27 +144,33 @@ defmodule Hexpm.Accounts.EmailDomains do
     %{checked: length(ids), failed: 0}
   end
 
-  defp check_group({{:rdap, server}, lookups}, now) do
+  defp check_group({{:rdap, host}, lookups}, now) do
+    {lookups, deferred} = Enum.split(lookups, rdap_lookups_per_run())
+
     lookups
+    |> Stream.with_index()
     |> Task.async_stream(
-      fn {registrable, rows} -> {rows, rdap_lookup(server, registrable)} end,
-      max_concurrency: @rdap_concurrency,
-      ordered: false,
+      fn {{registrable, rows, server}, index} ->
+        if index > 0, do: Process.sleep(rdap_interval())
+        {rows, rdap_lookup(server, registrable)}
+      end,
+      max_concurrency: 1,
       timeout: @rdap_timeout,
       on_timeout: :kill_task
     )
-    |> Enum.reduce_while(%{checked: 0, failed: 0}, fn
-      {:ok, {_rows, :rate_limited}}, acc ->
-        Logger.warning("[email_domains] #{server} rate limited the check, stopping for this run")
-        {:halt, %{acc | failed: acc.failed + 1}}
+    |> Stream.with_index(1)
+    |> Enum.reduce_while(%{checked: 0, failed: 0, deferred: length(deferred)}, fn
+      {{:ok, {_rows, :rate_limited}}, done}, acc ->
+        Logger.warning("[email_domains] #{host} rate limited the check, stopping for this run")
+        {:halt, %{acc | failed: acc.failed + length(lookups) - done + 1}}
 
-      {:ok, {rows, {:dns, result}}}, acc ->
+      {{:ok, {rows, {:dns, result}}}, _done}, acc ->
         {:cont, record_dns(acc, rows, result, now)}
 
-      {:ok, {rows, result}}, acc ->
+      {{:ok, {rows, result}}, _done}, acc ->
         {:cont, record(acc, rows, rdap_changes(result, now))}
 
-      {:exit, _reason}, acc ->
+      {{:exit, _reason}, _done}, acc ->
         {:cont, %{acc | failed: acc.failed + 1}}
     end)
   end
@@ -241,4 +256,10 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   defp resolver(), do: Application.get_env(:hexpm, :email_domain_dns_resolver, Resolver)
+
+  defp rdap_interval(),
+    do: Application.get_env(:hexpm, :email_domain_rdap_interval, @rdap_interval)
+
+  defp rdap_lookups_per_run(),
+    do: Application.get_env(:hexpm, :email_domain_rdap_lookups_per_run, @rdap_lookups_per_run)
 end

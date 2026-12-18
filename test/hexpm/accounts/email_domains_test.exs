@@ -27,6 +27,8 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
   setup do
     Resolver.start(%{})
     app_env(:hexpm, :email_domain_dns_resolver, Resolver)
+    app_env(:hexpm, :email_domain_rdap_interval, 0)
+    app_env(:hexpm, :email_domain_rdap_lookups_per_run, 1_000)
     :ok
   end
 
@@ -226,10 +228,86 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
           {:ok, 429, [], ""}
       end)
 
-      assert {:ok, %{checked: 0}} = EmailDomains.check_all()
+      assert {:ok, %{checked: 0, failed: 5}} = EmailDomains.check_all()
 
-      assert :counters.get(calls, 1) <= 2
+      assert :counters.get(calls, 1) == 1
       assert Repo.all(from(d in EmailDomain, where: not is_nil(d.last_checked_at))) == []
+    end
+
+    test "queries one server one domain at a time with a pause in between" do
+      for n <- 1..3, do: insert_user("user@example#{n}.com")
+      app_env(:hexpm, :email_domain_rdap_interval, 50)
+      test = self()
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, _opts ->
+          {:ok, 200, [], bootstrap()}
+
+        _url, _headers, _opts ->
+          send(test, {:start, System.monotonic_time(:millisecond)})
+          Process.sleep(10)
+          send(test, {:finish, System.monotonic_time(:millisecond)})
+          {:ok, 200, [], registered()}
+      end)
+
+      assert {:ok, %{checked: 3}} = EmailDomains.check_all()
+
+      events =
+        for _ <- 1..6 do
+          receive do
+            event -> event
+          end
+        end
+
+      assert [:start, :finish, :start, :finish, :start, :finish] = Enum.map(events, &elem(&1, 0))
+      times = Enum.map(events, &elem(&1, 1))
+
+      for [finish, start] <- times |> Enum.drop(1) |> Enum.chunk_every(2, 2, :discard) do
+        assert start - finish >= 50
+      end
+    end
+
+    test "paces the TLDs one host serves together" do
+      insert_user("user@example.com")
+      insert_user("user@example.net")
+      calls = :counters.new(1, [])
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, _opts ->
+          {:ok, 200, [], bootstrap()}
+
+        "https://rdap.verisign.com/" <> _path, _headers, _opts ->
+          :counters.add(calls, 1, 1)
+          {:ok, 429, [], ""}
+      end)
+
+      assert {:ok, %{checked: 0, failed: 2}} = EmailDomains.check_all()
+      assert :counters.get(calls, 1) == 1
+    end
+
+    test "checks the domains that fell due first when a server has more than the per-run limit" do
+      app_env(:hexpm, :email_domain_rdap_lookups_per_run, 1)
+      insert(:email_domain, host: "aaa.com", last_checked_at: ~U[2026-12-01 00:00:00.000000Z])
+      insert(:email_domain, host: "zzz.com")
+      stub_rdap(%{"aaa.com" => {200, registered()}, "zzz.com" => {200, registered()}})
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      assert {:ok, %{checked: 1, deferred: 1}} = EmailDomains.check_all(now)
+
+      assert domain("zzz.com").last_checked_at == now
+      assert domain("aaa.com").last_checked_at == ~U[2026-12-01 00:00:00.000000Z]
+    end
+
+    test "leaves a server's lookups beyond the per-run limit for the next run" do
+      for n <- 1..3, do: insert_user("user@example#{n}.com")
+      app_env(:hexpm, :email_domain_rdap_lookups_per_run, 2)
+      stub_rdap(Map.new(1..3, &{"example#{&1}.com", {200, registered()}}))
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      assert {:ok, %{checked: 2, deferred: 1}} = EmailDomains.check_all(now)
+
+      assert {:ok, %{checked: 1, deferred: 0}} =
+               EmailDomains.check_all(DateTime.add(now, 1, :hour))
     end
 
     test "looks up a registrable domain once for all its hosts" do
