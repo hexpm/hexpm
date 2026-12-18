@@ -138,7 +138,7 @@ defmodule Hexpm.Accounts.EmailDomains do
   defp check_group({{:rdap, server}, lookups}, now) do
     lookups
     |> Task.async_stream(
-      fn {registrable, rows} -> {rows, RDAP.lookup(server, registrable)} end,
+      fn {registrable, rows} -> {rows, rdap_lookup(server, registrable)} end,
       max_concurrency: @rdap_concurrency,
       ordered: false,
       timeout: @rdap_timeout,
@@ -148,6 +148,9 @@ defmodule Hexpm.Accounts.EmailDomains do
       {:ok, {_rows, :rate_limited}}, acc ->
         Logger.warning("[email_domains] #{server} rate limited the check, stopping for this run")
         {:halt, %{acc | failed: acc.failed + 1}}
+
+      {:ok, {rows, {:dns, result}}}, acc ->
+        {:cont, record_dns(acc, rows, result, now)}
 
       {:ok, {rows, result}}, acc ->
         {:cont, record(acc, rows, rdap_changes(result, now))}
@@ -167,15 +170,28 @@ defmodule Hexpm.Accounts.EmailDomains do
       on_timeout: :kill_task
     )
     |> Enum.reduce(%{checked: 0, failed: 0}, fn
-      {:ok, {rows, :error}}, acc ->
-        record(acc, rows, nil)
-
       {:ok, {rows, result}}, acc ->
-        Enum.reduce(rows, acc, &record(&2, [&1], dns_changes(&1, result, now)))
+        record_dns(acc, rows, result, now)
 
       {:exit, _reason}, acc ->
         %{acc | failed: acc.failed + 1}
     end)
+  end
+
+  # A registry's RDAP server also answers 404 for names under a suffix that
+  # another registry runs, such as ac.uk at Nominet, so a 404 is checked the
+  # way a domain without RDAP is.
+  defp rdap_lookup(server, domain) do
+    case RDAP.lookup(server, domain) do
+      :not_found -> {:dns, dns_lookup(domain)}
+      result -> result
+    end
+  end
+
+  defp record_dns(acc, rows, :error, _now), do: record(acc, rows, nil)
+
+  defp record_dns(acc, rows, result, now) do
+    Enum.reduce(rows, acc, &record(&2, [&1], dns_changes(&1, result, now)))
   end
 
   # A lookup that fails isn't evidence the domain is gone, so it changes nothing.
@@ -191,9 +207,6 @@ defmodule Hexpm.Accounts.EmailDomains do
       if(info.registered_at, do: [registered_at: info.registered_at], else: []) ++
       if(info.lapsed?, do: [lapsed_at: now], else: [])
   end
-
-  defp rdap_changes(:not_found, now),
-    do: [lapsed_at: now, nxdomain_since: nil, last_checked_at: now]
 
   defp rdap_changes(:error, _now), do: nil
 
