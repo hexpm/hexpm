@@ -84,22 +84,6 @@ defmodule Hexpm.PromEx.Plugins.HexpmTest do
            ]
   end
 
-  test "polls the email domain coverage every five minutes" do
-    polling =
-      [otp_app: :hexpm]
-      |> Plugin.polling_metrics()
-      |> Enum.find(&(&1.measurements_mfa == {Plugin, :execute_email_domain_metrics, []}))
-
-    assert polling.poll_rate == :timer.minutes(5)
-
-    assert Enum.map(polling.metrics, & &1.name) == [
-             [:hexpm, :email_domains, :never_checked],
-             [:hexpm, :email_domains, :overdue],
-             [:hexpm, :email_domains, :lapsed],
-             [:hexpm, :email_domains, :blocked_primary_emails]
-           ]
-  end
-
   test "sums the billing state changes and each step of the deletion run" do
     metrics =
       [otp_app: :hexpm]

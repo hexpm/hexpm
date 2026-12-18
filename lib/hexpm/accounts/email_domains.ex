@@ -109,27 +109,6 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   @doc """
-  How well the checks keep up: hosts never checked, hosts checked before that
-  were already due a day ago and haven't been checked since, hosts seen lapsed,
-  and blocked primary addresses.
-  """
-  def coverage_counts(now \\ DateTime.utc_now()) do
-    overdue =
-      from(domain in due_query(DateTime.add(now, -1, :day)),
-        where: not is_nil(domain.last_checked_at)
-      )
-
-    %{
-      never_checked:
-        Repo.aggregate(from(domain in EmailDomain, where: is_nil(domain.last_checked_at)), :count),
-      overdue: Repo.aggregate(overdue, :count),
-      lapsed:
-        Repo.aggregate(from(domain in EmailDomain, where: not is_nil(domain.lapsed_at)), :count),
-      blocked_primary_emails: blocked_primary_counts().emails
-    }
-  end
-
-  @doc """
   How many primary addresses are blocked, and on how many hosts.
   """
   def blocked_primary_counts() do
@@ -161,23 +140,18 @@ defmodule Hexpm.Accounts.EmailDomains do
   end
 
   defp due(now) do
-    Repo.all(
-      from(domain in due_query(now),
-        order_by: [asc_nulls_first: domain.last_checked_at, asc: domain.id]
-      )
-    )
-  end
-
-  defp due_query(now) do
     daily = DateTime.add(now, -@daily, :second)
     weekly = DateTime.add(now, -@weekly, :second)
     expiring = DateTime.add(now, @expiry_window, :second)
 
-    from(domain in EmailDomain,
-      where:
-        is_nil(domain.last_checked_at) or domain.last_checked_at < ^weekly or
-          (domain.last_checked_at < ^daily and
-             (is_nil(domain.expires_at) or domain.expires_at < ^expiring))
+    Repo.all(
+      from(domain in EmailDomain,
+        where:
+          is_nil(domain.last_checked_at) or domain.last_checked_at < ^weekly or
+            (domain.last_checked_at < ^daily and
+               (is_nil(domain.expires_at) or domain.expires_at < ^expiring)),
+        order_by: [asc_nulls_first: domain.last_checked_at, asc: domain.id]
+      )
     )
   end
 
