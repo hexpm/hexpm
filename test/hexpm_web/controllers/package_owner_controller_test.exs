@@ -392,7 +392,7 @@ defmodule HexpmWeb.PackageOwnerControllerTest do
       full_owner: full_owner,
       package: package
     } do
-      unverified = insert(:user, emails: [build(:email, verified: false)])
+      unverified = insert(:user, emails: [build(:email, verified_at: nil)])
 
       conn =
         build_conn()

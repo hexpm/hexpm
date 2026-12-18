@@ -8,8 +8,8 @@ defmodule Hexpm.Accounts.SSO.EnforcementWorkerTest do
 
   setup do
     organization = insert(:organization)
-    admin = insert(:user, emails: [build(:email, verified: true, primary: true)])
-    member = insert(:user, emails: [build(:email, verified: true, primary: true)])
+    admin = insert(:user, emails: [build(:email, primary: true)])
+    member = insert(:user, emails: [build(:email, primary: true)])
     insert(:organization_user, organization: organization, user: admin, role: "admin")
     insert(:organization_user, organization: organization, user: member, role: "write")
 

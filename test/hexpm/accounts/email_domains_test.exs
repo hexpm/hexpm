@@ -56,7 +56,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       insert(:email,
         user: user,
         email: "user@unverified.example.net",
-        verified: false,
+        verified_at: nil,
         primary: false,
         public: false,
         gravatar: false
@@ -540,7 +540,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
         insert(:email,
           user: user,
           email: "user@example.com",
-          verified: false,
+          verified_at: nil,
           inserted_at: ~U[2020-01-01 00:00:00.000000Z]
         )
 
@@ -777,10 +777,10 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
 
   test "verifying an address records when" do
     user = insert(:user, emails: [])
-    email = insert(:email, user: user, verified: false, verified_at: nil)
+    email = insert(:email, user: user, verified_at: nil)
     email = Repo.update!(Email.verify(email))
 
-    assert email.verified
+    assert Hexpm.Accounts.Email.verified?(email)
     assert DateTime.diff(DateTime.utc_now(), email.verified_at) < 60
   end
 

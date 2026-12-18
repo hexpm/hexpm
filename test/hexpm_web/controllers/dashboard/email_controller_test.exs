@@ -71,7 +71,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "A verification email has been sent"
     user = Hexpm.Repo.get!(Hexpm.Accounts.User, c.user.id) |> Hexpm.Repo.preload(:emails)
     email = Enum.find(user.emails, &(&1.email == email))
-    refute email.verified
+    refute Hexpm.Accounts.Email.verified?(email)
     refute email.primary
     refute email.public
   end
@@ -124,7 +124,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
   end
 
   test "can add existing email which is not verified", c do
-    user2 = insert(:user, emails: [build(:email, verified: false)])
+    user2 = insert(:user, emails: [build(:email, verified_at: nil)])
     email = hd(user2.emails).email
 
     conn =
@@ -137,7 +137,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
   end
 
   test "verified email logs appropriate user correctly", c do
-    user2 = insert(:user, emails: [build(:email, verified: false)])
+    user2 = insert(:user, emails: [build(:email, verified_at: nil)])
     user = add_email(c.user, hd(user2.emails).email)
     [dup_email] = tl(user.emails)
     key = email_verification_key()
@@ -210,7 +210,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
 
-    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    Ecto.Changeset.change(email, %{verified_at: DateTime.utc_now()})
     |> Hexpm.Repo.update!()
 
     conn =
@@ -247,7 +247,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
 
-    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    Ecto.Changeset.change(email, %{verified_at: DateTime.utc_now()})
     |> Hexpm.Repo.update!()
 
     conn =
@@ -285,7 +285,7 @@ defmodule HexpmWeb.Dashboard.EmailControllerTest do
     user = add_email(c.user, new_email)
     email = Enum.find(user.emails, &(&1.email == new_email))
 
-    Ecto.Changeset.change(email, %{verified: true, verified_at: DateTime.utc_now()})
+    Ecto.Changeset.change(email, %{verified_at: DateTime.utc_now()})
     |> Hexpm.Repo.update!()
 
     conn =

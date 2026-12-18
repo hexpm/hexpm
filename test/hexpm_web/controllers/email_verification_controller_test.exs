@@ -10,7 +10,7 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
       email =
         build(
           :email,
-          verified: false,
+          verified_at: nil,
           verification_key: key,
           verification_key_hash: :crypto.hash(:sha256, key),
           verification_expiry: DateTime.utc_now()
@@ -34,7 +34,7 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
       assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "failed to verify"
 
       user = Users.get(c.user.username, [:emails])
-      refute hd(user.emails).verified
+      refute Hexpm.Accounts.Email.verified?(hd(user.emails))
     end
 
     test "verify email with invalid username" do
@@ -63,7 +63,7 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "has been verified"
 
       user = Users.get(c.user.username, [:emails])
-      assert hd(user.emails).verified
+      assert Hexpm.Accounts.Email.verified?(hd(user.emails))
     end
   end
 
@@ -107,7 +107,8 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
       refute verified?("new@example.com")
     end
 
-    defp verified?(address), do: Hexpm.Repo.get_by!(Hexpm.Accounts.Email, email: address).verified
+    defp verified?(address),
+      do: Hexpm.Accounts.Email.verified?(Hexpm.Repo.get_by!(Hexpm.Accounts.Email, email: address))
   end
 
   describe "GET /email/verification" do
@@ -121,7 +122,7 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
     setup :mock_captcha_success
 
     test "send verification email" do
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
       email = User.email(user, :primary)
 
       conn =
@@ -142,7 +143,7 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
     end
 
     test "dont send verification email for already verified email" do
-      user = insert(:user, emails: [build(:email, verified: true)])
+      user = insert(:user, emails: [build(:email)])
       email = User.email(user, :primary)
 
       conn =
@@ -179,8 +180,8 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
     end
 
     test "dont send verification email for wrong user" do
-      user1 = insert(:user, emails: [build(:email, verified: false)])
-      user2 = insert(:user, emails: [build(:email, verified: false)])
+      user1 = insert(:user, emails: [build(:email, verified_at: nil)])
+      user2 = insert(:user, emails: [build(:email, verified_at: nil)])
       email = User.email(user2, :primary)
 
       conn =
@@ -209,7 +210,7 @@ defmodule HexpmWeb.EmailVerificationControllerTest do
   test "POST /email/verification captha failed" do
     mock_captcha_failure()
 
-    user = insert(:user, emails: [build(:email, verified: false)])
+    user = insert(:user, emails: [build(:email, verified_at: nil)])
     email = User.email(user, :primary)
 
     conn =

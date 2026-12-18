@@ -120,7 +120,7 @@ defmodule Hexpm.Accounts.OrganizationRecoveriesTest do
 
     test "refuses an account without a verified primary email", context do
       %{organization: organization} = context
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
 
       assert OrganizationRecoveries.start(organization, user, nil) ==
                {:error, :unverified_primary_email}

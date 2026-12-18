@@ -864,7 +864,7 @@ defmodule HexpmWeb.Dashboard.AdminControllerTest do
       user =
         insert(:user,
           emails: [
-            build(:email, email: "unverified@example.com", verified: false),
+            build(:email, email: "unverified@example.com", verified_at: nil),
             build(:email,
               email: "verified@example.com",
               primary: false,
@@ -958,7 +958,7 @@ defmodule HexpmWeb.Dashboard.AdminControllerTest do
     end
 
     test "a user without a verified primary address has no public page", c do
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
 
       html = response(get_page(c, "/dashboard/admin/users/#{user.username}"), 200)
 

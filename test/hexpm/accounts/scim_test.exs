@@ -1167,7 +1167,7 @@ defmodule Hexpm.Accounts.SCIMTest do
          context do
       wrong =
         insert(:user,
-          emails: [build(:email, email: "collision@example.com", verified: false)]
+          emails: [build(:email, email: "collision@example.com", verified_at: nil)]
         )
 
       owner = insert(:user, emails: [build(:email, email: "collision@example.com")])

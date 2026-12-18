@@ -255,7 +255,7 @@ defmodule Hexpm.PackageReportsTest do
     test "rejects a reporter without a verified primary email" do
       reporter =
         insert(:user,
-          emails: [build(:email, primary: true, verified: false)]
+          emails: [build(:email, primary: true, verified_at: nil)]
         )
 
       assert {:error, :unverified_primary_email} =
@@ -280,7 +280,7 @@ defmodule Hexpm.PackageReportsTest do
       unverified =
         insert(:user,
           username: "unverified_owner",
-          emails: [build(:email, primary: true, verified: false)]
+          emails: [build(:email, primary: true, verified_at: nil)]
         )
 
       insert(:organization_user, organization: organization, user: admin, role: "admin")
@@ -359,7 +359,7 @@ defmodule Hexpm.PackageReportsTest do
       admin =
         insert(:user,
           username: "unverified_admin",
-          emails: [build(:email, primary: true, verified: false)]
+          emails: [build(:email, primary: true, verified_at: nil)]
         )
 
       member = insert(:user, username: "verified_member")

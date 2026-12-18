@@ -392,7 +392,7 @@ defmodule Hexpm.AdminTasksTest do
     # An unverified address was never proved to belong to the account, and a
     # removal notice accuses whoever receives it.
     test "does not accuse an address the account never verified" do
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -1637,7 +1637,7 @@ defmodule Hexpm.AdminTasksTest do
       package = insert(:package)
       owner = insert(:user)
       insert(:package_owner, package: package, user: owner)
-      new_owner = insert(:user, emails: [build(:email, verified: false)])
+      new_owner = insert(:user, emails: [build(:email, verified_at: nil)])
 
       assert {:error, :unverified_primary_email} =
                AdminTasks.add_owner(package.name, new_owner.username)

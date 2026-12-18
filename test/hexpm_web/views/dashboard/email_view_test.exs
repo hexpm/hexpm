@@ -4,8 +4,8 @@ defmodule HexpmWeb.Dashboard.EmailViewTest do
   alias HexpmWeb.Dashboard.EmailView
 
   test "shows verified emails as gravatar options" do
-    verified_email = build(:email, email: "verified@mail.com", verified: true)
-    unverified_email = build(:email, email: "unverified@mail.com", verified: false)
+    verified_email = build(:email, email: "verified@mail.com")
+    unverified_email = build(:email, email: "unverified@mail.com", verified_at: nil)
 
     user = %{emails: [verified_email, unverified_email]}
     emails = EmailView.gravatar_email_options(user)

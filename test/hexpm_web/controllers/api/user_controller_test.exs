@@ -155,7 +155,7 @@ defmodule HexpmWeb.API.UserControllerTest do
     end
 
     test "returns 404 for a user whose primary email is unverified" do
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
 
       conn = get(build_conn(), "/api/users/#{user.username}")
       assert conn.status == 404

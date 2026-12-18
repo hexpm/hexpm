@@ -52,7 +52,7 @@ defmodule HexpmWeb.API.UserContactControllerTest do
     end
 
     test "omits the email when the primary address is unverified" do
-      user = insert(:user, emails: [build(:email, verified: false)])
+      user = insert(:user, emails: [build(:email, verified_at: nil)])
 
       body = json_response(lookup(user.username), 200)
       assert body["username"] == user.username
@@ -77,7 +77,7 @@ defmodule HexpmWeb.API.UserContactControllerTest do
           email: "unverified@example.com",
           primary: false,
           public: false,
-          verified: false
+          verified_at: nil
         )
 
       insert(:user, emails: [build(:email), unverified])

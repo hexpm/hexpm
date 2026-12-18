@@ -19,7 +19,7 @@ defmodule Hexpm.Accounts.OrganizationsTest do
 
     test "skips unverified addresses and deactivated admins" do
       organization = insert(:organization)
-      unverified = insert(:user, emails: [build(:email, verified: false)])
+      unverified = insert(:user, emails: [build(:email, verified_at: nil)])
       deactivated = insert(:user, deactivated_at: DateTime.utc_now())
       insert(:organization_user, organization: organization, user: unverified, role: "admin")
       insert(:organization_user, organization: organization, user: deactivated, role: "admin")
