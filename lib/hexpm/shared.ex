@@ -8,6 +8,8 @@ defmodule Hexpm.Shared do
         Accounts.Auth,
         Accounts.BlockedEmailDomain,
         Accounts.Email,
+        Accounts.EmailDomain,
+        Accounts.EmailDomains,
         Accounts.Key,
         Accounts.KeyGrantor,
         Accounts.KeyPermission,

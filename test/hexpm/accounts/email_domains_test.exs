@@ -1,0 +1,556 @@
+defmodule Hexpm.Accounts.EmailDomainsTest do
+  use Hexpm.DataCase, async: false
+
+  alias Hexpm.Accounts.{Email, EmailDomain, EmailDomains}
+  alias Hexpm.Accounts.EmailDomains.CheckWorker
+  alias Hexpm.CronMonitor.SentryMock
+
+  @bootstrap_url "https://data.iana.org/rdap/dns.json"
+  @com "https://rdap.verisign.com/com/v1/"
+
+  defmodule Resolver do
+    def lookup(domain) do
+      case Agent.get(__MODULE__, &Map.get(&1, to_string(domain), :exists)) do
+        :unreachable -> raise "resolver did not answer"
+        answer -> answer
+      end
+    end
+
+    def start(answers) do
+      {:ok, pid} = Agent.start_link(fn -> answers end, name: __MODULE__)
+      pid
+    end
+
+    def put(domain, answer), do: Agent.update(__MODULE__, &Map.put(&1, domain, answer))
+  end
+
+  setup do
+    Resolver.start(%{})
+    app_env(:hexpm, :email_domain_dns_resolver, Resolver)
+    :ok
+  end
+
+  describe "registrable_domain/1" do
+    test "strips subdomains down to the public suffix" do
+      assert EmailDomains.registrable_domain("example.com") == "example.com"
+      assert EmailDomains.registrable_domain("mail.example.co.uk") == "example.co.uk"
+    end
+
+    test "treats private suffixes as part of the registrable domain" do
+      assert EmailDomains.registrable_domain("someone.github.io") == "github.io"
+    end
+
+    test "returns nil for a host that isn't under a public suffix" do
+      assert EmailDomains.registrable_domain("co.uk") == nil
+      assert EmailDomains.registrable_domain("localhost") == nil
+    end
+  end
+
+  describe "check_all/1" do
+    test "adds the hosts of verified user addresses, not organization addresses" do
+      user = insert(:user, emails: [build(:email, email: "user@example.com")])
+
+      insert(:email,
+        user: user,
+        email: "user@unverified.example.net",
+        verified: false,
+        primary: false,
+        public: false,
+        gravatar: false
+      )
+
+      insert(:organization,
+        user: build(:user, emails: [build(:email, email: "billing@org-example.com")])
+      )
+
+      stub_rdap(%{"example.com" => {200, registered()}})
+
+      assert {:ok, _counts} = EmailDomains.check_all()
+
+      assert Repo.all(from(d in EmailDomain, select: d.host)) == ["example.com"]
+    end
+
+    test "adds the lowercased host after the last @" do
+      insert_user(~s("user@example.net"@Example.COM))
+      stub_rdap(%{"example.com" => {200, registered()}})
+
+      assert {:ok, _counts} = EmailDomains.check_all()
+
+      assert Repo.all(from(d in EmailDomain, select: d.host)) == ["example.com"]
+    end
+
+    test "records the registration and expiry dates" do
+      insert_user("user@example.com")
+
+      stub_rdap(%{
+        "example.com" =>
+          {200,
+           registered(registration: "1997-09-15T04:00:00Z", expiration: "2030-09-14T04:00:00Z")}
+      })
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      assert {:ok, %{checked: 1, failed: 0}} = EmailDomains.check_all(now)
+
+      domain = domain("example.com")
+      assert domain.registered_at == ~U[1997-09-15 04:00:00.000000Z]
+      assert domain.expires_at == ~U[2030-09-14 04:00:00.000000Z]
+      assert domain.last_checked_at == now
+      refute domain.lapsed_at
+    end
+
+    test "marks a domain in its redemption period as lapsed" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {200, registered(status: ["redemption period"])}})
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      EmailDomains.check_all(now)
+
+      assert domain("example.com").lapsed_at == now
+    end
+
+    test "marks a domain pending delete as lapsed" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {200, registered(status: ["Pending Delete"])}})
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      EmailDomains.check_all(now)
+
+      assert domain("example.com").lapsed_at == now
+    end
+
+    test "doesn't count a hold as lapsed" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {200, registered(status: ["client hold", "server hold"])}})
+
+      EmailDomains.check_all()
+
+      refute domain("example.com").lapsed_at
+    end
+
+    test "marks a domain the registry says isn't registered as lapsed" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {404, ""}})
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      EmailDomains.check_all(now)
+
+      assert domain("example.com").lapsed_at == now
+    end
+
+    test "keeps the lapse after the domain is registered again" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {404, ""}})
+      lapsed = ~U[2026-12-15 12:00:00.000000Z]
+      EmailDomains.check_all(lapsed)
+
+      stub_rdap(%{"example.com" => {200, registered(registration: "2026-12-20T00:00:00Z")}})
+      EmailDomains.check_all(DateTime.add(lapsed, 8, :day))
+
+      domain = domain("example.com")
+      assert domain.lapsed_at == lapsed
+      assert domain.registered_at == ~U[2026-12-20 00:00:00.000000Z]
+    end
+
+    test "keeps the registration date when a later response leaves it out" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {200, registered(registration: "2025-01-01T00:00:00Z")}})
+      first = ~U[2026-12-15 03:30:00.000000Z]
+      EmailDomains.check_all(first)
+
+      stub_rdap(%{"example.com" => {200, registered()}})
+      EmailDomains.check_all(DateTime.add(first, 1, :day))
+
+      assert domain("example.com").registered_at == ~U[2025-01-01 00:00:00.000000Z]
+    end
+
+    test "changes nothing when the lookup fails" do
+      insert_user("user@example.com")
+      insert_user("user@example.net")
+
+      stub_rdap(%{
+        "example.com" => {503, ""},
+        "example.net" => {200, "not json"}
+      })
+
+      assert {:ok, %{checked: 0, failed: 2}} = EmailDomains.check_all()
+
+      for host <- ["example.com", "example.net"] do
+        domain = domain(host)
+        refute domain.last_checked_at
+        refute domain.lapsed_at
+      end
+    end
+
+    @tag :capture_log
+    test "stops asking a server that rate limits the check" do
+      for n <- 1..5, do: insert_user("user@example#{n}.com")
+      calls = :counters.new(1, [])
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, _opts ->
+          {:ok, 200, [], bootstrap()}
+
+        _url, _headers, _opts ->
+          :counters.add(calls, 1, 1)
+          {:ok, 429, [], ""}
+      end)
+
+      assert {:ok, %{checked: 0}} = EmailDomains.check_all()
+
+      assert :counters.get(calls, 1) <= 2
+      assert Repo.all(from(d in EmailDomain, where: not is_nil(d.last_checked_at))) == []
+    end
+
+    test "looks up a registrable domain once for all its hosts" do
+      insert_user("user@example.com")
+      insert_user("user@mail.example.com")
+      calls = :counters.new(1, [])
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, _opts ->
+          {:ok, 200, [], bootstrap()}
+
+        @com <> "domain/example.com", _headers, _opts ->
+          :counters.add(calls, 1, 1)
+          {:ok, 200, [], registered(status: ["pending delete"])}
+      end)
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      assert {:ok, %{checked: 2}} = EmailDomains.check_all(now)
+
+      assert :counters.get(calls, 1) == 1
+      assert domain("example.com").lapsed_at == now
+      assert domain("mail.example.com").lapsed_at == now
+    end
+
+    test "percent-encodes the domain in the lookup URL" do
+      insert_user("user@ex?ample.com")
+      stub_rdap(%{"ex%3Fample.com" => {200, registered(status: ["pending delete"])}})
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(now)
+
+      assert domain("ex?ample.com").lapsed_at == now
+    end
+
+    test "asks Identity Digital for the TLDs the bootstrap file doesn't list" do
+      insert_user("user@example.io")
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, _opts ->
+          {:ok, 200, [], bootstrap()}
+
+        "https://rdap.identitydigital.services/rdap/domain/example.io", _headers, _opts ->
+          {:ok, 404, [], ""}
+      end)
+
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      EmailDomains.check_all(now)
+
+      assert domain("example.io").lapsed_at == now
+    end
+
+    test "marks a domain without RDAP lapsed after NXDOMAIN on two days" do
+      insert_user("user@example.de")
+      stub_rdap(%{})
+      Resolver.put("example.de", :nxdomain)
+
+      first = ~U[2026-12-15 03:30:00.000000Z]
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(first)
+      domain = domain("example.de")
+      assert domain.nxdomain_since == first
+      refute domain.lapsed_at
+
+      second = DateTime.add(first, 1, :day)
+      EmailDomains.check_all(second)
+      domain = domain("example.de")
+      assert domain.nxdomain_since == first
+      assert domain.lapsed_at == second
+    end
+
+    test "starts over when a domain without RDAP resolves again" do
+      insert_user("user@example.de")
+      stub_rdap(%{})
+      Resolver.put("example.de", :nxdomain)
+      first = ~U[2026-12-15 03:30:00.000000Z]
+      EmailDomains.check_all(first)
+
+      Resolver.put("example.de", :exists)
+      EmailDomains.check_all(DateTime.add(first, 1, :day))
+
+      Resolver.put("example.de", :nxdomain)
+      third = DateTime.add(first, 2, :day)
+      EmailDomains.check_all(third)
+
+      domain = domain("example.de")
+      assert domain.nxdomain_since == third
+      refute domain.lapsed_at
+    end
+
+    @tag :capture_log
+    test "changes nothing when the resolver doesn't answer" do
+      insert_user("user@example.de")
+      stub_rdap(%{})
+      Resolver.put("example.de", :unreachable)
+
+      assert {:ok, %{checked: 0, failed: 1}} = EmailDomains.check_all()
+
+      refute domain("example.de").last_checked_at
+    end
+
+    test "checks a domain weekly until it is about to expire" do
+      insert_user("user@example.com")
+
+      stub_rdap(%{
+        "example.com" => {200, registered(expiration: "2026-12-30T00:00:00Z")}
+      })
+
+      first = ~U[2026-12-15 03:30:00.000000Z]
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(first)
+
+      assert {:ok, %{checked: 0}} = EmailDomains.check_all(DateTime.add(first, 1, :day))
+      assert {:ok, %{checked: 0}} = EmailDomains.check_all(DateTime.add(first, 6, :day))
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(DateTime.add(first, 7, :day))
+
+      # Now within a week of the expiry date.
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(DateTime.add(first, 8, :day))
+    end
+
+    test "checks a domain without an expiry date daily" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {200, registered()}})
+
+      first = ~U[2026-12-15 03:30:00.000000Z]
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(first)
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(DateTime.add(first, 1, :day))
+    end
+
+    test "fails without checking anything when the bootstrap file can't be read" do
+      insert_user("user@example.com")
+
+      stub(Hexpm.HTTP.Mock, :get, fn @bootstrap_url, _headers, _opts ->
+        {:ok, 503, [], ""}
+      end)
+
+      assert {:error, {:status, 503}} = EmailDomains.check_all()
+      assert Repo.all(EmailDomain) == []
+    end
+  end
+
+  describe "EmailDomain.blocked_emails/0" do
+    test "blocks an address whose domain lapsed after it was verified" do
+      email = insert_email("user@example.com", ~U[2020-01-01 00:00:00.000000Z])
+      insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+
+      assert blocked_ids() == [email.id]
+    end
+
+    test "blocks an address whose domain was registered after it was verified" do
+      email = insert_email("user@example.com", ~U[2020-01-01 00:00:00.000000Z])
+
+      insert(:email_domain,
+        host: "example.com",
+        registered_at: ~U[2024-01-01 00:00:00.000000Z]
+      )
+
+      assert blocked_ids() == [email.id]
+    end
+
+    test "doesn't block an address verified after the lapse and registration" do
+      insert_email("user@example.com", ~U[2026-06-01 00:00:00.000000Z])
+
+      insert(:email_domain,
+        host: "example.com",
+        registered_at: ~U[2026-02-01 00:00:00.000000Z],
+        lapsed_at: ~U[2026-01-01 00:00:00.000000Z]
+      )
+
+      assert blocked_ids() == []
+    end
+
+    test "uses when the address was added if it was never verified" do
+      user = insert(:user, emails: [])
+
+      email =
+        insert(:email,
+          user: user,
+          email: "user@example.com",
+          verified: false,
+          inserted_at: ~U[2020-01-01 00:00:00.000000Z]
+        )
+
+      insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+
+      assert blocked_ids() == [email.id]
+    end
+
+    test "leaves out organization addresses" do
+      insert(:organization,
+        user:
+          build(:user,
+            emails: [
+              build(:email,
+                email: "billing@example.com",
+                verified_at: ~U[2020-01-01 00:00:00.000000Z]
+              )
+            ]
+          )
+      )
+
+      insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+
+      assert blocked_ids() == []
+    end
+
+    test "matches the lowercased host after the last @" do
+      email = insert_email(~s("user@example.net"@Example.COM), ~U[2020-01-01 00:00:00.000000Z])
+      insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+
+      assert blocked_ids() == [email.id]
+    end
+
+    test "matches the whole host" do
+      insert_email("user@mail.example.com", ~U[2020-01-01 00:00:00.000000Z])
+      insert(:email_domain, host: "example.com", lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+
+      assert blocked_ids() == []
+    end
+  end
+
+  describe "blocked_primary_counts/0" do
+    test "counts blocked primary addresses and their hosts" do
+      insert_email("one@example.com", ~U[2020-01-01 00:00:00.000000Z])
+      insert_email("two@example.com", ~U[2020-01-01 00:00:00.000000Z])
+      insert_email("three@example.net", ~U[2020-01-01 00:00:00.000000Z])
+      user = insert(:user)
+
+      insert(:email,
+        user: user,
+        email: "secondary@example.net",
+        primary: false,
+        public: false,
+        gravatar: false,
+        verified_at: ~U[2020-01-01 00:00:00.000000Z]
+      )
+
+      for host <- ["example.com", "example.net"] do
+        insert(:email_domain, host: host, lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
+      end
+
+      assert EmailDomains.blocked_primary_counts() == %{emails: 3, hosts: 2}
+    end
+  end
+
+  describe "CheckWorker" do
+    test "checks the domains" do
+      insert_user("user@example.com")
+      stub_rdap(%{"example.com" => {404, ""}})
+      expect_monitor(:ok)
+
+      {result, log} =
+        ExUnit.CaptureLog.with_log(fn -> CheckWorker.perform(%Oban.Job{}) end)
+
+      assert result == :ok
+      assert log =~ "1 primary addresses on 1 hosts would be blocked"
+      assert domain("example.com").lapsed_at
+    end
+
+    test "returns the error when the bootstrap file can't be read" do
+      stub(Hexpm.HTTP.Mock, :get, fn @bootstrap_url, _headers, _opts ->
+        {:error, %Mint.TransportError{reason: :timeout}}
+      end)
+
+      expect_monitor(:error)
+
+      assert {:error, %Mint.TransportError{}} = CheckWorker.perform(%Oban.Job{})
+    end
+
+    defp expect_monitor(status) do
+      app_env(:hexpm, :sentry_impl, SentryMock)
+
+      expect(SentryMock, :capture_check_in, fn opts ->
+        assert opts[:status] == :in_progress
+        assert opts[:monitor_slug] == "hexpm-email-domains"
+
+        assert opts[:monitor_config] == [
+                 schedule: [type: :crontab, value: "30 3 * * *"],
+                 checkin_margin: 5,
+                 timezone: "Etc/UTC"
+               ]
+
+        {:ok, "check-in-id"}
+      end)
+
+      expect(SentryMock, :capture_check_in, fn opts ->
+        assert opts == [
+                 check_in_id: "check-in-id",
+                 status: status,
+                 monitor_slug: "hexpm-email-domains"
+               ]
+
+        :ignored
+      end)
+    end
+  end
+
+  test "verifying an address records when" do
+    user = insert(:user, emails: [])
+    email = insert(:email, user: user, verified: false, verified_at: nil)
+    email = Repo.update!(Email.verify(email))
+
+    assert email.verified
+    assert DateTime.diff(DateTime.utc_now(), email.verified_at) < 60
+  end
+
+  defp insert_user(address) do
+    insert(:user, emails: [build(:email, email: address)])
+  end
+
+  defp insert_email(address, verified_at) do
+    user = insert(:user, emails: [])
+    insert(:email, user: user, email: address, verified_at: verified_at)
+  end
+
+  defp blocked_ids() do
+    Repo.all(from(email in EmailDomain.blocked_emails(), select: email.id))
+  end
+
+  defp domain(host), do: Repo.get_by!(EmailDomain, host: host)
+
+  defp stub_rdap(responses) do
+    stub(Hexpm.HTTP.Mock, :get, fn
+      @bootstrap_url, _headers, _opts ->
+        {:ok, 200, [], bootstrap()}
+
+      @com <> "domain/" <> domain, _headers, _opts ->
+        {status, body} = Map.fetch!(responses, domain)
+        {:ok, status, [], body}
+
+      "https://rdap.verisign.com/net/v1/domain/" <> domain, _headers, _opts ->
+        {status, body} = Map.fetch!(responses, domain)
+        {:ok, status, [], body}
+    end)
+  end
+
+  defp bootstrap() do
+    JSON.encode!(%{
+      "services" => [
+        [["com"], [@com]],
+        [["net"], ["http://rdap.verisign.com/net/v1/", "https://rdap.verisign.com/net/v1/"]]
+      ]
+    })
+  end
+
+  defp registered(opts \\ []) do
+    events =
+      for {action, key} <- [registration: :registration, expiration: :expiration],
+          date = opts[key],
+          do: %{"eventAction" => Atom.to_string(action), "eventDate" => date}
+
+    JSON.encode!(%{
+      "objectClassName" => "domain",
+      "status" => Keyword.get(opts, :status, ["active"]),
+      "events" => events
+    })
+  end
+end

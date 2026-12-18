@@ -1,0 +1,231 @@
+defmodule Hexpm.Accounts.EmailDomains do
+  @moduledoc """
+  Tracks whether the domains of users' email addresses are still registered.
+
+  When a domain lapses, whoever registers it next receives its mail.
+  `check_all/1` records when each domain was seen lapsed or registered, and
+  `EmailDomain.blocked_emails/0` compares that with when each address was last
+  verified.
+  """
+
+  use Hexpm.Context
+
+  alias Hexpm.Accounts.EmailDomains.{RDAP, Resolver}
+
+  require EmailDomain
+  require Logger
+
+  # Runs start on a daily cron, so a domain stamped by yesterday's run is a few
+  # seconds short of a day old when today's starts. The margin keeps it due.
+  @run_margin 60 * 60
+  @daily 24 * 60 * 60 - @run_margin
+  @weekly 7 * 24 * 60 * 60 - @run_margin
+  @expiry_window 7 * 24 * 60 * 60
+
+  @rdap_concurrency 2
+  @rdap_timeout 30_000
+  @dns_concurrency 5
+  @dns_timeout 5_000
+  @group_concurrency 10
+
+  @doc """
+  The registrable domain of a mail host, `example.co.uk` for
+  `mail.example.co.uk`, or nil when the host isn't under a public suffix.
+  """
+  def registrable_domain(host) do
+    case Domainatrex.parse(host) do
+      {:ok, %{domain: domain, tld: tld}} when domain != "" -> domain <> "." <> tld
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Adds the hosts of newly verified addresses and checks every domain that is due.
+  """
+  def check_all(now \\ DateTime.utc_now()) do
+    with {:ok, servers} <- RDAP.servers() do
+      insert_missing_hosts(now)
+
+      counts =
+        now
+        |> due()
+        |> plan(servers)
+        |> Task.async_stream(&check_group(&1, now),
+          max_concurrency: @group_concurrency,
+          ordered: false,
+          timeout: :infinity
+        )
+        |> Enum.reduce(%{checked: 0, failed: 0}, fn {:ok, counts}, acc ->
+          Map.merge(acc, counts, fn _key, a, b -> a + b end)
+        end)
+
+      {:ok, counts}
+    end
+  end
+
+  @doc """
+  How many primary addresses are blocked, and on how many hosts.
+  """
+  def blocked_primary_counts() do
+    Repo.one(
+      from(email in EmailDomain.blocked_emails(),
+        where: email.primary,
+        select: %{
+          emails: count(email.id),
+          hosts: count(EmailDomain.host(email.email), :distinct)
+        }
+      )
+    )
+  end
+
+  defp insert_missing_hosts(now) do
+    hosts =
+      from(email in Email,
+        join: user in assoc(email, :user),
+        where: is_nil(user.organization_id) and email.verified,
+        distinct: true,
+        select: %{
+          host: EmailDomain.host(email.email),
+          inserted_at: type(^now, :utc_datetime_usec),
+          updated_at: type(^now, :utc_datetime_usec)
+        }
+      )
+
+    Repo.insert_all(EmailDomain, hosts, on_conflict: :nothing, conflict_target: :host)
+  end
+
+  defp due(now) do
+    daily = DateTime.add(now, -@daily, :second)
+    weekly = DateTime.add(now, -@weekly, :second)
+    expiring = DateTime.add(now, @expiry_window, :second)
+
+    Repo.all(
+      from(domain in EmailDomain,
+        where:
+          is_nil(domain.last_checked_at) or domain.last_checked_at < ^weekly or
+            (domain.last_checked_at < ^daily and
+               (is_nil(domain.expires_at) or domain.expires_at < ^expiring)),
+        order_by: [asc_nulls_first: domain.last_checked_at, asc: domain.id]
+      )
+    )
+  end
+
+  # One lookup per registrable domain, grouped by where the lookup goes so each
+  # RDAP server gets its own concurrency limit.
+  defp plan(domains, servers) do
+    domains
+    |> Enum.group_by(&registrable_domain(&1.host))
+    |> Enum.group_by(fn {registrable, _rows} -> method(registrable, servers) end)
+  end
+
+  defp method(nil, _servers), do: :none
+
+  defp method(registrable, servers) do
+    tld = registrable |> String.split(".") |> List.last()
+
+    case Map.fetch(servers, tld) do
+      {:ok, server} -> {:rdap, server}
+      :error -> :dns
+    end
+  end
+
+  defp check_group({:none, lookups}, now) do
+    ids = for {_registrable, rows} <- lookups, row <- rows, do: row.id
+    update(ids, last_checked_at: now)
+    %{checked: length(ids), failed: 0}
+  end
+
+  defp check_group({{:rdap, server}, lookups}, now) do
+    lookups
+    |> Task.async_stream(
+      fn {registrable, rows} -> {rows, RDAP.lookup(server, registrable)} end,
+      max_concurrency: @rdap_concurrency,
+      ordered: false,
+      timeout: @rdap_timeout,
+      on_timeout: :kill_task
+    )
+    |> Enum.reduce_while(%{checked: 0, failed: 0}, fn
+      {:ok, {_rows, :rate_limited}}, acc ->
+        Logger.warning("[email_domains] #{server} rate limited the check, stopping for this run")
+        {:halt, %{acc | failed: acc.failed + 1}}
+
+      {:ok, {rows, result}}, acc ->
+        {:cont, record(acc, rows, rdap_changes(result, now))}
+
+      {:exit, _reason}, acc ->
+        {:cont, %{acc | failed: acc.failed + 1}}
+    end)
+  end
+
+  defp check_group({:dns, lookups}, now) do
+    lookups
+    |> Task.async_stream(
+      fn {registrable, rows} -> {rows, dns_lookup(registrable)} end,
+      max_concurrency: @dns_concurrency,
+      ordered: false,
+      timeout: @dns_timeout,
+      on_timeout: :kill_task
+    )
+    |> Enum.reduce(%{checked: 0, failed: 0}, fn
+      {:ok, {rows, :error}}, acc ->
+        record(acc, rows, nil)
+
+      {:ok, {rows, result}}, acc ->
+        Enum.reduce(rows, acc, &record(&2, [&1], dns_changes(&1, result, now)))
+
+      {:exit, _reason}, acc ->
+        %{acc | failed: acc.failed + 1}
+    end)
+  end
+
+  # A lookup that fails isn't evidence the domain is gone, so it changes nothing.
+  defp record(acc, _rows, nil), do: %{acc | failed: acc.failed + 1}
+
+  defp record(acc, rows, changes) do
+    update(Enum.map(rows, & &1.id), changes)
+    %{acc | checked: acc.checked + length(rows)}
+  end
+
+  defp rdap_changes({:ok, info}, now) do
+    [expires_at: info.expires_at, nxdomain_since: nil, last_checked_at: now] ++
+      if(info.registered_at, do: [registered_at: info.registered_at], else: []) ++
+      if(info.lapsed?, do: [lapsed_at: now], else: [])
+  end
+
+  defp rdap_changes(:not_found, now),
+    do: [lapsed_at: now, nxdomain_since: nil, last_checked_at: now]
+
+  defp rdap_changes(:error, _now), do: nil
+
+  defp dns_changes(_row, :exists, now) do
+    [expires_at: nil, nxdomain_since: nil, last_checked_at: now]
+  end
+
+  # A domain that is about to be released is pulled from its zone, but so is
+  # one whose name servers are briefly misconfigured. Two NXDOMAIN answers a
+  # day apart are needed before the domain counts as lapsed.
+  defp dns_changes(row, :nxdomain, now) do
+    since = row.nxdomain_since || now
+    confirmed? = DateTime.diff(now, since) >= @daily
+
+    [expires_at: nil, nxdomain_since: since, last_checked_at: now] ++
+      if(confirmed?, do: [lapsed_at: now], else: [])
+  end
+
+  defp update(ids, changes) do
+    Repo.update_all(
+      from(domain in EmailDomain, where: domain.id in ^ids),
+      set: [updated_at: DateTime.utc_now()] ++ changes
+    )
+  end
+
+  defp dns_lookup(domain) do
+    resolver().lookup(String.to_charlist(domain))
+  rescue
+    error ->
+      Logger.info("[email_domains] #{Exception.message(error)}")
+      :error
+  end
+
+  defp resolver(), do: Application.get_env(:hexpm, :email_domain_dns_resolver, Resolver)
+end
