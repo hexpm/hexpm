@@ -73,6 +73,44 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert Repo.all(from(d in EmailDomain, select: d.host)) == ["example.com"]
     end
 
+    test "adds the hosts of addresses verified since a day before the last run started" do
+      insert_user("user@old.example.com")
+      stub_rdap(%{"example.com" => {200, registered()}})
+      first = ~U[2026-12-15 03:30:00.000000Z]
+      EmailDomains.check_all(first)
+
+      user = insert(:user, emails: [])
+
+      insert(:email,
+        user: user,
+        email: "user@before.example.com",
+        verified_at: DateTime.add(first, -25, :hour)
+      )
+
+      insert(:email,
+        user: user,
+        email: "user@day-before.example.com",
+        primary: false,
+        public: false,
+        gravatar: false,
+        verified_at: DateTime.add(first, -1, :day)
+      )
+
+      insert(:email,
+        user: user,
+        email: "user@after.example.com",
+        primary: false,
+        public: false,
+        gravatar: false,
+        verified_at: DateTime.add(first, 1, :hour)
+      )
+
+      EmailDomains.check_all(DateTime.add(first, 1, :day))
+
+      assert Repo.all(from(d in EmailDomain, select: d.host, order_by: d.host)) ==
+               ["after.example.com", "day-before.example.com", "old.example.com"]
+    end
+
     test "adds the lowercased host after the last @" do
       insert_user(~s("user@example.net"@Example.COM))
       stub_rdap(%{"example.com" => {200, registered()}})
@@ -624,33 +662,8 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert EmailDomains.coverage_counts(now) == %{
                never_checked: 1,
                overdue: 2,
-               lapsed: 1,
-               blocked_primary_emails: 0
+               lapsed: 1
              }
-    end
-  end
-
-  describe "blocked_primary_counts/0" do
-    test "counts blocked primary addresses and their hosts" do
-      insert_email("one@example.com", ~U[2020-01-01 00:00:00.000000Z])
-      insert_email("two@example.com", ~U[2020-01-01 00:00:00.000000Z])
-      insert_email("three@example.net", ~U[2020-01-01 00:00:00.000000Z])
-      user = insert(:user)
-
-      insert(:email,
-        user: user,
-        email: "secondary@example.net",
-        primary: false,
-        public: false,
-        gravatar: false,
-        verified_at: ~U[2020-01-01 00:00:00.000000Z]
-      )
-
-      for host <- ["example.com", "example.net"] do
-        insert(:email_domain, host: host, lapsed_at: ~U[2026-01-01 00:00:00.000000Z])
-      end
-
-      assert EmailDomains.blocked_primary_counts() == %{emails: 3, hosts: 2}
     end
   end
 
@@ -781,7 +794,7 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
         ExUnit.CaptureLog.with_log(fn -> CheckWorker.perform(%Oban.Job{}) end)
 
       assert result == :ok
-      assert log =~ "1 primary addresses on 1 hosts are blocked"
+      assert log =~ "1 hosts lapsed"
       assert domain("example.com").lapsed_at
     end
 

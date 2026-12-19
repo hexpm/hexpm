@@ -26,12 +26,10 @@ defmodule Hexpm.Accounts.EmailDomains.CheckWorker do
 
   defp check() do
     with {:ok, counts} <- EmailDomains.check_all() do
-      blocked = EmailDomains.blocked_primary_counts()
-
       Logger.info(
         "[email_domains] Checked #{counts.checked} hosts, #{counts.failed} lookups failed, " <>
           "#{counts.deferred} deferred to the next run; " <>
-          "#{blocked.emails} primary addresses on #{blocked.hosts} hosts are blocked"
+          "#{EmailDomains.coverage_counts().lapsed} hosts lapsed"
       )
 
       :ok

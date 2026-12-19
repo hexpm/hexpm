@@ -95,8 +95,7 @@ defmodule Hexpm.PromEx.Plugins.HexpmTest do
     assert Enum.map(polling.metrics, & &1.name) == [
              [:hexpm, :email_domains, :never_checked],
              [:hexpm, :email_domains, :overdue],
-             [:hexpm, :email_domains, :lapsed],
-             [:hexpm, :email_domains, :blocked_primary_emails]
+             [:hexpm, :email_domains, :lapsed]
            ]
   end
 
