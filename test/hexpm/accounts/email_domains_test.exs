@@ -371,6 +371,25 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert domain("mail.example.com").lapsed_at == now
     end
 
+    test "sends RDAP requests through Hexpm.RDAPFinch" do
+      insert_user("user@example.com")
+      test = self()
+
+      stub(Hexpm.HTTP.Mock, :get, fn
+        @bootstrap_url, _headers, opts ->
+          send(test, {:finch, :bootstrap, opts[:finch]})
+          {:ok, 200, [], bootstrap()}
+
+        @com <> "domain/example.com", _headers, opts ->
+          send(test, {:finch, :lookup, opts[:finch]})
+          {:ok, 200, [], registered()}
+      end)
+
+      assert {:ok, %{checked: 1}} = EmailDomains.check_all(~U[2026-12-15 12:00:00.000000Z])
+      assert_received {:finch, :bootstrap, Hexpm.RDAPFinch}
+      assert_received {:finch, :lookup, Hexpm.RDAPFinch}
+    end
+
     test "percent-encodes the domain in the lookup URL" do
       insert_user("user@ex?ample.com")
       stub_rdap(%{"ex%3Fample.com" => {200, registered(status: ["pending delete"])}})
