@@ -289,13 +289,6 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
             event_name: @email_domains_event,
             measurement: :lapsed,
             description: "Mail hosts whose domain was seen lapsed."
-          ),
-          last_value("hexpm.email_domains.blocked_primary_emails",
-            event_name: @email_domains_event,
-            measurement: :blocked_primary_emails,
-            description:
-              "Primary addresses of personal accounts that password resets skip because " <>
-                "their domain lapsed or was registered after they were verified."
           )
         ]
       ),

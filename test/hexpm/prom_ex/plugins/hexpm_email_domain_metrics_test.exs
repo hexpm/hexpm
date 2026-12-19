@@ -25,7 +25,7 @@ defmodule Hexpm.PromEx.Plugins.HexpmEmailDomainMetricsTest do
 
     assert :ok = Plugin.execute_email_domain_metrics()
 
-    assert_receive {^ref, %{never_checked: 1, overdue: 0, lapsed: 0, blocked_primary_emails: 0}}
+    assert_receive {^ref, %{never_checked: 1, overdue: 0, lapsed: 0}}
   end
 
   test "skips the reading when the database cannot be read", %{ref: ref} do

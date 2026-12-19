@@ -110,8 +110,8 @@ defmodule Hexpm.Accounts.EmailDomains do
 
   @doc """
   How well the checks keep up: hosts never checked, hosts checked before that
-  were already due a day ago and haven't been checked since, hosts seen lapsed,
-  and blocked primary addresses.
+  were already due a day ago and haven't been checked since, and hosts seen
+  lapsed. Each count reads only email_domains.
   """
   def coverage_counts(now \\ DateTime.utc_now()) do
     overdue =
@@ -124,27 +124,18 @@ defmodule Hexpm.Accounts.EmailDomains do
         Repo.aggregate(from(domain in EmailDomain, where: is_nil(domain.last_checked_at)), :count),
       overdue: Repo.aggregate(overdue, :count),
       lapsed:
-        Repo.aggregate(from(domain in EmailDomain, where: not is_nil(domain.lapsed_at)), :count),
-      blocked_primary_emails: blocked_primary_counts().emails
+        Repo.aggregate(from(domain in EmailDomain, where: not is_nil(domain.lapsed_at)), :count)
     }
   end
 
-  @doc """
-  How many primary addresses are blocked, and on how many hosts.
-  """
-  def blocked_primary_counts() do
-    Repo.one(
-      from(email in EmailDomain.blocked_emails(),
-        where: email.primary,
-        select: %{
-          emails: count(email.id),
-          hosts: count(EmailDomain.host(email.email), :distinct)
-        }
-      )
-    )
-  end
-
+  # The hosts of addresses verified since a day before the last run started,
+  # read through the index on verified_at: a sequential scan of emails fires
+  # PostgresAccountTableSequentialScan. The day covers a verification stamped
+  # before a run read the table and committed after it. The first run reads
+  # them all.
   defp insert_missing_hosts(now) do
+    since = Repo.one(from(domain in EmailDomain, select: max(domain.last_checked_at)))
+
     hosts =
       from(email in Email,
         join: user in assoc(email, :user),
@@ -156,6 +147,13 @@ defmodule Hexpm.Accounts.EmailDomains do
           updated_at: type(^now, :utc_datetime_usec)
         }
       )
+
+    hosts =
+      if since do
+        from(email in hosts, where: email.verified_at >= ^DateTime.add(since, -1, :day))
+      else
+        hosts
+      end
 
     Repo.insert_all(EmailDomain, hosts, on_conflict: :nothing, conflict_target: :host)
   end
