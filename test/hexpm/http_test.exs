@@ -48,15 +48,15 @@ defmodule Hexpm.HTTPTest do
     Lasso.expect(lasso, "GET", "/finch", fn conn -> Conn.resp(conn, 200, "finch") end)
     url = lasso_url(lasso, "/finch")
 
-    start_supervised!(
-      {Finch, name: __MODULE__.Finch, pools: %{default: [start_pool_metrics?: true]}}
-    )
+    for {name, opts} <- [{__MODULE__.Finch, []}, {__MODULE__.BoundedFinch, [max_body_bytes: 10]}] do
+      start_supervised!(
+        {Finch, name: name, pools: %{default: [start_pool_metrics?: true]}},
+        id: name
+      )
 
-    assert {:ok, 200, _headers, "finch"} = HTTP.get(url, [], finch: __MODULE__.Finch)
-    assert {:ok, [_pool]} = Finch.get_pool_status(__MODULE__.Finch, url)
-
-    assert {:ok, 200, _headers, "finch"} =
-             HTTP.get(url, [], finch: __MODULE__.Finch, max_body_bytes: 10)
+      assert {:ok, 200, _headers, "finch"} = HTTP.get(url, [], [finch: name] ++ opts)
+      assert {:ok, [_pool]} = Finch.get_pool_status(name, url)
+    end
   end
 
   test "get/3 can connect to a pinned address while preserving the hostname", %{lasso: lasso} do
