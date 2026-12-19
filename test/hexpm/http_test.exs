@@ -44,6 +44,21 @@ defmodule Hexpm.HTTPTest do
              HTTP.get(lasso_url(lasso, "/oversized"), [], max_body_bytes: 10)
   end
 
+  test "get/3 sends the request through the named Finch", %{lasso: lasso} do
+    Lasso.expect(lasso, "GET", "/finch", fn conn -> Conn.resp(conn, 200, "finch") end)
+    url = lasso_url(lasso, "/finch")
+
+    start_supervised!(
+      {Finch, name: __MODULE__.Finch, pools: %{default: [start_pool_metrics?: true]}}
+    )
+
+    assert {:ok, 200, _headers, "finch"} = HTTP.get(url, [], finch: __MODULE__.Finch)
+    assert {:ok, [_pool]} = Finch.get_pool_status(__MODULE__.Finch, url)
+
+    assert {:ok, 200, _headers, "finch"} =
+             HTTP.get(url, [], finch: __MODULE__.Finch, max_body_bytes: 10)
+  end
+
   test "get/3 can connect to a pinned address while preserving the hostname", %{lasso: lasso} do
     Lasso.expect_once(lasso, "GET", "/pinned", fn conn ->
       assert Conn.get_req_header(conn, "host") == ["localhost:#{lasso.port}"]

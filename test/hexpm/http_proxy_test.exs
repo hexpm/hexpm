@@ -74,6 +74,11 @@ defmodule Hexpm.HTTPProxyTest do
     end
 
     assert Hexpm.SentryClient.pool()[:conn_opts] == [proxy: proxy]
+
+    assert Hexpm.Application.rdap_finch_pools()[:default][:conn_opts] == [
+             transport_opts: [middlebox_comp_mode: false],
+             proxy: proxy
+           ]
   end
 
   test "without a proxy no pool has one" do
@@ -84,6 +89,10 @@ defmodule Hexpm.HTTPProxyTest do
     end
 
     refute Keyword.has_key?(Hexpm.SentryClient.pool(), :conn_opts)
+
+    assert Hexpm.Application.rdap_finch_pools()[:default][:conn_opts] == [
+             transport_opts: [middlebox_comp_mode: false]
+           ]
   end
 
   test "Req's own requests use Hexpm.Finch's pools with a proxy" do
