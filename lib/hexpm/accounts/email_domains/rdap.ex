@@ -132,6 +132,7 @@ defmodule Hexpm.Accounts.EmailDomains.RDAP do
 
   defp http_opts() do
     [
+      finch: Hexpm.RDAPFinch,
       decode_body: false,
       max_body_bytes: @max_body_bytes,
       receive_timeout: @timeout,

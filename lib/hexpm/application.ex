@@ -245,6 +245,7 @@ defmodule Hexpm.Application do
       {DBConnection.TelemetryListener, name: Hexpm.RepoBase.TelemetryListener},
       Hexpm.RepoBase,
       {Finch, name: Hexpm.Finch, pools: finch_pools()},
+      {Finch, name: Hexpm.RDAPFinch, pools: rdap_finch_pools()},
       Hexpm.TmpDir,
       {Task.Supervisor, name: Hexpm.Tasks},
       goth_spec(),
@@ -289,6 +290,26 @@ defmodule Hexpm.Application do
         |> Map.new(fn {key, opts} -> {key, Keyword.put(opts, :conn_opts, proxy: proxy)} end)
         |> Map.put(Application.fetch_env!(:hexpm, :billing_url), conn_max_idle_time: 5_000)
     end
+  end
+
+  # Some RDAP servers answer a TLS 1.3 ClientHello with a HelloRetryRequest
+  # but no dummy change_cipher_spec, which ssl rejects in middlebox
+  # compatibility mode. The option is passed to the transport, so it only
+  # suits pools that only make https requests.
+  @doc false
+  def rdap_finch_pools() do
+    conn_opts =
+      case Hexpm.HTTP.proxy() do
+        nil -> []
+        proxy -> [proxy: proxy]
+      end
+
+    %{
+      default: [
+        conn_max_idle_time: 5_000,
+        conn_opts: [transport_opts: [middlebox_comp_mode: false]] ++ conn_opts
+      ]
+    }
   end
 
   defp web_children do

@@ -108,6 +108,7 @@ defmodule Hexpm.HTTP do
     {connect_address, opts} = Keyword.pop(opts, :connect_address)
     {connect_hostname, opts} = Keyword.pop(opts, :connect_hostname)
     {connect_cacerts, opts} = Keyword.pop(opts, :connect_cacerts)
+    {finch, opts} = Keyword.pop(opts, :finch, Hexpm.Finch)
     {request_opts, build_opts} = Keyword.split(opts, @request_opts)
     params = encode_params(body, headers)
 
@@ -126,7 +127,7 @@ defmodule Hexpm.HTTP do
         )
       else
         request = Finch.build(method, url, headers, params, build_opts)
-        request(request, max_body_bytes, request_opts)
+        request(request, finch, max_body_bytes, request_opts)
       end
 
     response
@@ -316,11 +317,11 @@ defmodule Hexpm.HTTP do
   defp default_port(:http), do: 80
   defp default_port(:https), do: 443
 
-  defp request(request, nil, request_opts) do
-    finch(fn -> Finch.request(request, Hexpm.Finch, request_opts) end)
+  defp request(request, finch, nil, request_opts) do
+    finch(fn -> Finch.request(request, finch, request_opts) end)
   end
 
-  defp request(request, max_body_bytes, request_opts)
+  defp request(request, finch, max_body_bytes, request_opts)
        when is_integer(max_body_bytes) and max_body_bytes >= 0 do
     initial = %{status: nil, headers: [], body: [], body_bytes: 0, too_large?: false}
 
@@ -344,7 +345,7 @@ defmodule Hexpm.HTTP do
         {:cont, acc}
     end
 
-    case finch(fn -> Finch.stream_while(request, Hexpm.Finch, initial, stream, request_opts) end) do
+    case finch(fn -> Finch.stream_while(request, finch, initial, stream, request_opts) end) do
       {:ok, %{too_large?: true}} ->
         {:error, :response_too_large}
 
