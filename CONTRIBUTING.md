@@ -2,18 +2,24 @@
 
 ## Requirements
 
-- Elixir and Erlang/OTP: the versions CI uses are set in [`.github/workflows/main.yml`](.github/workflows/main.yml).
-- The `psql` client, which `mix setup` runs to load the database schema.
-- PostgreSQL with the `citext`, `fuzzystrmatch`, `pg_trgm`, `pgcrypto` and `uuid-ossp` extensions. They ship in the `postgresql-contrib` package on most systems (the name varies by operating system) and in the official Docker image. Loading the schema fails without them.
+[Nix](https://nixos.org/download/) with flakes enabled supplies all tools: Erlang/OTP, Elixir and PostgreSQL. [`flake.nix`](flake.nix) sets the versions, and CI and the production image use the same ones.
+
+[direnv](https://direnv.net/) loads the development shell when you enter the directory. Without direnv, run `nix develop --no-pure-eval` in each terminal.
 
 Assets are built with esbuild and Tailwind, which `mix setup` downloads. Node.js isn't needed.
 
 ## Setup
 
-Start PostgreSQL. [`docker-compose.yaml`](docker-compose.yaml) runs one with the user and password Hexpm expects:
+Allow direnv to load the shell:
 
 ```shell
-docker compose up -d db
+direnv allow
+```
+
+Start PostgreSQL in a second terminal. [`devenv.nix`](devenv.nix) configures it with the user, password and databases Hexpm expects:
+
+```shell
+devenv up
 ```
 
 Then install dependencies, create and seed the database and install the asset tools:
@@ -47,6 +53,14 @@ These environment variables change the development setup:
 | `HEXPM_GITHUB_CLIENT_ID`, `HEXPM_GITHUB_CLIENT_SECRET` | unset | GitHub OAuth app for signing in with GitHub. |
 
 [`.envrc`](.envrc) loads `.local/envrc` if it exists, for settings you don't want to commit.
+
+## Production image
+
+[`nix/release.nix`](nix/release.nix) builds the mix release and [`nix/container.nix`](nix/container.nix) builds the image. Both need a Linux builder with `sandbox = relaxed`, because the release build fetches dependencies from the network:
+
+```shell
+nix build .#packages.aarch64-linux.container
+```
 
 ## Tests
 

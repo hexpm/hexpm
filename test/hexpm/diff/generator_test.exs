@@ -574,7 +574,9 @@ defmodule Hexpm.Diff.GeneratorTest do
         "--no-color"
       ] ++ if(ignore_whitespace, do: ["-w"], else: []) ++ [from_path, to_path]
 
-    case System.cmd("git", args, stderr_to_stdout: true) do
+    # Without GIT_DIR, git finds the repository of this checkout and uses its
+    # object count to set the length of the abbreviated hashes.
+    case System.cmd("git", args, stderr_to_stdout: true, env: [{"GIT_DIR", "/nonexistent"}]) do
       {"", 0} -> nil
       {output, 1} -> output
     end
