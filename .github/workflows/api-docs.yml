@@ -8,6 +8,8 @@ on:
       - mix.exs
       - mix.lock
       - .github/workflows/api-docs.yml
+      - .github/actions/setup/action.yml
+      - flake.lock
   workflow_dispatch:
 
 permissions:
@@ -25,34 +27,18 @@ jobs:
     name: Build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      otp: 29.1
-      elixir: 1.20.5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install OTP and Elixir
-        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+      # The Format job in CI saves the dev cache on main.
+      - uses: $/.github/actions/setup
         with:
-          otp-version: ${{ env.otp }}
-          elixir-version: ${{ env.elixir }}
-
-      # The Format job in CI saves this cache on main.
-      - name: Restore dependencies
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build
-          key: ${{ runner.os }}-dev-elixir-${{ env.elixir }}-otp-${{ env.otp }}-${{ hashFiles('mix.lock', 'config/config.exs', 'config/dev.exs') }}
-          restore-keys: ${{ runner.os }}-dev-elixir-${{ env.elixir }}-otp-${{ env.otp }}-
-
-      - name: Install dependencies
-        run: mix deps.get
+          mix-env: dev
 
       - name: Generate OpenAPI spec
+        shell: nix develop .#ci -c bash -e {0}
         run: mix openapi --quiet
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
