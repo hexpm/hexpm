@@ -189,6 +189,7 @@ defmodule Hexpm.Hexdocs.Workers.BackfillLinks do
   rescue
     Hexpm.Hexdocs.StaleArchiveError -> {:snooze, 15}
     Hexpm.Hexdocs.LockedError -> {:snooze, 30}
+    error in Hexpm.Hexdocs.Tar.UnpackError -> {:cancel, Exception.message(error)}
   end
 
   def enqueue_on_demand(id) do
