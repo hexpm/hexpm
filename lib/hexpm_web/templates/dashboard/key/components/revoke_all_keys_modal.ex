@@ -13,8 +13,7 @@ defmodule HexpmWeb.Dashboard.Key.Components.RevokeAllKeysModal do
     <.modal id="revoke-all-keys-modal" title="Revoke All Keys">
       <p class="text-sm text-grey-600 dark:text-grey-300 mb-4">
         Are you sure you want to revoke all keys?
-        <strong class="font-semibold">{key_count(length(@keys))}</strong>
-        will be revoked.
+        <strong class="font-semibold">{key_count(length(@keys))}</strong> will be revoked.
       </p>
 
       <p class="text-sm text-grey-600 dark:text-grey-300">

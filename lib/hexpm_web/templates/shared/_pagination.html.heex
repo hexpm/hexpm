@@ -9,8 +9,7 @@ range_end = range_start + shown_items - 1 %>
     <%= if paginate[:page_links] == [1] do %>
       <span class="font-medium text-grey-900 dark:text-white">{@total_count}</span>
       {if shown_items == 1, do: @unit, else: @units} of
-      <span class="font-medium text-grey-900 dark:text-white">{@total_count}</span>
-      total
+      <span class="font-medium text-grey-900 dark:text-white">{@total_count}</span> total
     <% else %>
       Showing
       <span class="font-medium text-grey-900 dark:text-white">
