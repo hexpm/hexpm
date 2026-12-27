@@ -158,10 +158,18 @@ defmodule Hexpm.Accounts.EmailDomains do
     Repo.insert_all(EmailDomain, hosts, on_conflict: :nothing, conflict_target: :host)
   end
 
+  # The domains due daily come first, never checked ones among them, since those
+  # past a server's per-run limit wait a day.
   defp due(now) do
+    expiring = DateTime.add(now, @expiry_window, :second)
+
     Repo.all(
       from(domain in due_query(now),
-        order_by: [asc_nulls_first: domain.last_checked_at, asc: domain.id]
+        order_by: [
+          desc: is_nil(domain.expires_at) or domain.expires_at < ^expiring,
+          asc_nulls_first: domain.last_checked_at,
+          asc: domain.id
+        ]
       )
     )
   end
@@ -179,9 +187,9 @@ defmodule Hexpm.Accounts.EmailDomains do
     )
   end
 
-  # One lookup per registrable domain, in the order they fell due, grouped by
-  # where the lookup goes. RDAP lookups are grouped by host, since a registry
-  # serves several TLDs from different paths on one host.
+  # One lookup per registrable domain, in the order `due/1` returns them,
+  # grouped by where the lookup goes. RDAP lookups are grouped by host, since a
+  # registry serves several TLDs from different paths on one host.
   defp plan(domains, servers) do
     rows = Enum.group_by(domains, &registrable_domain(&1.host))
 

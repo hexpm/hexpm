@@ -337,6 +337,35 @@ defmodule Hexpm.Accounts.EmailDomainsTest do
       assert domain("aaa.com").last_checked_at == ~U[2026-12-01 00:00:00.000000Z]
     end
 
+    test "checks the domains due daily before the weekly ones when a server has more than the per-run limit" do
+      app_env(:hexpm, :email_domain_rdap_lookups_per_run, 2)
+      now = ~U[2026-12-15 12:00:00.000000Z]
+      week_ago = DateTime.add(now, -7, :day)
+      yesterday = DateTime.add(now, -1, :day)
+      next_year = DateTime.add(now, 365, :day)
+      tomorrow = DateTime.add(now, 1, :day)
+
+      insert(:email_domain, host: "weekly.com", last_checked_at: week_ago, expires_at: next_year)
+
+      insert(:email_domain,
+        host: "expiring.com",
+        last_checked_at: yesterday,
+        expires_at: tomorrow
+      )
+
+      insert(:email_domain, host: "unknown.com", last_checked_at: yesterday)
+
+      stub_rdap(
+        Map.new(["weekly.com", "expiring.com", "unknown.com"], &{&1, {200, registered()}})
+      )
+
+      assert {:ok, %{checked: 2, deferred: 1}} = EmailDomains.check_all(now)
+
+      assert domain("expiring.com").last_checked_at == now
+      assert domain("unknown.com").last_checked_at == now
+      assert domain("weekly.com").last_checked_at == week_ago
+    end
+
     test "leaves a server's lookups beyond the per-run limit for the next run" do
       for n <- 1..3, do: insert_user("user@example#{n}.com")
       app_env(:hexpm, :email_domain_rdap_lookups_per_run, 2)
