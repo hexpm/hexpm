@@ -20,9 +20,10 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      otp: 29.1
-      elixir: 1.20.5
+    # flake.nix sets the Erlang and Elixir versions.
+    defaults:
+      run:
+        shell: nix develop .#ci -c bash -e {0}
 
     services:
       postgres:
@@ -40,39 +41,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install OTP and Elixir
-        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+      - uses: $/.github/actions/setup
         with:
-          otp-version: ${{ env.otp }}
-          elixir-version: ${{ env.elixir }}
-
-      - name: Restore dependencies
-        id: deps-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build
-          key: ${{ runner.os }}-dev-elixir-${{ env.elixir }}-otp-${{ env.otp }}-${{ hashFiles('mix.lock', 'config/config.exs', 'config/dev.exs') }}
-          restore-keys: ${{ runner.os }}-dev-elixir-${{ env.elixir }}-otp-${{ env.otp }}-
-
-      - name: Install dependencies
-        run: mix deps.get
-
-      - name: Check compilation warnings
-        run: mix compile --warnings-as-errors
-
-      # Only main writes the cache, which builds on every branch read. A
-      # branch's entries would only be read by that branch, and count toward
-      # the repository's 10 GB cache limit along with main's.
-      - name: Save dependencies
-        if: ${{ github.ref == 'refs/heads/main' && steps.deps-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build
-          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
+          mix-env: dev
+          compile-args: --warnings-as-errors
 
       - name: Check formatting
         run: mix format --check-formatted
@@ -86,9 +58,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      otp: 29.1
-      elixir: 1.20.5
       MIX_ENV: test
+    # flake.nix sets the Erlang and Elixir versions.
+    defaults:
+      run:
+        shell: nix develop .#ci -c bash -e {0}
 
     services:
       postgres:
@@ -106,36 +80,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install OTP and Elixir
-        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+      - uses: $/.github/actions/setup
         with:
-          otp-version: ${{ env.otp }}
-          elixir-version: ${{ env.elixir }}
-
-      - name: Restore dependencies
-        id: deps-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build
-          key: ${{ runner.os }}-test-elixir-${{ env.elixir }}-otp-${{ env.otp }}-${{ hashFiles('mix.lock', 'config/config.exs', 'config/test.exs') }}
-          restore-keys: ${{ runner.os }}-test-elixir-${{ env.elixir }}-otp-${{ env.otp }}-
-
-      - name: Install dependencies
-        run: mix deps.get
-
-      - name: Compile
-        run: mix compile
-
-      - name: Save dependencies
-        if: ${{ github.ref == 'refs/heads/main' && steps.deps-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build
-          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
+          mix-env: test
 
       - name: Run tests
         run: mix test
@@ -145,6 +92,10 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # flake.nix sets the Erlang and Elixir versions.
+    defaults:
+      run:
+        shell: nix develop .#ci -c bash -e {0}
 
     services:
       postgres:
@@ -160,39 +111,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - hex-version: main
-            otp: 29.1
-            elixir: 1.20.5
-          - hex-version: v2.8
-            otp: 29.1
-            elixir: 1.20.5
-          - hex-version: v2.7
-            otp: 29.1
-            elixir: 1.20.5
-          - hex-version: v2.6
-            otp: 29.1
-            elixir: 1.20.5
-          - hex-version: v2.5
-            otp: 29.1
-            elixir: 1.20.5
-          - hex-version: v2.4
-            otp: 29.1
-            elixir: 1.20.5
+        hex-version: [main, v2.8, v2.7, v2.6, v2.5, v2.4]
 
     env:
       HEXPM_PATH: ..
+      HEX_VERSION: ${{ matrix.hex-version }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install OTP and Elixir
-        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
-        with:
-          otp-version: ${{ matrix.otp }}
-          elixir-version: ${{ matrix.elixir }}
+      - uses: $/.github/actions/setup
+        id: setup
 
       # Hex's test suite fetches hexpm's dependencies and compiles hexpm with
       # MIX_ENV=hex itself.
@@ -203,12 +134,11 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-hex-elixir-${{ matrix.elixir }}-otp-${{ matrix.otp }}-${{ hashFiles('mix.lock', 'config/config.exs', 'config/hex.exs') }}
-          restore-keys: ${{ runner.os }}-hex-elixir-${{ matrix.elixir }}-otp-${{ matrix.otp }}-
+          key: mix-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.toolchain-version }}-hex-${{ hashFiles('mix.lock', 'config/config.exs', 'config/hex.exs') }}
+          restore-keys: mix-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.toolchain-version }}-hex-
 
       - name: Clone hex
-        run: |
-          git clone https://github.com/hexpm/hex hex -b ${{ matrix.hex-version }} --depth 1
+        run: git clone https://github.com/hexpm/hex hex -b "$HEX_VERSION" --depth 1
 
       - name: Restore hex dependencies
         id: hex-cache
@@ -217,7 +147,7 @@ jobs:
           path: |
             hex/deps
             hex/_build
-          key: ${{ runner.os }}-elixir-${{ matrix.elixir }}-otp-${{ matrix.otp }}-hex-${{ matrix.hex-version }}-${{ hashFiles('hex/mix.lock') }}
+          key: hex-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup.outputs.toolchain-version }}-${{ matrix.hex-version }}-${{ hashFiles('hex/mix.lock') }}
 
       - name: Install dependencies
         run: |
@@ -257,23 +187,55 @@ jobs:
     # as the branch's push, so only pull requests from forks build here.
     if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
-      contents: "read"
-      id-token: "write"
+      contents: read
+      # Google auth and the Sigstore attestations use GitHub OIDC.
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     env:
-      IMAGE_NAME: "hexpm"
+      IMAGE: gcr.io/hexpm-prod/hexpm
       PROJECT_ID: "hexpm-prod"
       SERVICE_ACCOUNT: ${{ secrets.GCLOUD_SERVICE_ACCOUNT }}
       WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCLOUD_WORKFLOW_IDENTITY_POOL_PROVIDER }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-    # No checkout: without a context, build-push-action builds from the
-    # commit's Git URL, so BuildKit fetches the source itself.
+      # nix/container.nix reads this with --impure and sets it in the image.
+      GIT_AUTHOR: ${{ github.event.head_commit.author.name }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Set short git commit SHA
-        run: echo "COMMIT_SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        run: echo "COMMIT_SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          # The release build stages use the network (see nix/release.nix).
+          extra_nix_config: sandbox = relaxed
+
+      # The toolchain and the dependency stages of nix/release.nix stay in
+      # the store until their inputs change. Only main writes the cache,
+      # which builds on every branch read.
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
+        with:
+          primary-key: nix-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix', 'nix/*.nix', 'mix.exs', 'mix.lock', 'config/config.exs', 'config/prod.exs') }}
+          restore-prefixes-first-match: nix-release-${{ runner.os }}-${{ runner.arch }}-
+          save: ${{ github.ref == 'refs/heads/main' }}
+          gc-max-store-size-linux: 4G
+          purge: true
+          purge-prefixes: nix-release-${{ runner.os }}-${{ runner.arch }}-
+          purge-created: 0
+          purge-primary-key: never
+
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: devenv
+
+      - name: Build image
+        run: nix build --impure .#container --no-link -L
+
       - name: Google auth
         id: auth
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 #v3.0.0
@@ -283,36 +245,84 @@ jobs:
           project_id: ${{ env.PROJECT_ID }}
           service_account: ${{ env.SERVICE_ACCOUNT }}
           workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
-      - name: Docker Auth
-        id: docker-auth
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+
+      # skopeo pushes the image from the Nix store. The build above made it,
+      # so this step only copies.
+      - name: Push image
+        id: push
         if: ${{ github.event_name != 'pull_request' && env.SERVICE_ACCOUNT != '' }}
+        env:
+          REGISTRY_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          # skopeo rejects the v1 /etc/containers/registries.conf of the
+          # runner. An empty file is a valid v2 config.
+          : > "${RUNNER_TEMP}/registries.conf"
+          export CONTAINERS_REGISTRIES_CONF="${RUNNER_TEMP}/registries.conf"
+
+          nix run --impure .#copy-to -- \
+            "docker://${IMAGE}:${COMMIT_SHORT_SHA}" \
+            --digestfile "${RUNNER_TEMP}/digest" \
+            --dest-creds="oauth2accesstoken:${REGISTRY_TOKEN}"
+
+          echo "digest=$(cat "${RUNNER_TEMP}/digest")" >> "$GITHUB_OUTPUT"
+
+      # One CycloneDX SBOM for the Hex dependencies (mix_sbom, see
+      # nix/release.nix) and the Nix closure of the image (sbomnix).
+      - name: Generate SBOM
+        if: ${{ steps.push.outputs.digest != '' }}
+        run: |
+          nix build .#sbom-deps --out-link sbom-deps
+          image="$(nix build --impure .#container --no-link --print-out-paths)"
+          nix run --inputs-from . sbomnix#sbomnix -- "$image" \
+            --cdx nix.cdx.json --csv /dev/null --spdx /dev/null
+          nix run --inputs-from . nixpkgs#cyclonedx-cli -- merge \
+            --input-files sbom-deps/mix.cdx.json nix.cdx.json \
+            --output-file hexpm.cdx.json \
+            --name hexpm --version "${COMMIT_SHORT_SHA}"
+
+      # The attest actions read the registry credentials from the docker
+      # config. The skopeo push has its own.
+      - name: Docker Auth
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: ${{ steps.push.outputs.digest != '' }}
         with:
           registry: gcr.io
           username: "oauth2accesstoken"
           password: "${{ steps.auth.outputs.access_token }}"
-      - name: Build and push
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+
+      # Verify with `gh attestation verify oci://gcr.io/hexpm-prod/hexpm:<tag> -R hexpm/hexpm`.
+      - name: Attest SBOM
+        if: ${{ steps.push.outputs.digest != '' }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          platforms: linux/arm64
-          tags: gcr.io/${{ env.PROJECT_ID }}/${{ env.IMAGE_NAME }}:${{ env.COMMIT_SHORT_SHA }}
-          build-args: |
-            GIT_SHA=${{ env.COMMIT_SHORT_SHA }}
-            GIT_AUTHOR=${{ github.event.head_commit.author.name }}
-          push: ${{ github.event_name != 'pull_request' && env.SERVICE_ACCOUNT != '' }}
-          # Only main writes the cache, which builds on every branch read. A
-          # branch's entries would only be read by that branch, and count
-          # toward the repository's 10 GB cache limit along with main's.
-          cache-from: type=gha
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          predicate-type: https://cyclonedx.org/bom
+          predicate-path: hexpm.cdx.json
+          push-to-registry: true
+
+      - name: Attest build provenance
+        if: ${{ steps.push.outputs.digest != '' }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.push.outputs.digest != '' }}
+        with:
+          name: sbom
+          path: hexpm.cdx.json
+          if-no-files-found: error
+
       # The release version is the image tag; the app sends the same value
       # from the baked GIT_SHA, and the hexpm-ops deploy registers when it
       # reaches an environment. The refs association needs the repository
       # linked to the Sentry GitHub integration; fall back to a bare release
       # so a missing link degrades commit tracking, not CI.
       - name: Create Sentry release
-        if: ${{ github.event_name != 'pull_request' && env.SERVICE_ACCOUNT != '' && env.SENTRY_AUTH_TOKEN != '' }}
+        if: ${{ steps.push.outputs.digest != '' && env.SENTRY_AUTH_TOKEN != '' }}
         run: |
           api="https://sentry.io/api/0/organizations/hexpm/releases/"
           refs_payload=$(printf '{"version": "%s", "projects": ["hexpm"], "refs": [{"repository": "hexpm/hexpm", "commit": "%s"}]}' "$COMMIT_SHORT_SHA" "$GITHUB_SHA")

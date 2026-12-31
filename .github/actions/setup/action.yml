@@ -1,0 +1,91 @@
+name: Setup
+description: >-
+  Install Nix and restore the Nix store of the flake CI shell. With mix-env
+  set, also restore the Mix cache, fetch the dependencies and compile. Run
+  this right after checkout. Steps run in the CI shell with
+  `shell: nix develop .#ci -c bash -e {0}`.
+
+inputs:
+  mix-env:
+    description: >-
+      MIX_ENV to fetch and compile under. Empty skips the Mix cache, the
+      dependencies and the compilation.
+    required: false
+    default: ""
+  compile-args:
+    description: Arguments for `mix compile`.
+    required: false
+    default: ""
+
+outputs:
+  toolchain-version:
+    description: >-
+      Elixir, OTP and ERTS version of the CI shell, for the keys of caches
+      that hold compiled files.
+    value: ${{ steps.toolchain.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+    # Only main writes the cache, which builds on every branch read. A
+    # branch's entries would only be read by that branch, and count toward
+    # the repository's 10 GB cache limit along with main's.
+    - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
+      with:
+        primary-key: nix-ci-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'flake.nix') }}
+        restore-prefixes-first-match: nix-ci-shell-${{ runner.os }}-${{ runner.arch }}-
+        save: ${{ github.ref == 'refs/heads/main' }}
+        gc-max-store-size-linux: 2G
+        purge: true
+        purge-prefixes: nix-ci-shell-${{ runner.os }}-${{ runner.arch }}-
+        purge-created: 0
+        purge-primary-key: never
+
+    - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+      with:
+        name: devenv
+
+    # Compiled files only work with the toolchain that compiled them.
+    - name: Resolve toolchain version
+      id: toolchain
+      shell: nix develop .#ci -c bash -e {0}
+      run: |
+        elixir -e 'IO.puts("version=#{System.version()}-otp#{System.otp_release()}-erts#{:erlang.system_info(:version)}")' \
+          >> "$GITHUB_OUTPUT"
+
+    - name: Restore dependencies
+      if: inputs.mix-env != ''
+      id: deps-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          deps
+          _build
+        key: mix-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.version }}-${{ inputs.mix-env }}-${{ hashFiles('mix.lock', 'config/config.exs', format('config/{0}.exs', inputs.mix-env)) }}
+        restore-keys: mix-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.version }}-${{ inputs.mix-env }}-
+
+    - name: Install dependencies
+      if: inputs.mix-env != ''
+      shell: nix develop .#ci -c bash -e {0}
+      env:
+        MIX_ENV: ${{ inputs.mix-env }}
+      run: mix deps.get
+
+    - name: Compile
+      if: inputs.mix-env != ''
+      shell: nix develop .#ci -c bash -e {0}
+      env:
+        MIX_ENV: ${{ inputs.mix-env }}
+        COMPILE_ARGS: ${{ inputs.compile-args }}
+      run: mix compile $COMPILE_ARGS
+
+    - name: Save dependencies
+      if: ${{ inputs.mix-env != '' && github.ref == 'refs/heads/main' && steps.deps-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          deps
+          _build
+        key: ${{ steps.deps-cache.outputs.cache-primary-key }}

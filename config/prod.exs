@@ -11,6 +11,10 @@ config :hexpm,
   pwned_impl: Hexpm.Pwned.HaveIBeenPwned,
   tmp_dir: "tmp"
 
+# disksup keeps a shell open for the life of the node, and nothing reads its
+# data. The image has no shell at the path the Nix build of OTP starts.
+config :os_mon, start_disksup: false
+
 config :hexpm, HexpmWeb.Endpoint,
   url: [scheme: "https", port: 443],
   # Phoenix runs Plug.SSL before the endpoint's plugs and sockets. The load
