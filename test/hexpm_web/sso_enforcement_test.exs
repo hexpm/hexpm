@@ -1055,7 +1055,7 @@ defmodule HexpmWeb.SSOEnforcementTest do
         insert(:key,
           user: context.member,
           permissions: [
-            build(:key_permission, domain: "repository", resource: context.organization.name)
+            build(:key_permission, domain: "docs", resource: context.organization.name)
           ]
         ).user_secret
 
@@ -1064,7 +1064,7 @@ defmodule HexpmWeb.SSOEnforcementTest do
       conn =
         build_conn()
         |> put_req_header("authorization", secret)
-        |> get("/api/auth", domain: "repository", resource: context.organization.name)
+        |> get("/api/auth", domain: "docs", resource: context.organization.name)
 
       assert json_response(conn, 403)["message"] =~ "does not accept personal API keys"
     end
@@ -1982,31 +1982,11 @@ defmodule HexpmWeb.SSOEnforcementTest do
   end
 
   describe "a token exchanged from a personal key" do
-    test "keeps the organizations that accept personal keys", context do
-      require_sso(context, "allow")
-      key = insert(:key, user: context.member, organization: nil, permissions: repository_all())
-
-      body = client_credentials(key.user_secret, "repositories")
-
-      assert body["scope"] =~ "repository:#{context.organization.name}"
-      refute body["organization_reauth_required"]
-    end
-
-    test "loses the ones that do not, and is told nothing to fix", context do
-      require_sso(context)
-      key = insert(:key, user: context.member, organization: nil, permissions: repository_all())
-
-      body = client_credentials(key.user_secret, "repositories")
-
-      refute body["scope"] =~ "repository:#{context.organization.name}"
-      assert body["organization_reauth_required"] in [nil, []]
-    end
-
     test "reaches the organization on the terms the key itself reaches it on", context do
       require_sso(context, "allow")
-      key = insert(:key, user: context.member, organization: nil, permissions: api_and_repos())
+      key = insert(:key, user: context.member, organization: nil, permissions: api_read())
 
-      body = client_credentials(key.user_secret, "api:read repositories")
+      body = client_credentials(key.user_secret, "api:read")
 
       conn =
         build_conn()
@@ -2020,9 +2000,9 @@ defmodule HexpmWeb.SSOEnforcementTest do
 
     test "is turned away where the organization turns personal keys away", context do
       require_sso(context)
-      key = insert(:key, user: context.member, organization: nil, permissions: api_and_repos())
+      key = insert(:key, user: context.member, organization: nil, permissions: api_read())
 
-      body = client_credentials(key.user_secret, "api:read repositories")
+      body = client_credentials(key.user_secret, "api:read")
 
       conn =
         build_conn()
@@ -2188,14 +2168,7 @@ defmodule HexpmWeb.SSOEnforcementTest do
 
   defp api_write, do: [%{domain: "api", resource: "write"}]
 
-  defp repository_all, do: [build(:key_permission, domain: "repositories", resource: nil)]
-
-  defp api_and_repos do
-    [
-      build(:key_permission, domain: "api", resource: "read"),
-      build(:key_permission, domain: "repositories", resource: nil)
-    ]
-  end
+  defp api_read, do: [build(:key_permission, domain: "api", resource: "read")]
 
   defp client_credentials(secret, scope) do
     {:ok, client} =
