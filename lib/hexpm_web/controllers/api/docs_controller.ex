@@ -189,8 +189,8 @@ defmodule HexpmWeb.API.DocsController do
       size > @tarball_max_size ->
         validation_failed(conn, %{tar: "too big"})
 
-      gzip_too_large?(body_path) ->
-        validation_failed(conn, %{tar: "too big (uncompressed)"})
+      error = check_gzip(body_path) ->
+        validation_failed(conn, %{tar: error})
 
       error = check_tarball(body_path) ->
         validation_failed(conn, %{tar: error})
@@ -325,19 +325,21 @@ defmodule HexpmWeb.API.DocsController do
     end
   end
 
-  defp gzip_too_large?(path) do
+  defp check_gzip(path) do
     z = :zlib.open()
 
     try do
       :zlib.inflateInit(z, 16 + 15)
       data = File.read!(path)
-      gzip_too_large_loop?(z, data, 0)
+      if gzip_too_large?(z, data, 0), do: "too big (uncompressed)"
+    rescue
+      ErlangError -> Hexpm.TarballLimits.format_error({:invalid, :bad_gzip})
     after
       :zlib.close(z)
     end
   end
 
-  defp gzip_too_large_loop?(z, data, size) do
+  defp gzip_too_large?(z, data, size) do
     case :zlib.safeInflate(z, data) do
       {:continue, output} ->
         new_size = size + IO.iodata_length(output)
@@ -345,7 +347,7 @@ defmodule HexpmWeb.API.DocsController do
         if new_size > @tarball_max_uncompressed_size do
           true
         else
-          gzip_too_large_loop?(z, [], new_size)
+          gzip_too_large?(z, [], new_size)
         end
 
       {:finished, output} ->
