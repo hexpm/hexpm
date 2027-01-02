@@ -114,6 +114,33 @@ defmodule HexpmWeb.API.DocsControllerTest do
       assert json_response(conn, 422)["errors"] == %{"tar" => "too big (uncompressed)"}
     end
 
+    test "rejects a body that isn't valid gzip", %{user: user} do
+      package = insert(:package, package_owners: [build(:package_owner, user: user)])
+      insert(:release, package: package, version: "0.0.1")
+
+      tar = [
+        Hexpm.TarballHelpers.tar_entry("index.html", ?0, "docs"),
+        Hexpm.TarballHelpers.tar_end()
+      ]
+
+      gzip = :zlib.gzip(tar)
+      wrong_checksum = binary_part(gzip, 0, byte_size(gzip) - 8) <> <<0::64>>
+
+      for body <- [IO.iodata_to_binary(tar), wrong_checksum] do
+        conn =
+          build_conn()
+          |> put_req_header("content-type", "application/octet-stream")
+          |> put_req_header("authorization", key_for(user))
+          |> post("/api/packages/#{package.name}/releases/0.0.1/docs", body)
+
+        assert json_response(conn, 422)["errors"] == %{
+                 "tar" => "invalid tarball: bad gzip compression"
+               }
+      end
+
+      refute Hexpm.Repo.get_by!(assoc(package, :releases), version: "0.0.1").has_docs
+    end
+
     test "validates the number of files", %{user: user} do
       package = insert(:package, package_owners: [build(:package_owner, user: user)])
       insert(:release, package: package, version: "0.0.1")
