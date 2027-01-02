@@ -35,6 +35,7 @@ defmodule HexpmWeb.Endpoint do
     websocket: [
       compress: true,
       log: false,
+      serializer: [{HexpmWeb.SocketSerializer, "~> 2.0.0"}],
       connect_info: [:peer_data, :x_headers, session: @session_options]
     ]
   )

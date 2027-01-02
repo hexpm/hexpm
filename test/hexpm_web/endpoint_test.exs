@@ -49,6 +49,40 @@ defmodule HexpmWeb.EndpointTest do
     assert "secure" in String.split(cookie, "; ")
   end
 
+  describe "LiveView socket messages" do
+    setup do
+      conn = websocket_upgrade(forwarded("https"))
+      assert [{:websocket, {handler, state, _opts}}] = Plug.Test.sent_upgrades(conn)
+      {:ok, state} = handler.init(state)
+      %{handler: handler, state: state}
+    end
+
+    test "are decoded", %{handler: handler, state: state} do
+      message = ~s([null,"1","phoenix","heartbeat",{}])
+
+      assert {:reply, :ok, {:text, reply}, _state} =
+               handler.handle_in({message, opcode: :text}, state)
+
+      assert [nil, "1", "phoenix", "phx_reply", %{"status" => "ok"}] =
+               JSON.decode!(IO.iodata_to_binary(reply))
+    end
+
+    for {name, message, opcode} <- [
+          {"JSON of another shape", "{}", :text},
+          {"invalid JSON", "{", :text},
+          {"invalid binary", "", :binary}
+        ] do
+      test "raise a 400 exception for #{name}", %{handler: handler, state: state} do
+        exception =
+          assert_raise Plug.BadRequestError, fn ->
+            handler.handle_in({unquote(message), opcode: unquote(opcode)}, state)
+          end
+
+        assert Plug.Exception.status(exception) == 400
+      end
+    end
+  end
+
   describe "plain HTTP forwarded by the load balancer" do
     test "redirects static files before Plug.Static serves them" do
       for path <- ["/robots.txt", "/favicon.ico", "/images/dashbit.png"] do

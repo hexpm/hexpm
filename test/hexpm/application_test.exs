@@ -3,27 +3,41 @@ defmodule Hexpm.ApplicationTest do
 
   alias Hexpm.Application
 
+  describe "sentry_log_filter/2" do
+    setup do
+      {:ok, %{filters: filters}} = :logger.get_handler_config(:sentry_handler)
+      {filter, extra} = Keyword.fetch!(filters, :crash_reason)
+
+      %{
+        filter: fn domain, reason ->
+          filter.(%{meta: %{domain: domain, crash_reason: reason}}, extra)
+        end
+      }
+    end
+
+    test "counts and drops exits from connection errors", %{filter: filter} do
+      ref = :telemetry_test.attach_event_handlers(self(), [[:hexpm, :sentry, :filtered]])
+      error = DBConnection.ConnectionError.exception("tcp recv: closed")
+
+      assert filter.([:otp, :elixir], {{error, []}, []}) == :stop
+      assert_received {[:hexpm, :sentry, :filtered], ^ref, %{}, %{class: :db_connection_exit}}
+    end
+
+    test "keeps other crashes", %{filter: filter} do
+      assert filter.([:otp, :elixir], {{:badmatch, :error}, []}) == :ignore
+      assert filter.([:otp, :elixir], {%RuntimeError{message: "oops"}, []}) == :ignore
+    end
+
+    test "leaves connection errors in a request to the plug capture", %{filter: filter} do
+      ref = :telemetry_test.attach_event_handlers(self(), [[:hexpm, :sentry, :filtered]])
+      error = DBConnection.ConnectionError.exception("tcp recv: closed")
+
+      assert filter.([:elixir, :bandit], {{error, []}, []}) == :ignore
+      refute_received {[:hexpm, :sentry, :filtered], ^ref, _, _}
+    end
+  end
+
   describe "sentry_before_send/1" do
-    test "drops websocket frame deserialization crash reports" do
-      event =
-        Sentry.Event.create_event(
-          message: "GenServer #PID<0.123.0> terminating",
-          extra: %{crash_reason: ~s({:deserializing, "Received unsupported RSV flags 2"})}
-        )
-
-      assert Hexpm.Application.sentry_before_send(event) == nil
-    end
-
-    test "keeps other crash reports" do
-      event =
-        Sentry.Event.create_event(
-          message: "GenServer #PID<0.123.0> terminating",
-          extra: %{crash_reason: "{:badmatch, :error}"}
-        )
-
-      assert Hexpm.Application.sentry_before_send(event) == event
-    end
-
     test "drops the arguments of the frame that raised" do
       stacktrace = [
         {HexpmWeb.PackageReportLive, :handle_event,
@@ -98,21 +112,6 @@ defmodule Hexpm.ApplicationTest do
              ) == nil
 
       assert_received {[:hexpm, :sentry, :filtered], ^ref, %{}, %{class: :db_disconnect}}
-    end
-
-    test "counts and drops crash reports wrapping connection errors" do
-      ref = :telemetry_test.attach_event_handlers(self(), [[:hexpm, :sentry, :filtered]])
-
-      event =
-        Sentry.Event.create_event(
-          message: "Uncaught exit",
-          extra: %{
-            crash_reason: "{%DBConnection.ConnectionError{message: \"tcp recv: closed\"}, []}"
-          }
-        )
-
-      assert Hexpm.Application.sentry_before_send(event) == nil
-      assert_received {[:hexpm, :sentry, :filtered], ^ref, %{}, %{class: :db_connection_exit}}
     end
 
     test "counts and drops saturation-level postgres errors, keeps the rest" do

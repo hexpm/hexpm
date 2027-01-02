@@ -4,7 +4,10 @@ defmodule Hexpm.Application do
   @environment Mix.env()
 
   def start(_type, _args) do
-    :logger.add_handler(:sentry_handler, Sentry.LoggerHandler, %{})
+    :logger.add_handler(:sentry_handler, Sentry.LoggerHandler, %{
+      filters: [crash_reason: {&__MODULE__.sentry_log_filter/2, []}]
+    })
+
     Hexpm.Emails.Telemetry.attach()
     HexpmWeb.BanditTelemetry.attach()
 
@@ -89,16 +92,28 @@ defmodule Hexpm.Application do
 
   defp web_mode?(mode), do: mode in [:web, :all]
 
+  # A process that exits with a reason other than an exception reaches
+  # sentry_before_send/1 with the reason inspected into a string, so exits from
+  # connection errors are filtered from the crash report, which has the term.
+  def sentry_log_filter(
+        %{
+          meta: %{domain: [:otp | _], crash_reason: {{%DBConnection.ConnectionError{}, _}, _}}
+        },
+        _extra
+      ) do
+    count_sentry_filtered(:db_connection_exit)
+    :stop
+  end
+
+  def sentry_log_filter(_log_event, _extra), do: :ignore
+
   def sentry_before_send(%Sentry.Event{original_exception: exception} = event) do
     cond do
-      websocket_protocol_error?(event) ->
-        nil
-
       Plug.Exception.status(exception) < 500 ->
         nil
 
       class = metric_only_class(event) ->
-        :telemetry.execute([:hexpm, :sentry, :filtered], %{}, %{class: class})
+        count_sentry_filtered(class)
         nil
 
       Sentry.DefaultEventFilter.exclude_exception?(exception, event.source) ->
@@ -136,13 +151,9 @@ defmodule Hexpm.Application do
     attempt >= max_attempts
   end
 
-  # Bandit stops the websocket connection process with a non-shutdown reason when a
-  # client sends invalid frames, which gets logged as a crash even though the client
-  # was correctly rejected
-  defp websocket_protocol_error?(%Sentry.Event{extra: %{crash_reason: "{:deserializing," <> _}}),
-    do: true
-
-  defp websocket_protocol_error?(%Sentry.Event{}), do: false
+  defp count_sentry_filtered(class) do
+    :telemetry.execute([:hexpm, :sentry, :filtered], %{}, %{class: class})
+  end
 
   # Saturation and transport failures carry no per-event signal, so they are
   # counted in the hexpm.sentry.filtered.total metric instead of reported as
@@ -171,12 +182,6 @@ defmodule Hexpm.Application do
 
   defp metric_only_class(%Sentry.Event{original_exception: %Plug.Conn.NotSentError{}}) do
     :response_not_sent
-  end
-
-  defp metric_only_class(%Sentry.Event{
-         extra: %{crash_reason: "{%DBConnection.ConnectionError{" <> _}
-       }) do
-    :db_connection_exit
   end
 
   defp metric_only_class(%Sentry.Event{}), do: nil

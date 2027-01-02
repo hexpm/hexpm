@@ -173,8 +173,7 @@ defmodule Hexpm.PromEx.Plugins.Hexpm do
         sum("hexpm.sentry.filtered.total",
           event_name: [:hexpm, :sentry, :filtered],
           measurement: &__MODULE__.count/1,
-          description:
-            "Sentry events dropped by the before_send filter and counted here instead, by class.",
+          description: "Sentry events dropped by a filter and counted here instead, by class.",
           tags: [:class]
         )
       ]),
