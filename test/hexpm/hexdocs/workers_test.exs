@@ -257,6 +257,15 @@ defmodule Hexpm.Hexdocs.WorkersTest do
       refute Releases.doc_links(release.id)
     end
 
+    test "backfill cancels when the archive can't be unpacked", %{release: release, key: key} do
+      Hexpm.Store.put(:repo_bucket, key, "not a tarball")
+
+      assert {:cancel, "Failed to unpack" <> _} =
+               perform_job(Workers.BackfillLinks, %{release_id: release.id})
+
+      refute Releases.doc_links(release.id)
+    end
+
     test "a late write from the previous archive can't confirm a replacement guide", %{
       package: package,
       release: release,
